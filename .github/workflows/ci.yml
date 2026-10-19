@@ -21,11 +21,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake pkg-config libsdl2-dev libsdl2-ttf-dev
+          sudo apt-get install -y build-essential cmake pkg-config git libgl1-mesa-dev libx11-dev libxrandr-dev libxi-dev libxinerama-dev libxcursor-dev
 
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'
-        run: brew install cmake sdl2 sdl2_ttf
+        run: brew install cmake
 
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release

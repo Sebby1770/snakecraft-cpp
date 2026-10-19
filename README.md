@@ -1,120 +1,64 @@
-# Snakecraft C++
+# Snakecraft
 
-Snakecraft C++ starts as a classic Snake game and nudges it toward a tiny "Terraria clone" by adding a destructible world. Mine terrain, collect blocks, place them back into the map, and keep the snake alive while the board changes around you.
+You are a small snake on the floor of a wet jungle. Ferns are taller than you are. Eat what you can carry, bring it back to the nest, and spend it on a body that can swim, climb, and see in the dark.
 
-![Snakecraft desktop app preview](docs/snakecraft-preview.png)
+The simulation is headless and tested. The window is a raylib scene: height-mapped ground, wind-moved foliage, a river with a current, and a snake built from the path you actually travel.
 
-## Features
+Version 0.4 grid saves are not loaded. Nest progress lives in `~/.snakecraft/nest.json`.
 
-- SDL2 desktop app with a drawn snake, animated food, tile art, HUD, and overlays.
-- Classic Snake movement, food, growth, scoring, and self-collision.
-- Biome-aware procedural map with forest, cave, and desert regions.
-- Five block types: dirt, stone, wood, sand, and high-value ore.
-- Mining: break the block in front of the snake to collect resources.
-- Building: place collected blocks back into the world.
-- Inventory and selected block display in the HUD.
-- Persistent top-five high score table.
-- Save and load full runs to `~/.snakecraft/savegame.txt`.
-- Wrap-around world mode (`T`) so edges become portals.
-- Combo streak and golden food (`$`) for higher scores.
-- Undo the last beat (`U`) — including a death tick.
-- Pause, restart, and quit controls.
-- Terminal fallback build for simple environments.
-- CTest suite for core mechanics, biomes, save/load, and scoring.
-- GitHub Actions CI on macOS and Ubuntu.
+## Play
 
-## Controls
-
-| Key | Action |
+| Input | Action |
 | --- | --- |
-| `W` / arrow up | Move up |
-| `A` / arrow left | Move left |
-| `S` / arrow down | Move down |
-| `D` / arrow right | Move right |
-| `Space` | Mine the block in front of the snake |
-| `E` | Place the selected block in front of the snake |
-| `Tab` | Cycle selected block type |
-| `F5` / `5` | Save game (SDL / terminal) |
-| `F9` / `9` | Load game (SDL / terminal) |
-| `T` | Toggle wrap-around edges |
-| `U` | Undo last move / mine / build |
-| `P` | Pause |
-| `R` | Restart |
-| `Q` | Quit |
+| W / S or arrows | Throttle |
+| A / D, arrows, or mouse | Steer |
+| Space | Lunge (farther with Fangs) |
+| E | Bank carried biomass at the nest |
+| Tab | Upgrade wheel (pauses the jungle clock; wind keeps moving) |
+| 1–9, 0, -, = | Buy the highlighted upgrade while the wheel is open, if you are at the nest |
+| Q | Burrow, once you own it |
+| P | Pause and orbit |
+| Right click | Release or capture the mouse |
+| F5 / F9 | Save / load nest and unlocks |
+| R | Start another run; the nest remembers |
+| Esc | Quit |
 
-## Build and Run
+Swim is what lets you cross the river. Until then the current pushes you downstream. A hornbill marks the ground before it strikes. Dying drops what you are carrying and keeps the nest tier.
 
-### Desktop App
-
-Install SDL2 and SDL2_ttf first:
+## Build
 
 ```sh
-brew install sdl2 sdl2_ttf
-```
-
-Then build and run the windowed app:
-
-```sh
-cmake -S . -B build
-cmake --build build
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j8
 open build/Snakecraft.app
 ```
 
-You can also run the app binary directly:
+The terminal build is a debug view of the same simulation:
 
 ```sh
-./build/Snakecraft.app/Contents/MacOS/Snakecraft
-```
-
-### Terminal Version
-
-```sh
-cmake -S . -B build
-cmake --build build
 ./build/snakecraft
 ```
 
-## Run Tests
+Commands there are single letters: `w a s d e b r q`.
+
+## Tests
 
 ```sh
-cmake -S . -B build
-cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-## Gameplay Notes
+Tests cover the facing frame, seeded terrain, movement, eating, self-collision, the river current, swim, nest save/load, and the hornbill warning. They do not open a window.
 
-The map is not just a background. Dirt, stone, and wood block your path, so mining can save you from a collision. Building lets you reshape future routes, trap yourself by accident, or create narrow tunnels once you have enough resources.
+`SNAKECRAFT_SMOKE=1` runs the window for about a second and a half and exits. That path is for a local smoke check, not for CI.
 
-Food appears only in open spaces. Eating food grows the snake and increases your score. Mining and building also add small score bonuses, so careful terrain work matters.
-
-## Project Layout
+## Layout
 
 ```text
-snakecraft-cpp/
-  CMakeLists.txt
-  src/
-    Game.hpp
-    Game.cpp
-    Terminal.hpp
-    SdlApp.cpp
-    main.cpp
-  tests/
-    test_game.cpp
+src/sim/     headless jungle, snake, upgrades, save
+src/app/     raylib scene
+src/term/    debug shell
+assets/      scale texture
+tests/       ctest
 ```
 
-## Persistence
-
-High scores and save files are stored locally:
-
-```text
-~/.snakecraft/highscores.txt
-~/.snakecraft/savegame.txt
-```
-
-## Future Ideas
-
-- Add crafted tools and crafting recipes.
-- Add enemies that tunnel through terrain.
-- Add lighting, caves, and day/night events.
-- Add multiplayer spectate mode.
+Raylib 5.5 is fetched by CMake. If that fetch fails, the core library and tests still build; pass `-DSNAKECRAFT_BUILD_DESKTOP=OFF` to skip the app on purpose.
