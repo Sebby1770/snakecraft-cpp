@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(SnakecraftCpp
-    VERSION 1.0.0
+    VERSION 1.1.0
     DESCRIPTION "A small snake in a 3D jungle"
     LANGUAGES CXX
 )
@@ -14,6 +14,7 @@ add_library(snakecraft_core
     src/sim/Jungle.cpp
     src/sim/Snake.cpp
     src/sim/Run.cpp
+    src/sim/Ledger.cpp
 )
 
 target_include_directories(snakecraft_core
@@ -25,6 +26,14 @@ if(MSVC)
     target_compile_options(snakecraft_core PRIVATE /W4)
 else()
     target_compile_options(snakecraft_core PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+find_package(SQLite3)
+if(SQLite3_FOUND)
+    target_compile_definitions(snakecraft_core PUBLIC SNAKECRAFT_HAS_SQLITE=1)
+    target_link_libraries(snakecraft_core PUBLIC SQLite::SQLite3)
+else()
+    message(WARNING "SQLite3 not found; the run ledger is disabled and the game still builds")
 endif()
 
 add_executable(snakecraft

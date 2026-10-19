@@ -4,6 +4,7 @@
 #include "sim/Snake.hpp"
 
 #include <array>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -70,6 +71,16 @@ public:
     [[nodiscard]] int tier() const;
     [[nodiscard]] int hp() const { return hp_; }
     [[nodiscard]] bool owned(Upgrade id) const;
+    [[nodiscard]] unsigned ownedMask() const
+    {
+        unsigned mask = 0;
+        for (int i = 0; i < static_cast<int>(Upgrade::Count); ++i) {
+            if (owned_[static_cast<std::size_t>(i)]) {
+                mask |= 1u << i;
+            }
+        }
+        return mask;
+    }
     [[nodiscard]] bool canBuy(Upgrade id) const;
     bool buy(Upgrade id);
     bool extract();

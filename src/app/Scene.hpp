@@ -11,7 +11,7 @@ public:
     Scene(const Scene&) = delete;
     Scene& operator=(const Scene&) = delete;
 
-    void draw(const Run& run, float drawTime, bool wheel, bool paused, float orbit);
+    void draw(const Run& run, float drawTime, bool wheel, bool paused, float orbit, int bestScore);
 
 private:
     struct Gpu;

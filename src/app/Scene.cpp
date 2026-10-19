@@ -1,7 +1,10 @@
 #include "app/Scene.hpp"
 
+#include "sim/Camera.hpp"
 #include "sim/Frame.hpp"
 #include "sim/Run.hpp"
+
+#include <algorithm>
 
 #include "raylib.h"
 #include "raymath.h"
@@ -183,29 +186,23 @@ void main() {
 const char* kSkyVS = R"glsl(
 #version 330
 in vec3 vertexPosition;
-uniform mat4 mvp;
-out vec3 dir;
+out float skyY;
 void main() {
-    dir = vertexPosition;
-    gl_Position = mvp * vec4(vertexPosition, 1.0);
+    skyY = vertexPosition.y;
+    gl_Position = vec4(vertexPosition.xy, 1.0, 1.0);
 }
 )glsl";
 
 const char* kSkyFS = R"glsl(
 #version 330
-in vec3 dir;
+in float skyY;
 uniform vec3 zenith;
 uniform vec3 horizon;
-uniform vec3 sunDir;
-uniform vec3 sunColor;
 out vec4 finalColor;
 void main() {
-    vec3 d = normalize(dir);
-    float h = smoothstep(-0.04, 0.42, d.y);
-    vec3 col = mix(horizon, zenith, h);
-    float sun = pow(max(dot(d, normalize(sunDir)), 0.0), 56.0);
-    col += sunColor * sun * 0.9;
-    finalColor = vec4(col, 1.0);
+    float t = clamp(skyY * 0.5 + 0.5, 0.0, 1.0);
+    t = smoothstep(0.02, 0.92, t);
+    finalColor = vec4(mix(horizon, zenith, t), 1.0);
 }
 )glsl";
 
@@ -379,37 +376,13 @@ Mesh makeTrunk()
     return uploadMesh(vertices, normals, tex, {}, indices);
 }
 
-Mesh makeSkyDome(int stacks, int slices)
+Mesh makeSkyTriangle()
 {
-    std::vector<float> vertices;
-    std::vector<float> normals;
-    std::vector<float> tex;
-    std::vector<unsigned short> indices;
-    for (int j = 0; j <= stacks; ++j) {
-        const float v = static_cast<float>(j) / static_cast<float>(stacks);
-        const float ang = v * PI * 0.58f;
-        const float y = std::cos(ang);
-        const float r = std::sin(ang);
-        for (int i = 0; i <= slices; ++i) {
-            const float u = static_cast<float>(i) / static_cast<float>(slices);
-            const float th = u * PI * 2.f;
-            const float x = std::cos(th) * r;
-            const float z = std::sin(th) * r;
-            vertices.insert(vertices.end(), { x, y, z });
-            normals.insert(normals.end(), { -x, -y, -z });
-            tex.insert(tex.end(), { u, v });
-        }
-    }
-    const int stride = slices + 1;
-    for (int j = 0; j < stacks; ++j) {
-        for (int i = 0; i < slices; ++i) {
-            const unsigned short a = static_cast<unsigned short>(j * stride + i);
-            const unsigned short b = static_cast<unsigned short>(a + 1);
-            const unsigned short c = static_cast<unsigned short>(a + stride);
-            const unsigned short d = static_cast<unsigned short>(c + 1);
-            indices.insert(indices.end(), { a, b, c, b, d, c });
-        }
-    }
+    // One triangle covering NDC. The shader ignores raylib's mvp and writes z = 1.
+    const std::vector<float> vertices = { -1.f, -1.f, 0.f, 3.f, -1.f, 0.f, -1.f, 3.f, 0.f };
+    const std::vector<float> normals = { 0.f, 0.f, 1.f, 0.f, 0.f, 1.f, 0.f, 0.f, 1.f };
+    const std::vector<float> tex = { 0.f, 0.f, 1.f, 0.f, 0.f, 1.f };
+    const std::vector<unsigned short> indices = { 0, 1, 2 };
     return uploadMesh(vertices, normals, tex, {}, indices);
 }
 
@@ -510,6 +483,22 @@ Color skyColor(float tod)
     return Color { 126, 176, 196, 255 };
 }
 
+void skyBands(float tod, Vector3& zenith, Vector3& horizon)
+{
+    if (tod > 0.68f && tod < 0.86f) {
+        zenith = Vector3 { 0.62f, 0.26f, 0.18f };
+        horizon = Vector3 { 0.98f, 0.55f, 0.16f };
+        return;
+    }
+    if (tod >= 0.86f || tod < 0.18f) {
+        zenith = Vector3 { 0.015f, 0.03f, 0.10f };
+        horizon = Vector3 { 0.04f, 0.07f, 0.16f };
+        return;
+    }
+    zenith = Vector3 { 0.22f, 0.52f, 0.72f };
+    horizon = Vector3 { 0.50f, 0.78f, 0.58f };
+}
+
 void setVec3(Shader shader, int loc, Vector3 value)
 {
     if (loc < 0) {
@@ -543,7 +532,7 @@ struct Scene::Gpu {
     Mesh cardMesh {};
     Mesh canopyMesh {};
     Mesh trunkMesh {};
-    Mesh skyMesh {};
+    Mesh skyTri {};
     Mesh snakeMesh {};
     Material fernMat {};
     Material crownMat {};
@@ -559,6 +548,24 @@ struct Scene::Gpu {
     Sound hurt {};
     Sound chime {};
     unsigned worldSeed = 0;
+    struct Card {
+        float x = 0.f;
+        float z = 0.f;
+        float w = 1.f;
+        float h = 1.f;
+        float yaw = 0.f;
+    };
+    struct Tree {
+        float x = 0.f;
+        float z = 0.f;
+        float trunkH = 2.4f;
+        float yaw = 0.f;
+        float crownW = 1.5f;
+        float crownH = 1.1f;
+    };
+    std::vector<Card> grassCards;
+    std::vector<Card> fernCards;
+    std::vector<Tree> trees;
     std::vector<Matrix> grass;
     std::vector<Matrix> ferns;
     std::vector<Matrix> canopy;
@@ -568,7 +575,7 @@ struct Scene::Gpu {
     float groundMix = 0.f;
     int tSunDir = -1, tSunColor = -1, tFog = -1, tView = -1, tTime = -1, tElev = -1, tTexMix = -1;
     int bSun = -1, bFog = -1, bView = -1, bElev = -1;
-    int skyZenith = -1, skyHorizon = -1, skySunDir = -1, skySunColor = -1;
+    int skyZenith = -1, skyHorizon = -1;
     int fTime = -1, fTint = -1, fFog = -1, fView = -1, fElev = -1;
     int wTime = -1, wFog = -1, wView = -1, wSun = -1;
     int sView = -1, sSunDir = -1, sSunColor = -1, sFog = -1, sRipple = -1;
@@ -594,7 +601,7 @@ Scene::~Scene()
         UnloadMesh(gpu_->waterMesh);
         UnloadMesh(gpu_->cardMesh);
         UnloadMesh(gpu_->trunkMesh);
-        UnloadMesh(gpu_->skyMesh);
+        UnloadMesh(gpu_->skyTri);
         if (gpu_->canopyMesh.vaoId != 0) UnloadMesh(gpu_->canopyMesh);
         gpu_->fernMat.shader.id = rlGetShaderIdDefault();
         gpu_->crownMat.shader.id = rlGetShaderIdDefault();
@@ -616,7 +623,7 @@ Scene::~Scene()
     delete gpu_;
 }
 
-void Scene::draw(const Run& run, float drawTime, bool wheel, bool paused, float orbit)
+void Scene::draw(const Run& run, float drawTime, bool wheel, bool paused, float orbit, int bestScore)
 {
     Gpu& gpu = *gpu_;
     if (!gpu.terrainReady) {
@@ -684,7 +691,7 @@ void Scene::draw(const Run& run, float drawTime, bool wheel, bool paused, float 
         gpu.waterMesh = uploadMesh(wv, wn, wt, {}, wi);
         gpu.cardMesh = makeCrossCard(1.f, 1.f);
         gpu.trunkMesh = makeTrunk();
-        gpu.skyMesh = makeSkyDome(10, 24);
+        gpu.skyTri = makeSkyTriangle();
 
         std::mt19937 rng(run.seed());
         std::uniform_real_distribution<float> spread(-36.f, 36.f);
@@ -696,67 +703,77 @@ void Scene::draw(const Run& run, float drawTime, bool wheel, bool paused, float 
             const float dz = z - nest.z;
             return dx * dx + dz * dz > clear * clear;
         };
-        auto placeCard = [&](std::vector<Matrix>& dst, float x, float z, float w, float h, float yaw) {
-            const float y = jungle.height(x, z);
-            dst.push_back(MatrixMultiply(MatrixTranslate(x, y, z),
-                MatrixMultiply(MatrixRotateY(yaw), MatrixScale(w, h, w))));
+        auto placeCard = [&](std::vector<Gpu::Card>& dst, float x, float z, float w, float h, float yaw) {
+            dst.push_back(Gpu::Card { x, z, w, h, yaw });
         };
         for (int i = 0; i < 1700; ++i) {
             const float x = spread(rng);
             const float z = spread(rng);
-            if (!accept(x, z, 2.6f)) continue;
-            placeCard(gpu.grass, x, z, 0.55f + unit(rng) * 0.4f, 0.32f + unit(rng) * 0.28f, unit(rng) * 6.28f);
+            if (!accept(x, z, 1.6f)) continue;
+            placeCard(gpu.grassCards, x, z, 0.42f + unit(rng) * 0.28f, 0.28f + unit(rng) * 0.22f, unit(rng) * 6.28f);
         }
         for (int i = 0; i < 280; ++i) {
             const float x = spread(rng);
             const float z = spread(rng);
-            if (!accept(x, z, 3.1f)) continue;
+            if (!accept(x, z, 2.2f)) continue;
+            placeCard(gpu.fernCards, x, z, 0.5f + unit(rng) * 0.2f, 0.55f + unit(rng) * 0.25f, unit(rng) * 6.28f);
+        }
+        auto placeTree = [&](float x, float z) {
             const Vec2 nest = jungle.nest();
             const float dx = x - nest.x;
             const float dz = z - nest.z;
-            if (dx * dx + dz * dz > 8.5f * 8.5f) continue;
-            placeCard(gpu.ferns, x, z, 0.65f + unit(rng) * 0.35f, 0.75f + unit(rng) * 0.45f, unit(rng) * 6.28f);
-        }
-        auto placeTree = [&](float x, float z) {
-            const float trunkH = 4.8f + unit(rng) * 2.6f;
-            const float yaw = unit(rng) * 6.28f;
-            const float y = jungle.height(x, z);
-            gpu.trunks.push_back(MatrixMultiply(MatrixTranslate(x, y, z),
-                MatrixMultiply(MatrixRotateY(yaw), MatrixScale(1.f, trunkH, 1.f))));
-            const float crownW = 2.4f + unit(rng) * 1.6f;
-            const float crownH = 1.5f + unit(rng) * 0.8f;
-            for (int k = 0; k < 3; ++k) {
-                const float lift = trunkH * (0.62f + 0.08f * static_cast<float>(k));
-                const float shrink = 1.f - 0.12f * static_cast<float>(k);
-                gpu.crowns.push_back(MatrixMultiply(MatrixTranslate(x, y + lift, z),
-                    MatrixMultiply(MatrixRotateY(yaw + static_cast<float>(k) * 1.05f),
-                        MatrixScale(crownW * shrink, crownH, crownW * shrink))));
-            }
+            if (dx * dx + dz * dz > 6.5f * 6.5f) return;
+            if (jungle.inRiver(x, z)) return;
+            const float ground = jungle.height(x, z);
+            const float nestGround = jungle.height(nest.x, nest.z);
+            if (ground > nestGround + 1.1f) return;
+            Gpu::Tree tree;
+            tree.x = x;
+            tree.z = z;
+            tree.trunkH = 1.45f + unit(rng) * 0.4f;
+            tree.yaw = unit(rng) * 6.28f;
+            tree.crownW = 1.05f + unit(rng) * 0.3f;
+            tree.crownH = 0.75f + unit(rng) * 0.2f;
+            gpu.trees.push_back(tree);
         };
         {
             const Vec2 nest = jungle.nest();
-            for (int i = 0; i < 22; ++i) {
-                const float a = -1.15f + 2.3f * (static_cast<float>(i) / 21.f);
-                if (std::fabs(a) < 0.42f) continue;
-                const float r = 2.5f + unit(rng) * 1.3f;
+            for (int i = 0; i < 18; ++i) {
+                const float a = -1.15f + 2.3f * (static_cast<float>(i) / 17.f);
+                if (std::fabs(a) < 0.38f) continue;
+                const float r = 2.4f + unit(rng) * 1.6f;
                 const float x = nest.x + std::sin(a) * r;
                 const float z = nest.z - std::cos(a) * r;
                 if (jungle.inRiver(x, z)) continue;
-                placeCard(gpu.ferns, x, z, 0.7f + unit(rng) * 0.3f, 0.85f + unit(rng) * 0.4f, a);
+                placeCard(gpu.fernCards, x, z, 0.5f + unit(rng) * 0.18f, 0.55f + unit(rng) * 0.22f, a);
             }
-            placeTree(nest.x - 5.2f, nest.z - 8.5f);
-            placeTree(nest.x + 5.4f, nest.z - 7.2f);
-            placeTree(nest.x - 2.2f, nest.z - 13.5f);
-            placeTree(nest.x + 3.1f, nest.z - 14.f);
+            for (int i = 0; i < 16; ++i) {
+                const float a = -0.85f + 1.7f * (static_cast<float>(i) / 15.f);
+                if (std::fabs(a) < 0.22f) continue;
+                const float r = 1.9f + unit(rng) * 2.4f;
+                const float x = nest.x + std::sin(a) * r;
+                const float z = nest.z - std::cos(a) * r;
+                if (jungle.inRiver(x, z)) continue;
+                placeCard(gpu.grassCards, x, z, 0.38f + unit(rng) * 0.2f, 0.26f + unit(rng) * 0.18f, a);
+            }
+            placeCard(gpu.fernCards, nest.x - 1.7f, nest.z - 0.5f, 0.62f, 0.7f, 0.4f);
+            placeCard(gpu.fernCards, nest.x - 1.15f, nest.z + 1.15f, 0.55f, 0.62f, 1.2f);
+            placeCard(gpu.grassCards, nest.x - 0.85f, nest.z - 1.35f, 0.4f, 0.32f, 0.2f);
+            placeTree(nest.x - 2.3f, nest.z + 0.5f);
+            placeTree(nest.x + 2.5f, nest.z + 0.2f);
+            placeTree(nest.x - 3.1f, nest.z - 1.3f);
+            placeTree(nest.x + 3.0f, nest.z - 1.0f);
         }
-        for (int i = 0; i < 64; ++i) {
-            const float x = spread(rng);
-            const float z = spread(rng);
-            if (!accept(x, z, 4.6f)) continue;
-            placeTree(x, z);
-        }
-        for (int i = 0; i < 48; ++i) {
-            gpu.flies.push_back(Vector3 { spread(rng), 0.4f + unit(rng) * 1.6f, spread(rng) });
+        {
+            const Vec2 nest = jungle.nest();
+            for (int i = 0; i < 28; ++i) {
+                const float a = unit(rng) * 6.28f;
+                const float r = 1.4f + unit(rng) * 5.5f;
+                const float x = nest.x + std::sin(a) * r;
+                const float z = nest.z - std::cos(a) * r;
+                const float y = jungle.height(x, z) + 0.35f + unit(rng) * 1.1f;
+                gpu.flies.push_back(Vector3 { x, y, z });
+            }
         }
 
         gpu.terrain = LoadShaderFromMemory(kTerrainVS, kTerrainFS);
@@ -828,8 +845,6 @@ void Scene::draw(const Run& run, float drawTime, bool wheel, bool paused, float 
         gpu.bElev = GetShaderLocation(gpu.bark, "elev");
         gpu.skyZenith = GetShaderLocation(gpu.sky, "zenith");
         gpu.skyHorizon = GetShaderLocation(gpu.sky, "horizon");
-        gpu.skySunDir = GetShaderLocation(gpu.sky, "sunDir");
-        gpu.skySunColor = GetShaderLocation(gpu.sky, "sunColor");
         gpu.fTime = GetShaderLocation(gpu.foliage, "time");
         gpu.fTint = GetShaderLocation(gpu.foliage, "tint");
         gpu.fFog = GetShaderLocation(gpu.foliage, "fogColor");
@@ -862,28 +877,78 @@ void Scene::draw(const Run& run, float drawTime, bool wheel, bool paused, float 
     const Vector3 sunDir = sunDirection(tod);
     const Vector3 sunCol = sunTint(tod);
     const Vector3 fog = fogTint(tod);
-    const Vec3 facing = forwardFromYaw(run.snake().yaw() + (paused ? orbit : 0.f));
+    const float viewYaw = run.snake().yaw() + (paused ? orbit : 0.f);
+    const CameraPose pose = cameraPose(run.snake(), run.jungle(), paused ? orbit : 0.f);
+    const Vec3 facing = forwardFromYaw(run.snake().yaw());
+    const Vec3 viewForward = forwardFromYaw(viewYaw);
     const float hx = run.snake().x();
     const float hz = run.snake().z();
     const float hy = run.jungle().height(hx, hz) + 0.08f;
     const Vector3 head { hx, hy, hz };
     const Vector3 forward { facing.x, 0.f, facing.z };
-    const Vector3 right { -forward.z, 0.f, forward.x };
+    const Vector3 right { -viewForward.z, 0.f, viewForward.x };
     const float yawNow = run.snake().yaw();
     const float yawDelta = yawNow - gpu.lastYaw;
     gpu.lastYaw = yawNow;
     const float roll = paused ? 0.f : std::clamp(yawDelta * 8.f, -0.18f, 0.18f);
-    Vector3 camPos = Vector3Add(head, Vector3Scale(forward, -1.45f));
-    camPos = Vector3Add(camPos, Vector3Scale(right, 0.18f));
-    camPos.y = std::max(run.jungle().height(camPos.x, camPos.z) + 0.32f, hy + 0.36f);
-    const Vector3 target = Vector3Add(head, Vector3Scale(forward, 2.4f));
     Camera3D camera {};
-    camera.position = camPos;
-    camera.target = Vector3 { target.x, hy + 0.16f, target.z };
+    camera.position = Vector3 { pose.eye.x, pose.eye.y, pose.eye.z };
+    camera.target = Vector3 { pose.look.x, pose.look.y, pose.look.z };
     camera.up = Vector3Normalize(Vector3 { right.x * roll, 1.f, right.z * roll });
-    camera.fovy = 56.f;
+    camera.fovy = 52.f;
     camera.projection = CAMERA_PERSPECTIVE;
-    const Vector3 eye { camPos.x, camPos.y, camPos.z };
+    const Vector3 eye = camera.position;
+
+    gpu.grass.clear();
+    gpu.ferns.clear();
+    gpu.trunks.clear();
+    gpu.crowns.clear();
+    const float sx = run.snake().x();
+    const float sz = run.snake().z();
+    auto nearSnake = [&](float x, float z) {
+        const float dx = x - sx;
+        const float dz = z - sz;
+        if (dx * dx + dz * dz > 64.f) return false;
+        const float ex = x - pose.eye.x;
+        const float ez = z - pose.eye.z;
+        return ex * ex + ez * ez > 0.85f * 0.85f;
+    };
+    auto cardMatrix = [&](const Gpu::Card& card) {
+        const float y = run.jungle().height(card.x, card.z);
+        return MatrixMultiply(MatrixTranslate(card.x, y, card.z),
+            MatrixMultiply(MatrixRotateY(card.yaw), MatrixScale(card.w, card.h, card.w)));
+    };
+    const float snakeGround = run.jungle().height(sx, sz);
+    auto onNearGround = [&](float x, float z, float top) {
+        if (!nearSnake(x, z)) return false;
+        const float dx = x - sx;
+        const float dz = z - sz;
+        const float base = run.jungle().height(x, z);
+        if (dx * dx + dz * dz > 9.f && base + top > snakeGround + 1.35f) return false;
+        return true;
+    };
+    for (const Gpu::Card& card : gpu.grassCards) {
+        if (onNearGround(card.x, card.z, card.h)) gpu.grass.push_back(cardMatrix(card));
+    }
+    for (const Gpu::Card& card : gpu.fernCards) {
+        if (onNearGround(card.x, card.z, card.h)) gpu.ferns.push_back(cardMatrix(card));
+    }
+    for (const Gpu::Tree& tree : gpu.trees) {
+        if (!onNearGround(tree.x, tree.z, tree.trunkH * 0.66f)) continue;
+        const float tex = tree.x - pose.eye.x;
+        const float tez = tree.z - pose.eye.z;
+        if (tex * tex + tez * tez < 2.6f * 2.6f) continue;
+        const float y = run.jungle().height(tree.x, tree.z);
+        gpu.trunks.push_back(MatrixMultiply(MatrixTranslate(tree.x, y, tree.z),
+            MatrixMultiply(MatrixRotateY(tree.yaw), MatrixScale(1.f, tree.trunkH, 1.f))));
+        for (int k = 0; k < 3; ++k) {
+            const float lift = tree.trunkH * (0.66f + 0.08f * static_cast<float>(k));
+            const float shrink = 1.f - 0.12f * static_cast<float>(k);
+            gpu.crowns.push_back(MatrixMultiply(MatrixTranslate(tree.x, y + lift, tree.z),
+                MatrixMultiply(MatrixRotateY(tree.yaw + static_cast<float>(k) * 1.05f),
+                    MatrixScale(tree.crownW * shrink, tree.crownH, tree.crownW * shrink))));
+        }
+    }
 
     if (gpu.audio) {
         if (run.ripple() > 0.f && gpu.lastRipple <= 0.f) PlaySound(gpu.bite);
@@ -896,6 +961,20 @@ void Scene::draw(const Run& run, float drawTime, bool wheel, bool paused, float 
 
     BeginDrawing();
     ClearBackground(skyColor(tod));
+    if (gpu.sky.id != 0) {
+        Vector3 zenith {};
+        Vector3 horizon {};
+        skyBands(tod, zenith, horizon);
+        setVec3(gpu.sky, gpu.skyZenith, zenith);
+        setVec3(gpu.sky, gpu.skyHorizon, horizon);
+        rlDisableDepthTest();
+        rlDisableDepthMask();
+        rlDisableBackfaceCulling();
+        DrawMesh(gpu.skyTri, gpu.skyMat, MatrixIdentity());
+        rlEnableBackfaceCulling();
+        rlEnableDepthMask();
+        rlEnableDepthTest();
+    }
     BeginMode3D(camera);
 
 
@@ -925,6 +1004,17 @@ void Scene::draw(const Run& run, float drawTime, bool wheel, bool paused, float 
     setVec3(gpu.foliage, gpu.fTint, Vector3 { 0.78f, 0.95f, 0.72f });
     if (!gpu.ferns.empty()) {
         DrawMeshInstanced(gpu.cardMesh, gpu.fernMat, gpu.ferns.data(), static_cast<int>(gpu.ferns.size()));
+    }
+    setVec3(gpu.bark, gpu.bSun, sunDir);
+    setVec3(gpu.bark, gpu.bFog, fog);
+    setVec3(gpu.bark, gpu.bView, eye);
+    setFloat(gpu.bark, gpu.bElev, elev);
+    if (!gpu.trunks.empty()) {
+        DrawMeshInstanced(gpu.trunkMesh, gpu.barkMat, gpu.trunks.data(), static_cast<int>(gpu.trunks.size()));
+    }
+    setVec3(gpu.foliage, gpu.fTint, Vector3 { 0.62f, 0.78f, 0.55f });
+    if (!gpu.crowns.empty()) {
+        DrawMeshInstanced(gpu.cardMesh, gpu.crownMat, gpu.crowns.data(), static_cast<int>(gpu.crowns.size()));
     }
 
     const Vec2 nest = run.jungle().nest();
@@ -996,8 +1086,8 @@ void Scene::draw(const Run& run, float drawTime, bool wheel, bool paused, float 
             const Vector3 side = Vector3Normalize(Vector3CrossProduct(dir, Vector3 { 0.f, 1.f, 0.f }));
             const Vector3 up = Vector3CrossProduct(side, dir);
             const float along = static_cast<float>(i) / static_cast<float>(rings - 1);
-            float radius = 0.018f + along * 0.048f;
-            if (along > 0.8f) radius += (along - 0.8f) * 0.08f;
+            float radius = 0.034f + along * 0.036f;
+            if (along > 0.8f) radius += (along - 0.8f) * 0.07f;
             const float y = run.jungle().height(body[static_cast<std::size_t>(i)].x, body[static_cast<std::size_t>(i)].z) + radius;
             const Vector3 center { body[static_cast<std::size_t>(i)].x, y, body[static_cast<std::size_t>(i)].z };
             for (int s = 0; s < sides; ++s) {
@@ -1045,8 +1135,14 @@ void Scene::draw(const Run& run, float drawTime, bool wheel, bool paused, float 
 
     if (tod > 0.62f || tod < 0.16f) {
         for (const Vector3& fly : gpu.flies) {
-            const float bob = 0.4f + 0.5f * (0.5f + 0.5f * std::sin(drawTime * 2.f + fly.x));
-            DrawSphere(Vector3 { fly.x, bob + fly.y * 0.2f, fly.z }, 0.035f, Color { 255, 220, 120, 230 });
+            const float dx = fly.x - hx;
+            const float dz = fly.z - hz;
+            if (dx * dx + dz * dz > 64.f) continue;
+            const float ex = fly.x - eye.x;
+            const float ez = fly.z - eye.z;
+            if (ex * ex + ez * ez < 1.6f * 1.6f) continue;
+            const float bob = 0.08f * std::sin(drawTime * 2.f + fly.x);
+            DrawSphere(Vector3 { fly.x, fly.y + bob, fly.z }, 0.03f, Color { 255, 214, 90, 230 });
         }
     }
 
@@ -1055,7 +1151,8 @@ void Scene::draw(const Run& run, float drawTime, bool wheel, bool paused, float 
     const int width = GetScreenWidth();
     DrawRectangle(18, 18, 340, 86, Color { 8, 12, 8, 150 });
     DrawText(TextFormat("biomass %d    bank %d    tier %d", run.carried(), run.bank(), run.tier()), 30, 28, 20, RAYWHITE);
-    DrawText(TextFormat("hp %d    score %d    %s", run.hp(), run.score(), run.nearNest() ? "at the nest" : "in the litter"),
+    DrawText(TextFormat("hp %d    score %d    best %d    %s", run.hp(), run.score(), bestScore,
+            run.nearNest() ? "at the nest" : "in the litter"),
         30, 54, 18, Color { 210, 220, 190, 255 });
     DrawText("WASD steer   Space lunge   E bank   Tab upgrades   P pause", 30, 78, 14, Color { 180, 190, 160, 255 });
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0] - 2026-10-20
+
+### Added
+- The camera sits behind the body and looks at the head, so the opening view shows the tail, the body, and the eyes together.
+- A clip-space sky: blue-green at noon, amber at dusk, deep blue at night. Fireflies still come out on the night window.
+- Grass and ferns are drawn only within 8 m of the snake, with their stems on the heightmap. A few nearby trees have a trunk and three leaf cards whose bottoms meet the upper third of that trunk.
+- A local run ledger at `~/.snakecraft/runs.sqlite`. Each death and each extract writes seed, score, tier, owned upgrades, and cause. The HUD shows the best score from that file. Nest progress stays in `nest.json`.
+
 ## [1.0.0] - 2026-10-19
 
 ### Added

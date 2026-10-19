@@ -1,4 +1,5 @@
 #include "app/Scene.hpp"
+#include "sim/Ledger.hpp"
 #include "sim/Run.hpp"
 
 #include "raylib.h"
@@ -43,6 +44,7 @@ int main()
     SetTraceLogLevel(LOG_WARNING);
 
     const std::string saves = saveDir();
+    snakecraft::Ledger ledger(saves + "/runs.sqlite");
     float drawTime = 0.f;
     float orbit = 0.f;
     bool paused = false;
@@ -77,6 +79,7 @@ int main()
             }
 
             if (!paused && !wheel && !run.dead()) {
+                const int bankBefore = run.bank();
                 snakecraft::Intent intent;
                 if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP)) intent.throttle += 1.f;
                 if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN)) intent.throttle -= 0.4f;
@@ -91,6 +94,12 @@ int main()
                 intent.interact = IsKeyPressed(KEY_E);
                 intent.burrow = IsKeyPressed(KEY_Q);
                 run.tick(dt > 0.f ? dt : 1.f / 60.f, intent);
+                if (run.bank() > bankBefore) {
+                    ledger.record(run.seed(), run.score(), run.tier(), run.ownedMask(), "extract");
+                }
+                if (run.dead()) {
+                    ledger.record(run.seed(), run.score(), run.tier(), run.ownedMask(), "death");
+                }
             }
 
             if (!smoke && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
@@ -98,7 +107,7 @@ int main()
                 else DisableCursor();
             }
 
-            scene.draw(run, drawTime, wheel, paused, orbit);
+            scene.draw(run, drawTime, wheel, paused, orbit, ledger.bestScore());
             if (smoke && ++frames >= 90) {
                 break;
             }

@@ -1,5 +1,7 @@
+#include "sim/Camera.hpp"
 #include "sim/Frame.hpp"
 #include "sim/Jungle.hpp"
+#include "sim/Ledger.hpp"
 #include "sim/Run.hpp"
 #include "sim/Snake.hpp"
 
@@ -27,6 +29,52 @@ void testFrame()
     const snakecraft::Vec3 right = snakecraft::forwardFromYaw(1.5707963f);
     require(std::fabs(right.x - 1.f) < 1e-4f, "yaw +pi/2 x");
     require(std::fabs(right.z) < 1e-4f, "yaw +pi/2 z");
+}
+
+void testCameraBehindHead()
+{
+    snakecraft::Run run(7);
+    const snakecraft::CameraPose pose = snakecraft::cameraPose(run.snake(), run.jungle());
+    require(pose.eye.z > run.snake().z() + 1.f, "yaw 0 camera sits behind the head");
+    require(pose.eye.x > run.snake().x() + 0.5f, "yaw 0 camera sits to the snake's right");
+    require(std::fabs(pose.look.x - run.snake().x()) < 1e-4f, "look target x is the head");
+    require(std::fabs(pose.look.z - run.snake().z()) < 1e-4f, "look target z is the head");
+    const float headY = run.jungle().height(run.snake().x(), run.snake().z());
+    require(pose.eye.y > headY + 0.2f, "camera is above the head");
+    require(pose.look.y > headY, "look height is the head");
+}
+
+void testLedgerRows()
+{
+    const auto path = std::filesystem::temp_directory_path() / "snakecraft-test-ledger.sqlite";
+    std::filesystem::remove(path);
+    {
+        snakecraft::Ledger ledger(path.string());
+        ledger.record(11u, 4, 0, 0u, "death");
+        ledger.record(11u, 9, 2, 1u << static_cast<unsigned>(snakecraft::Upgrade::Swim), "extract");
+        require(ledger.count() == 2, "death and extract each write a row");
+        require(ledger.bestScore() == 9, "best score is the higher row");
+    }
+    {
+        snakecraft::Ledger again(path.string());
+        require(again.bestScore() == 9, "best score survives reopen");
+        require(again.count() == 2, "rows survive reopen");
+    }
+
+    snakecraft::Run run(11);
+    run.debugSetPose(run.jungle().nest().x, run.jungle().nest().z, 0.f);
+    run.debugAddBiomass(8);
+    require(run.extract(), "ledger extract");
+    const auto lived = std::filesystem::temp_directory_path() / "snakecraft-test-ledger-run.sqlite";
+    std::filesystem::remove(lived);
+    snakecraft::Ledger played(lived.string());
+    played.record(run.seed(), run.score(), run.tier(), run.ownedMask(), "extract");
+    run.kill();
+    played.record(run.seed(), run.score(), run.tier(), run.ownedMask(), "death");
+    require(played.count() == 2, "a run extract and death both log");
+    require(played.bestScore() == run.score(), "logged best matches the run score");
+    std::filesystem::remove(path);
+    std::filesystem::remove(lived);
 }
 
 void testHeightStable()
@@ -159,6 +207,8 @@ void testHornbillTelegraph()
 int main()
 {
     testFrame();
+    testCameraBehindHead();
+    testLedgerRows();
     testHeightStable();
     testMoveAndSteer();
     testEat();
