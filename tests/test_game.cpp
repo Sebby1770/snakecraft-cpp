@@ -4,7 +4,9 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <random>
 #include <string>
 
 namespace {
@@ -15,6 +17,12 @@ void require(bool condition, const std::string& message)
         std::cerr << "test failed: " << message << '\n';
         std::exit(1);
     }
+}
+
+std::filesystem::path testPath()
+{
+    return std::filesystem::temp_directory_path()
+        / ("snakecraft-test-" + std::to_string(std::random_device{}()));
 }
 
 snakecraft::Point inFrontOf(const snakecraft::Game& game)
@@ -44,10 +52,197 @@ void clearsPath(snakecraft::Game& game, int steps)
     }
 }
 
+void bite(snakecraft::Game& game)
+{
+    game.setFood(game.pointAhead());
+    require(game.tick(), "bite advances the snake");
+}
+
+void hitBlock(snakecraft::Game& game)
+{
+    game.setFood({ 1, 1 });
+    game.setTile(game.pointAhead(), snakecraft::Tile::Stone);
+    require(!game.tick(), "terrain blocks movement");
+}
+
+void testOpening()
+{
+    using namespace snakecraft;
+    for (unsigned int seed = 0; seed < 32; ++seed) {
+        Game game(24, 12, seed);
+        int ore = 0;
+        for (int y = 0; y < game.height(); ++y) {
+            for (int x = 0; x < game.width(); ++x) {
+                ore += game.tileAt({ x, y }) == Tile::Ore;
+            }
+        }
+        require(ore >= 2, "every seed offers ore to craft shields");
+        require(game.snakeLength() == 5, "five starting segments");
+        for (int step = 0; step < 4; ++step) {
+            require(game.tick(), "opening lane is safe");
+        }
+        require(game.score() == 10 && game.questProgress() == 1, "opening bite is guaranteed");
+    }
+}
+
+void testShieldAndAim()
+{
+    using namespace snakecraft;
+    Game game(32, 18, 107);
+    game.handle(Action::CraftShield);
+    require(!game.hasShield() && !game.canUndo(), "crafting requires ore");
+    bite(game);
+    game.handle(Action::MoveUp);
+    const Point target { game.snakeHead().x, game.snakeHead().y - 1 };
+    require(game.pointAhead() == target, "aim follows a pending turn");
+    game.setFood({ 1, 1 });
+    game.setTile(target, Tile::Dirt);
+    require(game.mineAhead() && game.buildAhead(), "mine and build follow the turn");
+    require(game.tileAt(target) == Tile::Dirt, "built onto the intended cell");
+    for (int i = 0; i < 2; ++i) {
+        game.setTile(target, Tile::Ore);
+        require(game.mineAhead(), "collect ore");
+    }
+    game.handle(Action::Pause);
+    game.handle(Action::CraftShield);
+    require(!game.hasShield(), "paused crafting has no effect");
+    game.handle(Action::Pause);
+    game.handle(Action::CraftShield);
+    game.handle(Action::CraftShield);
+    require(game.hasShield() && game.inventory().ore == 1, "shield costs one ore and cannot stack");
+    require(game.undo() && !game.hasShield() && game.inventory().ore == 2, "undo refunds crafting");
+    game.handle(Action::CraftShield);
+    hitBlock(game);
+    require(!game.hasShield() && game.lives() == 3 && game.combo() == 1, "shield protects lives and combo");
+    require(game.undo() && game.hasShield(), "undo restores a broken shield");
+    hitBlock(game);
+    hitBlock(game);
+    require(game.lives() == 2 && game.combo() == 0, "second hit costs a heart");
+}
+
+void testQuests()
+{
+    using namespace snakecraft;
+    Game game(32, 18, 500);
+    hitBlock(game);
+    game.setFoodKind(FoodKind::Poison);
+    bite(game);
+    require(game.questProgress() == 0, "poison never advances an apple quest");
+    bite(game);
+    bite(game);
+    bite(game);
+    const auto nextFood = game.food();
+    require(game.lives() == 3 && game.score() == 86, "quest restores a heart and grants 50 points");
+    require(game.questsCompleted() == 1 && game.questProgress() == 0 && game.questTarget() == 5,
+        "a new quest starts from zero");
+    require(game.undo() && game.questProgress() == 2 && game.lives() == 2 && game.score() == 22,
+        "undo rolls back the quest and its reward");
+    require(game.tick() && game.food() == nextFood, "replaying a bite repeats the RNG draw");
+    game.setFood({ 1, 1 });
+    for (int i = 0; i < 5; ++i) {
+        game.setTile(game.pointAhead(), Tile::Stone);
+        require(game.mineAhead(), "stone counts toward mining quest");
+    }
+    require(game.lives() == 3 && game.score() == 151 && game.questsCompleted() == 2, "max three hearts");
+    game.setWrapWorld(true);
+    for (int x = 0; x < game.width(); ++x) {
+        game.setTile({ x, game.snakeHead().y }, Tile::Empty);
+    }
+    bite(game);
+    require(game.questProgress() == 1, "a bite counts as a movement step");
+    game.setFood({ 1, 1 });
+    for (int i = 1; i < 40; ++i) {
+        require(game.tick(), "cross an open, wrapping lane");
+    }
+    require(game.questsCompleted() == 3 && game.questTitle() == "Eat 5 apples", "quest cycle advances");
+    require(game.valley() == 2 && game.valleyName() == "Frost Hollow", "third quest opens next valley");
+    for (Point segment : game.snake()) {
+        require(game.tileAt(segment) == Tile::Empty, "new valley does not obstruct the snake");
+    }
+    require(game.tileAt(game.food()) == Tile::Empty, "valley does not bury the apple");
+    const auto newValley = game.render();
+    require(game.undo() && game.valley() == 1, "rewinding restores the first valley");
+    require(game.tick() && game.render() == newValley, "replaying generates identical terrain");
+    require(!game.mineAhead(), "empty tile cannot be mined");
+    for (int i = 0; i < 24; ++i) {
+        require(game.undo(), "failed mining leaves the full rewind history available");
+    }
+    require(!game.canUndo(), "rewind history is bounded");
+}
+
+void testSaveAndPoison()
+{
+    using namespace snakecraft;
+    const auto path = testPath();
+    SaveManager saves(path);
+    Game game(32, 18, 311);
+    for (int i = 0; i < 4; ++i) {
+        bite(game);
+    }
+    hitBlock(game);
+    bite(game);
+    bite(game);
+    require(game.foodKind() == FoodKind::Poison, "seventh apple is poison");
+    game.setFood(game.pointAhead());
+    require(game.mineAhead() && game.foodKind() == FoodKind::Regular, "mining skips poison");
+    require(game.combo() == 2 && game.foodsEaten() == 6 && game.minedBlocks() == 0,
+        "purging poison preserves combo and counters");
+    const auto afterPurge = game.food();
+    require(game.undo() && game.foodKind() == FoodKind::Poison, "undo restores poison");
+    require(game.mineAhead() && game.food() == afterPurge, "purge replay is deterministic");
+
+    bite(game);
+    game.setFood({ 1, 1 });
+    game.setTile(game.pointAhead(), Tile::Ore);
+    require(game.mineAhead(), "mine an ore block");
+    game.handle(Action::CraftShield);
+    game.handle(Action::ToggleWrap);
+    game.handle(Action::MoveUp);
+    game.setFood(game.pointAhead());
+    require(saves.save(game), "write active run");
+    auto loaded = saves.load();
+    require(loaded && loaded->lives() == 2 && loaded->hasShield() && loaded->wrapWorld(),
+        "save retains health, shield and wrap");
+    require(loaded->combo() == 3 && loaded->bestCombo() == 4 && loaded->foodsEaten() == 7,
+        "save retains streaks and bite count");
+    require(loaded->questsCompleted() == 1 && loaded->questProgress() == 1, "save retains quest progress");
+    require(loaded->pendingDirection() == Direction::Up && loaded->snake() == game.snake(), "pending turn restored");
+    require(loaded->tick() && game.tick() && loaded->food() == game.food(), "saved RNG resumes exactly");
+    require(loaded->foodKind() == FoodKind::Golden, "purged poison counts toward the next golden apple");
+    require(saves.save(*loaded), "replace earlier save");
+    hitBlock(*loaded);
+    hitBlock(*loaded);
+    hitBlock(*loaded);
+    require(loaded->isGameOver() && !saves.save(*loaded), "dead run cannot overwrite a save");
+    require(loaded->undo() && loaded->lives() == 1 && !loaded->isGameOver(), "undo revives after death");
+    loaded = saves.load();
+    require(loaded && loaded->foodKind() == FoodKind::Golden, "saved food kind survives");
+
+    std::string board = "SNAKECRAFT1\n24 12 19\n42 2 1 25\nR U d\n1 0 0 0 0\n2 3\n";
+    for (int row = 0; row < 12; ++row) {
+        board += std::string(24, '.') + '\n';
+    }
+    std::ofstream(path) << board << "12,6;11,6;10,6;\n";
+    loaded = saves.load();
+    require(loaded && loaded->score() == 42 && loaded->lives() == 3 && !loaded->hasShield(),
+        "legacy save receives sensible defaults");
+    for (const auto& broken : { std::string("SNAKECRAFT2\n2147483647 1000 1\n"), board,
+             board + "2,3;1,3;0,3;", board + "12,6;12,6;10,6;", board + "12,6;11,6;bad,6;" }) {
+        std::ofstream(path) << broken;
+        require(!saves.load(), "invalid saves must fail gracefully");
+    }
+    std::filesystem::remove(path);
+}
+
 } // namespace
 
 int main()
 {
+    testOpening();
+    testShieldAndAim();
+    testQuests();
+    testSaveAndPoison();
+
     {
         snakecraft::Game game(30, 16, 42);
         game.setFood({ 1, 1 });
@@ -125,9 +320,7 @@ int main()
     }
 
     {
-        const auto tempDir = std::filesystem::temp_directory_path() / "snakecraft-test-save";
-        std::filesystem::create_directories(tempDir);
-        const auto savePath = tempDir / "save.txt";
+        const auto savePath = testPath();
 
         snakecraft::Game original(24, 14, 88);
         original.handle(snakecraft::Action::MoveUp);
@@ -142,13 +335,11 @@ int main()
         require(loaded->snakeLength() == original.snakeLength(), "loaded snake length should match");
         require(loaded->tileAt(inFrontOf(original)) == original.tileAt(inFrontOf(original)), "loaded world should match");
 
-        std::filesystem::remove_all(tempDir);
+        std::filesystem::remove(savePath);
     }
 
     {
-        const auto tempDir = std::filesystem::temp_directory_path() / "snakecraft-test-scores";
-        std::filesystem::create_directories(tempDir);
-        const auto scorePath = tempDir / "scores.txt";
+        const auto scorePath = testPath();
 
         snakecraft::ScoreStore scores(scorePath.string());
         require(scores.tryAdd(42, 6, 2, 1), "first score should be recorded");
@@ -156,7 +347,7 @@ int main()
         require(!scores.tryAdd(30, 5, 1, 0), "lower score should not become best");
         require(scores.bestScore() == 42, "best score should remain highest");
 
-        std::filesystem::remove_all(tempDir);
+        std::filesystem::remove(scorePath);
     }
 
     {

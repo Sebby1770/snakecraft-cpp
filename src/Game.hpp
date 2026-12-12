@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <deque>
-#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -52,6 +51,7 @@ enum class Action {
     MoveRight,
     Mine,
     Build,
+    CraftShield,
     CycleBlock,
     Pause,
     Restart,
@@ -100,6 +100,13 @@ public:
     [[nodiscard]] int bestCombo() const;
     [[nodiscard]] int foodsEaten() const;
     [[nodiscard]] int lives() const;
+    [[nodiscard]] bool hasShield() const;
+    [[nodiscard]] std::string questTitle() const;
+    [[nodiscard]] int questProgress() const;
+    [[nodiscard]] int questTarget() const;
+    [[nodiscard]] int questsCompleted() const;
+    [[nodiscard]] int valley() const { return questsCompleted_ / 3 + 1; }
+    [[nodiscard]] std::string valleyName() const;
     [[nodiscard]] bool canUndo() const;
     [[nodiscard]] Point pointAhead() const;
     [[nodiscard]] Direction direction() const;
@@ -135,6 +142,18 @@ public:
         Tile selectedBlock);
 
 private:
+    friend class SaveManager;
+
+    enum class QuestEvent { Eat, Mine, Move };
+    struct Quest {
+        QuestEvent goal;
+        int target;
+        const char* title;
+    };
+    [[nodiscard]] const Quest& currentQuest() const;
+    void advanceQuest(QuestEvent event);
+    void craftShield();
+
     [[nodiscard]] bool inside(Point point) const;
     [[nodiscard]] bool isBlocked(Point point) const;
     [[nodiscard]] bool isOpposite(Direction next) const;
@@ -144,7 +163,7 @@ private:
     void generateWorld();
     void carveSafeArea(Point center);
     void spawnFood();
-    void respawnAfterHit();
+    void spawnSnake();
     bool loseLife(const std::string& reason);
     void cycleSelectedBlock();
     void pushUndo();
@@ -171,8 +190,13 @@ private:
     int combo_ = 0;
     int bestCombo_ = 0;
     int foodsEaten_ = 0;
+    int poisonsCleared_ = 0;
+    int questsCompleted_ = 0;
+    int questProgress_ = 0;
     int lives_ = 3;
+    bool shield_ = false;
     struct UndoFrame {
+        std::mt19937 rng;
         std::vector<Tile> world;
         std::deque<Point> snake;
         Point food;
@@ -188,11 +212,15 @@ private:
         int combo = 0;
         int bestCombo = 0;
         int foodsEaten = 0;
+        int poisonsCleared = 0;
+        int questsCompleted = 0;
+        int questProgress = 0;
         int lives = 3;
+        bool shield = false;
         bool wrapWorld = false;
         bool gameOver = false;
     };
-    std::vector<UndoFrame> undoStack_;
+    std::deque<UndoFrame> undoStack_;
     std::mt19937 rng_;
     unsigned int seed_;
     Inventory inventory_;

@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(SnakecraftCpp
-    VERSION 0.4.0
-    DESCRIPTION "A Snake game with simple world-building mechanics"
+    VERSION 1.0.0
+    DESCRIPTION "A pixel-art Snake adventure with mining, crafting and quests"
     LANGUAGES CXX
 )
 
@@ -43,21 +43,29 @@ if(SNAKECRAFT_BUILD_DESKTOP)
 
     if(PkgConfig_FOUND)
         pkg_check_modules(SDL2 QUIET IMPORTED_TARGET sdl2)
+        pkg_check_modules(SDL2_IMAGE QUIET IMPORTED_TARGET SDL2_image)
         pkg_check_modules(SDL2_TTF QUIET IMPORTED_TARGET SDL2_ttf)
     endif()
 
-    if(SDL2_FOUND AND SDL2_TTF_FOUND)
-        add_executable(snakecraft_app MACOSX_BUNDLE
-            src/SdlApp.cpp
+    if(SDL2_FOUND AND SDL2_TTF_FOUND AND SDL2_IMAGE_FOUND)
+        add_library(snakecraft_desktop STATIC
+            src/Audio.cpp
+            src/Graphics.cpp
+            src/World.cpp
+            src/Adventure.cpp
+            src/Menus.cpp
         )
 
-        target_link_libraries(snakecraft_app
-            PRIVATE
+        target_link_libraries(snakecraft_desktop
+            PUBLIC
                 snakecraft_core
                 PkgConfig::SDL2
                 PkgConfig::SDL2_TTF
+                PkgConfig::SDL2_IMAGE
         )
 
+        add_executable(snakecraft_app MACOSX_BUNDLE src/SdlApp.cpp)
+        target_link_libraries(snakecraft_app PRIVATE snakecraft_desktop)
         set_target_properties(snakecraft_app PROPERTIES
             OUTPUT_NAME "Snakecraft"
             MACOSX_BUNDLE_BUNDLE_NAME "Snakecraft"
@@ -66,13 +74,25 @@ if(SNAKECRAFT_BUILD_DESKTOP)
             MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
         )
 
-        if(MSVC)
-            target_compile_options(snakecraft_app PRIVATE /W4)
+        set(game_assets assets/valley.png assets/Jersey10-Regular.ttf assets/OFL.txt)
+        if(APPLE)
+            list(APPEND game_assets assets/Snakecraft.icns)
+            set_target_properties(snakecraft_app PROPERTIES MACOSX_BUNDLE_ICON_FILE Snakecraft.icns)
+            target_sources(snakecraft_app PRIVATE ${game_assets})
+            set_source_files_properties(${game_assets} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
         else()
-            target_compile_options(snakecraft_app PRIVATE -Wall -Wextra -Wpedantic)
+            foreach(asset IN LISTS game_assets)
+                configure_file("${asset}" "${asset}" COPYONLY)
+            endforeach()
+        endif()
+
+        if(MSVC)
+            target_compile_options(snakecraft_desktop PUBLIC /W4)
+        else()
+            target_compile_options(snakecraft_desktop PUBLIC -Wall -Wextra -Wpedantic)
         endif()
     else()
-        message(WARNING "SDL2 and SDL2_ttf were not found. The terminal game will still build; install SDL2/SDL2_ttf to build snakecraft_app.")
+        message(WARNING "Missing SDL2, SDL2_ttf or SDL2_image. The terminal game will still build; install SDL2/SDL2_ttf/SDL2_image to build snakecraft_app.")
     endif()
 endif()
 
@@ -89,4 +109,13 @@ if(BUILD_TESTING)
     )
 
     add_test(NAME core_mechanics COMMAND snakecraft_tests)
+
+    if(TARGET snakecraft_app)
+        add_executable(adventure_tests tests/test_adventure.cpp)
+        target_link_libraries(adventure_tests PRIVATE snakecraft_desktop)
+        add_test(NAME desktop_adventure COMMAND adventure_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+        add_test(NAME desktop_capture COMMAND snakecraft_app --screenshot "${CMAKE_CURRENT_BINARY_DIR}/frame.png")
+        set_tests_properties(desktop_adventure desktop_capture PROPERTIES
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
+    endif()
 endif()

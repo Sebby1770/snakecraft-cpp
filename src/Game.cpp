@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <iomanip>
+#include <iterator>
 #include <sstream>
 #include <utility>
 
@@ -10,6 +11,9 @@ namespace {
 
 constexpr int kMinWidth = 24;
 constexpr int kMinHeight = 12;
+constexpr int kStartingLength = 5;
+constexpr int kMaxLives = 3;
+constexpr int kQuestReward = 50;
 
 int tileScore(Tile tile)
 {
@@ -115,6 +119,11 @@ bool Inventory::spend(Tile tile)
         --sand;
         return true;
     case Tile::Ore:
+        if (ore <= 0) {
+            return false;
+        }
+        --ore;
+        return true;
     case Tile::Empty:
         return false;
     }
@@ -137,9 +146,6 @@ void Game::reset()
 {
     world_.assign(static_cast<std::size_t>(width_ * height_), Tile::Empty);
     biomes_.assign(static_cast<std::size_t>(width_ * height_), Biome::Forest);
-    snake_.clear();
-    direction_ = Direction::Right;
-    pendingDirection_ = Direction::Right;
     inventory_ = {};
     selectedBlock_ = Tile::Dirt;
     score_ = 0;
@@ -154,21 +160,26 @@ void Game::reset()
     combo_ = 0;
     bestCombo_ = 0;
     foodsEaten_ = 0;
-    lives_ = 3;
+    poisonsCleared_ = 0;
+    questsCompleted_ = 0;
+    questProgress_ = 0;
+    lives_ = kMaxLives;
+    shield_ = false;
     undoStack_.clear();
     message_.clear();
 
     rng_.seed(seed_);
     generateWorld();
+    spawnSnake();
 
-    const Point start { width_ / 2, height_ / 2 };
-    snake_.push_back(start);
-    snake_.push_back({ start.x - 1, start.y });
-    snake_.push_back({ start.x - 2, start.y });
+    // The first bite is on the clear runway. Even small caves should offer shields.
+    food_ = { snakeHead().x + 4, snakeHead().y };
+    if (std::count(world_.begin(), world_.end(), Tile::Ore) < 2) {
+        setTile({ width_ / 2 - 1, height_ / 2 - 4 }, Tile::Ore);
+        setTile({ width_ / 2 + 1, height_ / 2 + 4 }, Tile::Ore);
+    }
 
-    carveSafeArea(start);
-    spawnFood();
-    setMessage("Forest, cave, and desert biomes ahead. Mine ore for big points.");
+    setMessage("Use ore to craft a shield. Mine poison apples to keep your combo.");
 }
 
 void Game::handle(Action action)
@@ -231,6 +242,9 @@ void Game::handle(Action action)
     case Action::Build:
         buildAhead();
         break;
+    case Action::CraftShield:
+        craftShield();
+        break;
     case Action::CycleBlock:
         cycleSelectedBlock();
         break;
@@ -256,6 +270,7 @@ bool Game::tick()
     direction_ = pendingDirection_;
     const Point next = advance(snake_.front(), direction_);
     const bool eating = next == food_;
+    const bool goodBite = eating && foodKind_ != FoodKind::Poison;
 
     if (!inside(next)) {
         return loseLife("You hit the edge of the world.");
@@ -298,6 +313,7 @@ bool Game::tick()
     }
 
     ++ticks_;
+    advanceQuest(goodBite ? QuestEvent::Eat : QuestEvent::Move);
     return true;
 }
 
@@ -310,6 +326,7 @@ std::string Game::render() const
         << "  Facing " << directionName()
         << "  Combo x" << combo_
         << "  Lives " << lives_
+        << (shield_ ? " + Shield" : "")
         << "  Mined " << minedBlocks_
         << "  Built " << builtBlocks_
         << (wrapWorld_ ? "  WRAP" : "") << '\n';
@@ -320,6 +337,10 @@ std::string Game::render() const
         << "  Sand " << inventory_.sand
         << "  Ore " << inventory_.ore
         << "  Selected " << tileName(selectedBlock_) << '\n';
+
+    out << "Valley " << valley() << "  Quest " << (questsCompleted_ % 3 + 1) << "/3  " << questTitle()
+        << "  " << questProgress_ << "/" << questTarget() << "  +" << kQuestReward
+        << " points and a heart if hurt\n";
 
     out << '+';
     for (int x = 0; x < width_; ++x) {
@@ -360,7 +381,7 @@ std::string Game::render() const
     }
     out << "+\n";
 
-    out << "WASD move  Space mine  E build  Tab block  T wrap  U undo  5 save  9 load  P pause  R restart  Q quit\n";
+    out << "WASD move  Space mine  E build  Tab block  C shield (1 ore)  T wrap  U undo  5 save  9 load  P pause  R restart  Q quit\n";
 
     if (gameOver_) {
         out << "GAME OVER: ";
@@ -459,6 +480,107 @@ int Game::lives() const
     return lives_;
 }
 
+bool Game::hasShield() const
+{
+    return shield_;
+}
+
+const Game::Quest& Game::currentQuest() const
+{
+    static constexpr Quest quests[] {
+        { QuestEvent::Eat, 3, "Eat 3 apples" },
+        { QuestEvent::Mine, 5, "Mine 5 blocks" },
+        { QuestEvent::Move, 40, "Move 40 steps" },
+        { QuestEvent::Eat, 5, "Eat 5 apples" },
+        { QuestEvent::Mine, 8, "Mine 8 blocks" },
+        { QuestEvent::Move, 80, "Move 80 steps" },
+    };
+    return quests[questsCompleted_ % std::size(quests)];
+}
+
+std::string Game::questTitle() const
+{
+    return currentQuest().title;
+}
+
+int Game::questProgress() const
+{
+    return questProgress_;
+}
+
+int Game::questTarget() const
+{
+    return currentQuest().target;
+}
+
+int Game::questsCompleted() const
+{
+    return questsCompleted_;
+}
+
+std::string Game::valleyName() const
+{
+    constexpr const char* names[] { "Sunrise Vale", "Frost Hollow", "Ember Ridge" };
+    return names[(valley()-1) % std::size(names)];
+}
+
+void Game::advanceQuest(QuestEvent event)
+{
+    const Quest& quest = currentQuest();
+    const bool ateWhileMoving = quest.goal == QuestEvent::Move && event == QuestEvent::Eat;
+    if (event != quest.goal && !ateWhileMoving) {
+        return;
+    }
+    if (++questProgress_ < quest.target) {
+        return;
+    }
+
+    ++questsCompleted_;
+    questProgress_ = 0;
+    score_ += kQuestReward;
+    const bool healed = lives_ < kMaxLives;
+    if (healed) {
+        ++lives_;
+    }
+    if (!gameOver_ && questsCompleted_ % 3 == 0) {
+        // Preserve the trail and the apple. The last move of a chapter can be
+        // rewound like any other tick, including the random terrain roll.
+        generateWorld();
+        for (Point part : snake_) {
+            setTile(part, Tile::Empty);
+        }
+        for (int dy = -2; dy <= 2; ++dy) {
+            for (int dx = -2; dx <= 2; ++dx) {
+                setTile({ snakeHead().x + dx, snakeHead().y + dy }, Tile::Empty);
+            }
+        }
+        setTile(pointAhead(), Tile::Empty);
+        setTile(food_, Tile::Empty);
+        setMessage("Valley " + std::to_string(valley()) + " - " + valleyName() + " unlocked!");
+    } else if (!gameOver_) {
+        setMessage("Quest complete! +" + std::to_string(kQuestReward) + " points"
+            + (healed ? " and a heart." : "."));
+    }
+}
+
+void Game::craftShield()
+{
+    if (paused_) {
+        return;
+    }
+    if (shield_) {
+        setMessage("Shield already equipped.");
+        return;
+    }
+    if (inventory_.ore < 1) {
+        setMessage("Mine 1 ore to craft a shield.");
+        return;
+    }
+    pushUndo();
+    shield_ = inventory_.spend(Tile::Ore);
+    setMessage("Shield equipped. Your next hit is covered.");
+}
+
 bool Game::canUndo() const
 {
     return !undoStack_.empty();
@@ -466,7 +588,7 @@ bool Game::canUndo() const
 
 Point Game::pointAhead() const
 {
-    return advance(snake_.front(), direction_);
+    return advance(snake_.front(), pendingDirection_);
 }
 
 Direction Game::direction() const
@@ -534,65 +656,69 @@ bool Game::containsSnake(Point point) const
 
 bool Game::mineAhead()
 {
-    if (paused_) {
+    if (paused_ || gameOver_) {
         return false;
     }
 
-    pushUndo();
-    const Point target = advance(snake_.front(), direction_);
+    const Point target = pointAhead();
     if (!inside(target)) {
-        undoStack_.pop_back();
         setMessage("Nothing to mine beyond the world edge.");
         return false;
     }
 
+    if (target == food_ && foodKind_ == FoodKind::Poison) {
+        pushUndo();
+        ++poisonsCleared_;
+        setMessage("Poison cleared. Combo safe!");
+        spawnFood();
+        return true;
+    }
+
     const Tile tile = tileAt(target);
     if (!isResource(tile)) {
-        undoStack_.pop_back();
         setMessage("No block in front to mine.");
         return false;
     }
 
+    pushUndo();
     world_[static_cast<std::size_t>(index(target))] = Tile::Empty;
     inventory_.add(tile);
     score_ += tileScore(tile);
     ++minedBlocks_;
     setMessage("Mined " + tileName(tile) + ".");
+    advanceQuest(QuestEvent::Mine);
     return true;
 }
 
 bool Game::buildAhead()
 {
-    if (paused_) {
+    if (paused_ || gameOver_) {
         return false;
     }
 
-    pushUndo();
-    const Point target = advance(snake_.front(), direction_);
+    const Point target = pointAhead();
     if (!inside(target)) {
-        undoStack_.pop_back();
         setMessage("Cannot build beyond the world edge.");
         return false;
     }
 
     if (target == food_ || containsSnake(target) || tileAt(target) != Tile::Empty) {
-        undoStack_.pop_back();
         setMessage("Need an empty tile in front to build.");
         return false;
     }
 
     if (!isPlaceable(selectedBlock_)) {
-        undoStack_.pop_back();
-        setMessage("Ore is collectible only. Cycle to dirt, stone, wood, or sand.");
+        setMessage("Use ore for shields. Cycle to dirt, stone, wood, or sand.");
         return false;
     }
 
-    if (!inventory_.spend(selectedBlock_)) {
-        undoStack_.pop_back();
+    if (inventory_.count(selectedBlock_) < 1) {
         setMessage("No " + tileName(selectedBlock_) + " blocks in inventory.");
         return false;
     }
 
+    pushUndo();
+    (void)inventory_.spend(selectedBlock_);
     world_[static_cast<std::size_t>(index(target))] = selectedBlock_;
     ++builtBlocks_;
     ++score_;
@@ -636,10 +762,10 @@ bool Game::undo()
         return false;
     }
 
-    const UndoFrame frame = undoStack_.back();
-    undoStack_.pop_back();
-    world_ = frame.world;
-    snake_ = frame.snake;
+    auto& frame = undoStack_.back();
+    rng_ = frame.rng;
+    world_ = std::move(frame.world);
+    snake_ = std::move(frame.snake);
     food_ = frame.food;
     foodKind_ = frame.foodKind;
     direction_ = frame.direction;
@@ -653,9 +779,14 @@ bool Game::undo()
     combo_ = frame.combo;
     bestCombo_ = frame.bestCombo;
     foodsEaten_ = frame.foodsEaten;
+    poisonsCleared_ = frame.poisonsCleared;
+    questsCompleted_ = frame.questsCompleted;
+    questProgress_ = frame.questProgress;
     lives_ = frame.lives;
+    shield_ = frame.shield;
     wrapWorld_ = frame.wrapWorld;
     gameOver_ = frame.gameOver;
+    undoStack_.pop_back();
     paused_ = false;
     quitRequested_ = false;
     setMessage("Rewound one beat.");
@@ -664,7 +795,8 @@ bool Game::undo()
 
 void Game::pushUndo()
 {
-    UndoFrame frame;
+    auto& frame = undoStack_.emplace_back();
+    frame.rng = rng_;
     frame.world = world_;
     frame.snake = snake_;
     frame.food = food_;
@@ -680,12 +812,15 @@ void Game::pushUndo()
     frame.combo = combo_;
     frame.bestCombo = bestCombo_;
     frame.foodsEaten = foodsEaten_;
+    frame.poisonsCleared = poisonsCleared_;
+    frame.questsCompleted = questsCompleted_;
+    frame.questProgress = questProgress_;
     frame.lives = lives_;
+    frame.shield = shield_;
     frame.wrapWorld = wrapWorld_;
     frame.gameOver = gameOver_;
-    undoStack_.push_back(std::move(frame));
     if (undoStack_.size() > 24) {
-        undoStack_.erase(undoStack_.begin());
+        undoStack_.pop_front();
     }
 }
 
@@ -702,33 +837,37 @@ int Game::foodScore() const
 
 bool Game::loseLife(const std::string& reason)
 {
-    if (lives_ > 1) {
+    if (shield_) {
+        shield_ = false;
+        setMessage("Shield broke! Lives and combo protected.");
+    } else if (lives_ > 1) {
         --lives_;
         combo_ = 0;
-        respawnAfterHit();
         setMessage(reason + " Lives left: " + std::to_string(lives_) + ".");
+    } else {
+        lives_ = 0;
+        gameOver_ = true;
+        setMessage(reason + " Press R to restart.");
         return false;
     }
 
-    lives_ = 0;
-    gameOver_ = true;
-    setMessage(reason + " Press R to restart.");
+    spawnSnake();
+    if (containsSnake(food_)) {
+        spawnFood();
+    }
     return false;
 }
 
-void Game::respawnAfterHit()
+void Game::spawnSnake()
 {
     const Point start { width_ / 2, height_ / 2 };
     snake_.clear();
-    snake_.push_back(start);
-    snake_.push_back({ start.x - 1, start.y });
-    snake_.push_back({ start.x - 2, start.y });
+    for (int i = 0; i < kStartingLength; ++i) {
+        snake_.push_back({ start.x - i, start.y });
+    }
     direction_ = Direction::Right;
     pendingDirection_ = Direction::Right;
     carveSafeArea(start);
-    if (food_ == start || containsSnake(food_)) {
-        spawnFood();
-    }
 }
 
 void Game::setSnake(const std::deque<Point>& snake)
@@ -888,7 +1027,7 @@ void Game::generateWorld()
     std::uniform_int_distribution<int> ydist(1, height_ - 2);
     std::uniform_int_distribution<int> lengthDist(3, 7);
 
-    const int veins = std::max(4, (width_ * height_) / 120);
+    const int veins = std::max(4, (width_ * height_) / 120) + std::min(12, (valley()-1)*3);
     for (int vein = 0; vein < veins; ++vein) {
         Point cursor { xdist(rng_), ydist(rng_) };
         const Biome biome = biomeForColumn(cursor.x);
@@ -960,9 +1099,10 @@ void Game::spawnFood()
 
     std::uniform_int_distribution<std::size_t> pick(0, candidates.size() - 1);
     food_ = candidates[pick(rng_)];
-    if ((foodsEaten_ + 1) % 7 == 0) {
+    const int foodNumber = foodsEaten_ + poisonsCleared_ + 1;
+    if (foodNumber % 7 == 0) {
         foodKind_ = FoodKind::Poison;
-    } else if ((foodsEaten_ + 1) % 5 == 0) {
+    } else if (foodNumber % 5 == 0) {
         foodKind_ = FoodKind::Golden;
     } else {
         foodKind_ = FoodKind::Regular;

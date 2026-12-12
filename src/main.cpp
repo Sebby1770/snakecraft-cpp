@@ -31,6 +31,8 @@ snakecraft::Action actionFromKey(char key)
         return snakecraft::Action::Mine;
     case 'e':
         return snakecraft::Action::Build;
+    case 'c':
+        return snakecraft::Action::CraftShield;
     case '\t':
         return snakecraft::Action::CycleBlock;
     case 'p':

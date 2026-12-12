@@ -2,6 +2,21 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [1.0.0] - 2026-12-12
+
+### Added
+- A pixel-art desktop adventure with a new title scene, animated snake, biome lighting, particles, custom Mac icon and bundled font.
+- Quest rewards, three repeating valley themes, ore shields and the ability to mine away poison apples.
+- A stereo soundtrack, sound effects, reduced motion, fullscreen, three speeds and saved preferences.
+- Clickable menus, inventory controls, an illustrated guide, pause on focus loss and a leaderboard.
+- Desktop gameplay and screenshot tests plus a local macOS packaging script.
+
+### Changed
+- The desktop board uses larger cells. Runs start with five segments and a clear route to the first apple.
+- Mining and building aim at the next turn. The desktop edition buffers a second turn and supports held mining.
+- Rewind restores random state. Version 2 saves preserve progression and health and load older saves with defaults.
+- Building the desktop edition now also requires SDL2_image.
+
 ## [0.4.0] - 2026-08-18
 
 ### Added
