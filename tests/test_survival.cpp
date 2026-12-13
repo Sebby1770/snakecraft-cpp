@@ -1,6 +1,7 @@
 #include "Survival.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -16,6 +17,13 @@ void check(bool condition, const char* message)
     if (!condition) throw std::runtime_error(message);
 }
 
+// Constant folding and fused operations can round the terrain formula differently
+// when the simulation and this test compute the same height.
+bool grounded(Vec3 p)
+{
+    return std::abs(p.y - ground(p.x, p.z)) <= 5e-6f;
+}
+
 void island()
 {
     for (unsigned seed = 0; seed < 24; ++seed) {
@@ -24,14 +32,14 @@ void island()
         check(g.stars == copy.stars && g.starMask == 0 && g.stars[1].x < -15 && g.stars[2].x > 15,
             "seeded star hunt spans the island");
         for (auto p : g.stars) {
-            check(p.y == ground(p.x, p.z) && length(p) < Radius, "grounded stars");
+            check(grounded(p) && length(p) < Radius, "grounded stars");
             for (auto& n : g.nodes)
                 check(std::hypot(n.pos.x - p.x, n.pos.z - p.z) >= n.radius + 1.7f, "clear star landing");
         }
         for (std::size_t i = 0; i < g.nodes.size(); ++i) {
             const Node& n = g.nodes[i];
             check(n.pos == copy.nodes[i].pos && n.kind == copy.nodes[i].kind, "seeded layout");
-            check(n.pos.y == ground(n.pos.x, n.pos.z) && length(n.pos) < Radius, "grounded objects");
+            check(grounded(n.pos) && length(n.pos) < Radius, "grounded objects");
             for (std::size_t j = 0; j < i; ++j)
                 check(distance(n.pos, g.nodes[j].pos) > n.radius + g.nodes[j].radius, "object overlap");
         }
@@ -254,8 +262,11 @@ void persistence()
     flight.step(2.2f, { .jump = true, .glide = true });
     check(flight.gliding() && flight.starCount() == 1 && flight.save(path), "save in flight");
     loaded = Survival::load(path);
-    check(loaded && loaded->stars == flight.stars && loaded->starMask == flight.starMask && loaded->gliding(),
-        "restore star hunt and glide");
+    check(loaded && loaded->starMask == flight.starMask && loaded->gliding(), "restore star hunt and glide");
+    for (std::size_t i = 0; i < flight.stars.size(); ++i) {
+        const auto p = loaded->stars[i];
+        check(p.x == flight.stars[i].x && p.z == flight.stars[i].z && grounded(p), "restore star positions");
+    }
     for (int i = 0; i < 22; ++i) {
         flight.step(.1f, { .glide = true });
         loaded->step(.1f, { .glide = true });
