@@ -7,7 +7,7 @@ namespace snakecraft {
 enum class Cue {
     Select, Start, Bite, Gold, Poison, Mine, Build, Hit, Shield, Quest, Undo, Over, Save, Error,
     Jump, Fire, Howl, Hurt, Victory,
-    Glide, Star, Hatch, Unlock, Photo, Pulse, Danger, Evolve, Town, Coins, Boss
+    Glide, Star, Hatch, Unlock, Photo, Pulse, Danger, Evolve, Town, Coins, Boss, Dash, Gate, Perfect, Frenzy
 };
 
 // Construct after SDL audio initialization and destroy before SDL_Quit.
@@ -21,6 +21,7 @@ public:
     void setEffects(bool enabled);
     void setPaused(bool paused);
     void setWilderness(bool enabled);
+    void setRacing(bool enabled);
     void setNight(float darkness); // 0 = daylight, 1 = night
     void play(Cue cue);
 

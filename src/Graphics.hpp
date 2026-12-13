@@ -38,6 +38,8 @@ public:
     void fill(SDL_Rect rect, Color color, int opacity = 255);
     void circle(int x, int y, int radius, Color color, int opacity = 255);
     void box(SDL_Rect rect, Color color, int cut = 4);
+    void facet(SDL_Rect r, Color top, Color bottom, int cut = 10, int alpha = 255);
+    void line(int x1, int y1, int x2, int y2, Color color, int alpha = 255);
     void panel(SDL_Rect rect, Color color = Night, Color rim = Line);
     void blit(SDL_Texture* image, SDL_Rect rect, double angle = 0, SDL_RendererFlip flip = SDL_FLIP_NONE);
     Texture texture(SDL_Surface* surface);
@@ -47,7 +49,7 @@ public:
     void sparkle(int x, int y, int size, Color color);
     int text(const std::string& str, int x, int y, int size, Color color = Ivory, Align align = Align::Left,
         int maxWidth = ScreenW, int shadow = 0);
-    void logo(int x, int y, int unit, bool stacked);
+    void logo(int x, int y, int unit, bool stacked, bool aurora = false);
     void backdrop(double seconds);
     void clip(const SDL_Rect* rect);
 

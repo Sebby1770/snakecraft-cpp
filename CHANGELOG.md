@@ -2,6 +2,18 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [4.0.0] - 2026-12-14
+
+### Aurora
+
+- Race through Sunlit Run, Petal Drift and Aurora Circuit in Sky Rush. Earn medals, hit the centre of airborne gates for a boost and chase a ghost of your fastest run.
+- Finish all three courses to unlock the seventh outfit, Aurora. Wear it in Survival or Sky Rush.
+- Dash with Shift. Chain four fruit in Survival to draw in nearby apples and earn double fruit coins and points for eight seconds.
+- Follow new island paths through wildflowers and drifting petals. Watch for boats, windmills, afternoon showers, rainbows, flocks of birds and a flying whale under the aurora.
+- Added smoother lighting on scales, soft shadows, ambient occlusion, antialiasing and a glow around the lanterns and gates. Redesigned the title screen and added action timers, race music and sound effects.
+- Survival reads saves from 2.0 through 3.0. Saving writes a 4.0 slot with dash and fruit timers that older versions cannot load. Sky Rush stores its records separately. Classic saves are unchanged.
+- Added tests for course completion, replay validation, the wardrobe unlock, dash movement, fruit combos and save migration.
+
 ## [3.0.0] - 2026-12-13
 
 ### Kingdoms

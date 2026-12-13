@@ -239,13 +239,16 @@ void Survival::step(float seconds, Input input)
     const float dt = std::min(seconds, 300.f) / steps;
     for (int i = 0; i < steps && status == Status::Playing; ++i) {
         simulate(dt, input);
-        input.jump = input.craft = input.build = input.pulse = false;
+        input.jump = input.craft = input.build = input.pulse = input.dash = false;
     }
 }
 
 void Survival::simulate(float dt, Input input)
 {
     const bool wasNight = night();
+    chainTime = std::max(0.f, chainTime - dt);
+    if (chainTime == 0) chain = 0;
+    frenzy = std::max(0.f, frenzy - dt);
     time_ += dt;
     elapsed = static_cast<float>(time_);
     messageTime = std::max(0.f, messageTime - dt);
@@ -314,6 +317,14 @@ void Survival::continueEndless()
 
 void Survival::move(float dt, Input input)
 {
+    dashCooldown = std::max(0.f, dashCooldown - dt);
+    dashRemaining = std::max(0.f, dashRemaining - dt);
+    if (input.dash && dashCooldown == 0 && !input.brake) {
+        dashRemaining = DashTime;
+        dashCooldown = DashDelay;
+        events.push_back(Event::Dash);
+    }
+    if (input.brake) dashRemaining = 0;
     if (input.jump && !airborne()) {
         if (stamina >= JumpCost) {
             verticalSpeed_ = 9.6f;
@@ -348,9 +359,12 @@ void Survival::move(float dt, Input input)
         lift_ = std::max(0.f, lift_ + verticalSpeed_ * dt);
         if (lift_ == 0) verticalSpeed_ = 0;
     }
-    travel_ = std::fmod(travel_ + speed * dt * 1.25f, 2 * Pi);
+    // Keep the normal speed underneath the burst so steering and braking
+    // resume immediately. The swept movement still uses every collision step.
+    float pace = dashRemaining > 0 ? 16.5f : speed;
+    travel_ = std::fmod(travel_ + pace * dt * 1.25f, 2 * Pi);
     Vec3 heading = forward(yaw + .29f * std::sin(travel_));
-    Vec3 next = flat(head()) + heading * (speed * dt);
+    Vec3 next = flat(head()) + heading * (pace * dt);
     // Glancing hits slide along the tangent. Even a head-on impact steers
     // toward a clear side instead of trapping the player inside the obstacle.
     auto deflect = [&](Vec3 normal, const char* reason) {
@@ -361,6 +375,7 @@ void Survival::move(float dt, Input input)
         yaw = facing(heading);
         speed *= .55f;
         if (reason) damage(13, reason);
+        dashRemaining = 0;
     };
     if (planar(next) > Shore) {
         Vec3 inward = -normalized(next);
@@ -398,8 +413,8 @@ void Survival::move(float dt, Input input)
     }
     if (health <= 0) return;
     collectStar();
-    if (lift_ >= 1.35f && !hasCompanion()) return;
-    const float pickup = hasCompanion() ? MagnetReach : 1.17f;
+    if (lift_ >= 1.35f && !hasCompanion() && frenzy <= 0) return;
+    const float pickup = frenzy > 0 ? 5.5f : hasCompanion() ? MagnetReach : 1.17f;
     for (std::size_t i = 0; i < nodes.size(); ++i) {
         if (fruit(nodes[i].kind) && planar(next - nodes[i].pos) <= pickup) {
             eat(i);
@@ -458,7 +473,7 @@ void Survival::followTrail(float dt)
 
 void Survival::damage(float amount, const char* reason)
 {
-    if (hurt > 0 || health <= 0) return;
+    if (hurt > 0 || health <= 0 || dashRemaining > 0) return;
     hurt = HitCooldown;
     if (shield) {
         shield = false;
@@ -477,18 +492,29 @@ void Survival::damage(float amount, const char* reason)
 void Survival::eat(std::size_t i)
 {
     const bool golden = nodes[i].kind == Kind::Golden;
-    realm.coins += golden ? 4 : 2;
+    realm.coins += (golden ? 4 : 2) * (frenzy > 0 ? 2 : 1);
     realm.xp += golden ? 12 : 6;
     health = std::min(100.f, health + (golden ? 20.f : 6.f));
     hunger = std::min(100.f, hunger + (golden ? 48.f : 26.f));
-    score += golden ? 85 : 35;
+    score += (golden ? 85 : 35) * (frenzy > 0 ? 2 : 1);
     ++eaten;
+    if (frenzy <= 0) {
+        chainTime = 6;
+        if (++chain == 4) {
+            chain = 0;
+            chainTime = 0;
+            frenzy = 8;
+            announce(Event::Frenzy, "Fruit frenzy!  Double coins and score");
+        }
+    }
     if (body.size() < MaxLinks) {
         body.push_back(body.back());
         followTrail(0);
     }
-    if (golden)
-        announce(Event::Gold, "Golden apple  +85");
+    if (golden && frenzy == 8)
+        events.push_back(Event::Gold);
+    else if (golden)
+        announce(Event::Gold, frenzy > 0 ? "Golden apple  +170" : "Golden apple  +85");
     else
         events.push_back(Event::Bite);
     const auto kind = nodes[i].kind;
@@ -637,7 +663,8 @@ namespace {
 
 constexpr auto LegacyTag = "SNAKECRAFT_WILD_1";
 constexpr auto StarfallTag = "SNAKECRAFT_WILD_2";
-constexpr auto SaveTag = "SNAKECRAFT_WILD_3";
+constexpr auto KingdomsTag = "SNAKECRAFT_WILD_3";
+constexpr auto SaveTag = "SNAKECRAFT_WILD_4";
 
 void writePoint(std::ostream& out, Vec3 point)
 {
@@ -692,6 +719,7 @@ bool Survival::save(const std::filesystem::path& path) const
     for (const auto& p : stars)
         out << p.x << ' ' << p.z << '\n';
     writeRealm(out);
+    out << dashRemaining << ' ' << dashCooldown << ' ' << chain << ' ' << chainTime << ' ' << frenzy << '\n';
     out << "END\n";
     out.close();
     // Never truncate a previous save if a write or flush fails.
@@ -711,7 +739,8 @@ std::optional<Survival> Survival::load(const std::filesystem::path& path)
     std::ifstream in(path);
     std::string tag;
     unsigned seed;
-    if (!(in >> tag >> seed) || (tag != SaveTag && tag != StarfallTag && tag != LegacyTag))
+    if (!(in >> tag >> seed)
+        || (tag != SaveTag && tag != KingdomsTag && tag != StarfallTag && tag != LegacyTag))
         return std::nullopt;
     Survival g(seed);
     if (!(in >> g.rng_ >> g.time_ >> g.endless >> g.health >> g.hunger >> g.stamina >> g.exhausted_ >> g.hurt
@@ -763,7 +792,7 @@ std::optional<Survival> Survival::load(const std::filesystem::path& path)
         g.placeStars();
     else {
         if (!(in >> g.starMask >> g.glideRemaining_) || g.starMask > 7
-            || !valid(g.glideRemaining_, tag == SaveTag ? 5.f : GlideDuration)
+            || !valid(g.glideRemaining_, (tag == SaveTag || tag == KingdomsTag) ? 5.f : GlideDuration)
             || (g.gliding() && (g.lift_ < 2.f || g.verticalSpeed_ != 0 || g.stamina <= 0)))
             return std::nullopt;
         for (std::size_t i = 0; i < g.stars.size(); ++i) {
@@ -775,11 +804,18 @@ std::optional<Survival> Survival::load(const std::filesystem::path& path)
             }
         }
     }
-    if (tag == SaveTag) {
+    if (tag == SaveTag || tag == KingdomsTag) {
         if (!g.readRealm(in) || (g.realm.form != Form::Tempest && g.glideRemaining_ > GlideDuration))
             return std::nullopt;
     } else
         g.migrateRealm();
+    if (tag == SaveTag) {
+        if (!(in >> g.dashRemaining >> g.dashCooldown >> g.chain >> g.chainTime >> g.frenzy)
+            || !valid(g.dashRemaining, DashTime) || !valid(g.dashCooldown, DashDelay)
+            || g.dashRemaining > g.dashCooldown || !valid(g.chain, 3) || !valid(g.chainTime, 6)
+            || !valid(g.frenzy, 8) || (g.chain == 0) != (g.chainTime == 0) || (g.frenzy > 0 && g.chain))
+            return std::nullopt;
+    }
     if (!(in >> tag) || tag != "END" || !(in >> std::ws).eof()) return std::nullopt;
     return g;
 }

@@ -29,6 +29,7 @@ public:
     Vec3 project(Vec3 p) const;
     void sparkle(Vec3 p, Color color, float radius, int brightness, bool star = false);
     void face(Vec3 a, Vec3 b, Vec3 c, Color color, float emission = 0);
+    void smoothFace(Vec3 a, Vec3 b, Vec3 c, Vec3 na, Vec3 nb, Vec3 nc, Color color, float emission = 0);
     void disc(Vec3 p, float rx, float rz, Color tint, int opacity);
     void orb(Vec3 p, Vec3 size, Color color, int sides = 8, int rings = 5, float emission = 0, float yaw = 0);
     void pole(Vec3 a, Vec3 b, float ra, float rb, Color color, int sides = 7, float emission = 0);
@@ -48,13 +49,21 @@ private:
     };
     Vec3 camera(Vec3 p) const;
     Vec3 screen(Vec3 p) const;
-    Color lightSurface(Color base, Vec3 normal, Vec3 center, float emission, float depth) const;
+    Vec3 lightSurface(Color base, Vec3 normal, Vec3 center, float emission, float depth, bool polished) const;
+    void shaded(Vec3 a, Vec3 b, Vec3 c, Vec3 ca, Vec3 cb, Vec3 cc);
     void polygon(Vec3 a, Vec3 b, Vec3 c, Color color, int opacity = 255);
     void triangle(Vec3 a, Vec3 b, Vec3 c, Color color, int opacity);
+    void resolve();
+    static constexpr int GridWidth = Width / 3, GridHeight = Height / 3;
+    struct LightSample {
+        float intensity, bloom;
+    };
+    std::vector<LightSample> ambient_;
+    std::vector<Uint32> resolved_;
     Canvas& canvas_;
     Texture frame_;
     float focus_ = 0;
-    Vec3 sun_;
+    Vec3 sun_, key_, mist_;
     std::vector<Uint32> pixels_;
     std::vector<float> depth_;
     std::vector<Uint8> shade_;

@@ -77,6 +77,21 @@ void Canvas::box(SDL_Rect r, Color color, int cut)
     fill({ r.x, r.y + cut, r.w, r.h - 2 * cut }, color);
 }
 
+void Canvas::line(int x1, int y1, int x2, int y2, Color color, int alpha)
+{
+    SDL_SetRenderDrawColor(renderer_, color >> 16, color >> 8, color, alpha);
+    SDL_RenderDrawLine(renderer_, x1, y1, x2, y2);
+}
+
+void Canvas::facet(SDL_Rect r, Color top, Color bottom, int cut, int alpha)
+{
+    cut = std::min({ cut, r.w / 2, r.h / 2 });
+    for (int i = 0; i < r.h; ++i) {
+        int bevel = std::max({ 0, cut - i, cut - r.h + i + 1 });
+        fill({ r.x + bevel, r.y + i, r.w - 2 * bevel, 1 }, mix(top, bottom, float(i) / r.h), alpha);
+    }
+}
+
 void Canvas::panel(SDL_Rect r, Color color, Color rim)
 {
     box({ r.x, r.y + 5, r.w, r.h }, Ink, 8);
@@ -105,7 +120,8 @@ Texture Canvas::texture(SDL_Surface* surface)
 
 Texture Canvas::streaming(int width, int height)
 {
-    Texture t(SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, width, height));
+    Texture t(
+        SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, width, height));
     if (!t) throw std::runtime_error(SDL_GetError());
     SDL_SetTextureScaleMode(t.get(), SDL_ScaleModeLinear);
     return t;
@@ -116,12 +132,13 @@ bool Canvas::savePhoto(const std::filesystem::path& path, const std::function<vo
     // Render at the game's native size so Retina scaling, letterboxing and
     // window dimensions never crop the photo. Capture before compositing UI.
     auto image = pixels(ScreenW, ScreenH);
-    Texture target(SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
-        ScreenW, ScreenH));
+    Texture target(
+        SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, ScreenW, ScreenH));
     auto* previous = SDL_GetRenderTarget(renderer_);
     if (!target || SDL_SetRenderTarget(renderer_, target.get()) != 0) return false;
     draw();
-    bool ok = SDL_RenderReadPixels(renderer_, nullptr, SDL_PIXELFORMAT_ARGB8888, image->pixels, image->pitch) == 0;
+    bool ok =
+        SDL_RenderReadPixels(renderer_, nullptr, SDL_PIXELFORMAT_ARGB8888, image->pixels, image->pitch) == 0;
     if (SDL_SetRenderTarget(renderer_, previous) != 0) throw std::runtime_error(SDL_GetError());
     return ok && IMG_SavePNG(image.get(), path.string().c_str()) == 0;
 }
@@ -177,7 +194,7 @@ int Canvas::text(
 }
 
 // A seven-column, hand-lettered face. Each row is a bit mask from left to right.
-void Canvas::logo(int x, int y, int u, bool stacked)
+void Canvas::logo(int x, int y, int u, bool stacked, bool aurora)
 {
     static constexpr std::array<std::array<int, 9>, 10> glyphs {
         { { 62, 127, 99, 96, 62, 3, 99, 127, 62 }, // S
@@ -187,6 +204,44 @@ void Canvas::logo(int x, int y, int u, bool stacked)
             { 28, 62, 119, 99, 99, 127, 127, 99, 99 }, { 127, 127, 96, 96, 126, 126, 96, 96, 96 },
             { 127, 127, 28, 28, 28, 28, 28, 28, 28 } }
     };
+    if (aurora) {
+        // The raised enamel letters use the original pixel alphabet. Work
+        // from the gold silhouette up so neighbouring bevels join cleanly.
+        for (int layer = 0; layer < 6; ++layer)
+            for (int i = 0; i < 10; ++i) {
+                int col = i % 5;
+                int left = x + col * 8 * u, top = y + (i / 5) * 11 * u + 3 * (col - 2) * (col - 2);
+                bool cool = i < 5;
+                for (int row = 0; row < 9; ++row)
+                    for (int k = 0; k < 7; ++k) {
+                        const int bit = 64 >> k;
+                        if (!(glyphs[i][row] & bit)) continue;
+                        SDL_Rect a { left + u * k, top + u * row, u, u };
+                        if (layer < 5) {
+                            constexpr int offset[] = { 8, 6, 6, 11, 5 };
+                            constexpr int border[] = { 12, 9, 7, 3, 1 };
+                            const Color colors[] = { 0x081333, 0xd99948, 0x261935,
+                                cool ? 0x164f52u : 0x853620u, cool ? 0x149383u : 0xcf641cu };
+                            a.y += offset[layer];
+                            fill(inset(a, -border[layer]), colors[layer]);
+                            continue;
+                        }
+                        Color start = cool ? 0xe6fff3 : 0xffffcf, mid = cool ? 0x63ffd7 : 0xffe985,
+                              end = cool ? 0x10c9cc : 0xff993f;
+                        float t = row / 8.f;
+                        auto face = t < .49f ? mix(start, mid, 2 * t) : mix(mid, end, 2 * t - 1);
+                        fill(a, face);
+                        if (k == 0 || !(glyphs[i][row] & (bit << 1)))
+                            fill({ a.x, a.y, 2, u }, mix(face, 0xffffff, .45f));
+                        if (k == 6 || !(glyphs[i][row] & (bit >> 1)))
+                            fill({ a.x + u - 2, a.y, 2, u }, mix(face, Ink, .24f));
+                        if (row == 0 || !(glyphs[i][row - 1] & bit)) fill({ a.x, a.y, u, 3 }, 0xfffffa);
+                        if (row == 8 || !(glyphs[i][row + 1] & bit))
+                            fill({ a.x, a.y + u - 2, u, 2 }, mix(face, Ink, .22f));
+                    }
+            }
+        return;
+    }
     for (int pass = 0; pass < 4; ++pass) {
         for (int i = 0; i < 10; ++i) {
             const int left = x + (stacked ? i % 5 : i) * 8 * u;

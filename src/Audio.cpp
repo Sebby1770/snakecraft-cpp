@@ -220,6 +220,30 @@ struct Outdoors {
     float gust = 0, gustTarget = 0;
     bool minor = false;
 
+    // A faster arpeggio and syncopated rhythm take over on the race courses.
+    void raceBar()
+    {
+        constexpr int roots[] = { 50, 45, 47, 43, 50, 45, 43, 45 };
+        constexpr int riff[] = { 0, 7, 12, 14, 19, 14, 12, 7 };
+        constexpr int tune[] = { 78, 0, 76, 74, 81, 0, 78, 0, 76, 0, 73, 0, 69, 0, 0, 0, 71, 73, 74, 0, 78, 0,
+            81, 0, 83, 0, 81, 78, 79, 0, 76, 0 };
+        int beat = step % 8, root = roots[(step / 8) % 8];
+        if (beat % 2 == 0) {
+            music.note(Wave::Bass, root - 12, 196, .113f);
+            music.note(Wave::Bass, 53, 105, .15f, 0, 0, 22);
+        } else
+            music.note(Wave::Noise, 0, 55, .024f, 0, .2f);
+        if (beat % 4 == 2) music.note(Wave::Rustle, 78, 117, .12f, 0, 0, 52);
+        music.note(Wave::Bell, root + riff[beat], 343, .064f, 0, beat % 2 ? .3f : -.3f);
+        int note = tune[step % 32];
+        if (note) {
+            music.note(Wave::Flute, note, 275, .086f, 0, -.13f);
+            music.note(Wave::Air, note, 213, .026f, 330, .45f);
+        }
+        slotFrames = kFramesPerMs * 194;
+        step = (step + 1) % 64;
+    }
+
     void sequence(float darkness)
     {
         constexpr int slotMs = 375;
@@ -309,6 +333,7 @@ struct Audio::Mixer {
     SDL_AudioDeviceID device = 0;
     std::atomic<bool> music { true }, effects { true }, paused { false };
     std::atomic<bool> wilderness { false };
+    std::atomic<bool> racing { false };
     std::atomic<float> night { 0 };
     Voices<20> track;
     Voices<40> sfx; // Leave room for long, fading calls alongside rapid actions.
@@ -503,6 +528,22 @@ struct Audio::Mixer {
             sfx.note(Wave::Rustle, 57, 805, .25f, 110, -.27f, 74);
             sfx.note(Wave::Air, 51, 1540, .14f, 81, .33f, 36);
             break;
+        case Cue::Dash:
+            sfx.note(Wave::Rustle, 69, 330, .22f, 0, -.44f, 91);
+            sfx.note(Wave::Whistle, 65, 180, .082f, 0, .36f, 85);
+            sfx.note(Wave::Air, 61, 282, .063f, 32, .26f, 40);
+            break;
+        case Cue::Perfect:
+            chime(93, 110, 420);
+            [[fallthrough]];
+        case Cue::Gate:
+            chime(78, 0, 138);
+            chime(85, 53, 268);
+            break;
+        case Cue::Frenzy:
+            for (int j = 0; j < 8; ++j)
+                chime(62 + j * 3, j * 49, 243);
+            break;
         case Cue::Glide:
             // Two wings opening outwards, with a soft harmonic riding the gust.
             sfx.note(Wave::Rustle, 61, 310, 0.15f, 0, -0.52f, 91);
@@ -578,7 +619,10 @@ struct Audio::Mixer {
                 mixer.darkness += std::clamp(nightTarget - mixer.darkness, -0.00002f, 0.00002f);
                 mixer.ambienceGain += std::clamp(ambienceTarget - mixer.ambienceGain, -0.0004f, 0.0004f);
                 if (mixer.outdoors.slotFrames == 0) {
-                    mixer.outdoors.sequence(mixer.darkness);
+                    if (mixer.racing)
+                        mixer.outdoors.raceBar();
+                    else
+                        mixer.outdoors.sequence(mixer.darkness);
                 }
                 --mixer.outdoors.slotFrames;
                 mixer.outdoors.music.mix(left, right, mixer.musicGain * mixer.wildernessMix);
@@ -623,6 +667,7 @@ void Audio::setMusic(bool enabled) { mixer_->music = enabled; }
 void Audio::setEffects(bool enabled) { mixer_->effects = enabled; }
 void Audio::setPaused(bool paused) { mixer_->paused = paused; }
 void Audio::setWilderness(bool enabled) { mixer_->wilderness = enabled; }
+void Audio::setRacing(bool enabled) { mixer_->racing = enabled; }
 void Audio::setNight(float darkness)
 {
     mixer_->night = std::isfinite(darkness) ? std::clamp(darkness, 0.0f, 1.0f) : 0.0f;
