@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Kingdom.hpp"
 #include "Terrain.hpp"
 
 #include <array>
@@ -8,6 +9,7 @@
 #include <cstdint>
 #include <deque>
 #include <filesystem>
+#include <iosfwd>
 #include <optional>
 #include <string>
 #include <vector>
@@ -37,7 +39,12 @@ enum class Event {
     Death,
     Star,
     Hatch,
-    Glide
+    Glide,
+    Pulse,
+    Defeat,
+    Boss,
+    Visit,
+    Warning
 };
 
 struct Input {
@@ -45,6 +52,7 @@ struct Input {
     bool sprint = false, brake = false, mine = false; // held
     bool jump = false, craft = false, build = false; // pressed
     bool glide = false; // held
+    bool pulse = false; // pressed
 };
 
 // Node, Wolf and Fire positions are grounded at their bases. Body points are centers.
@@ -69,6 +77,9 @@ public:
     explicit Survival(unsigned seed);
     void step(float seconds, Input input);
     void continueEndless();
+    bool upgrade(Upgrade stat);
+    bool evolve(Form form);
+    bool service(int option);
 
     [[nodiscard]] Vec3 head() const { return body.front(); }
     [[nodiscard]] float phase() const;
@@ -85,6 +96,7 @@ public:
     [[nodiscard]] static std::optional<Survival> load(const std::filesystem::path& path);
 
     unsigned seed;
+    Realm realm;
     std::array<Vec3, 3> stars { };
     unsigned starMask = 0;
     std::vector<Vec3> body;
@@ -101,6 +113,12 @@ public:
     float messageTime = 0;
 
 private:
+    void populate();
+    void updateRealm(float dt, bool pulse);
+    void castPulse();
+    void writeRealm(std::ostream& out) const;
+    bool readRealm(std::istream& in);
+    void migrateRealm();
     float random();
     bool spawn(Kind kind);
     void prepare();

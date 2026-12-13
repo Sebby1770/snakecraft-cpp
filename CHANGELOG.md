@@ -2,6 +2,19 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [3.0.0] - 2026-12-13
+
+### Kingdoms
+
+- Explore Crownspire, Petalwick and Frostcoil. Meet snake residents, trade at markets and complete quests that change each settlement.
+- Open the kingdom map with Tab. Track a town, the nearest fallen star or the King Cobra.
+- Dodge charging thorn beetles and pursuing vipers. Press K to send out a pulse that damages and stuns nearby enemies.
+- Earn coins and XP. Press U to upgrade Scales, Lungs and Pulse. Evolve into Ember, Glacier or Tempest at 60 XP, then ascend after visiting all three settlements and reaching 175 XP.
+- Summon the King Cobra by visiting all three towns. Defeat him to unlock a sixth outfit, Royal Cobra, across runs.
+- Added animated architecture, charge warnings, evolution effects, sound cues and a second in-game guide page.
+- Survival saves now record enemies, quests, upgrades and evolution. Kingdoms reads 2.0 and 2.1 saves. Older versions cannot load a new 3.0 save. Classic saves are unchanged.
+- Added simulation and desktop tests for the boss route, safe towns, trading, evolution, map selection, combat and save recovery.
+
 ## [2.1.0] - 2026-12-13
 
 ### Starfall

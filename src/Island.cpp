@@ -1,5 +1,8 @@
 #include "Island.hpp"
+#include "Creatures.hpp"
+#include "Evolution.hpp"
 #include "Nova.hpp"
+#include "Settlements.hpp"
 
 #include <algorithm>
 #include <array>
@@ -20,7 +23,17 @@ float smooth(float t)
 }
 float trail(float x, float z)
 {
-    return std::abs(x - 3.9f * std::sin(z * .16f) * smooth(-z * .18f));
+    // The main causeway leads straight to the capital. Two smaller roads
+    // branch off to Petalwick and Frostcoil.
+    float d = std::abs(x);
+    for (int i : { 1, 2 }) {
+        Vec3 along = Towns[i].at();
+        along.y = 0;
+        Vec3 v { x, 0, z };
+        float t = clamp01(dot(v, along) / dot(along, along));
+        d = std::min(d, length(v - t * along));
+    }
+    return d;
 }
 Vec3 onGround(float x, float z)
 {
@@ -71,6 +84,14 @@ Island::Island(Canvas& canvas)
                     base = mix(base, mix(0xb4e7fb, 0xf3f6ff, .51f + wave), frost(p));
                     float edge = (flatDistance(p, { }) - 34.8f) * .51f + next() * .4f;
                     base = mix(base, mix(0xe1a76c, 0xffde8f, next()), edge);
+                    int town = townAt(p);
+                    if (town >= 0) {
+                        Color paving[] = { 0xf6d290, 0xffdbb4, 0xd7edf2 };
+                        float d = flatDistance(p, Towns[town].at());
+                        bool ring = std::abs(d - 4.7f) < .29f || std::abs(d - 8.7f) < .33f;
+                        auto stone = ring ? 0x766577 : paving[town];
+                        base = mix(stone, 0x503148, .04f + .13f * std::abs(std::sin(i * 5.f + j * 47.f)));
+                    }
                     ground_.push_back({ a, b, c, base });
                 };
                 patch(diag, before, pt);
@@ -83,7 +104,7 @@ Island::Island(Canvas& canvas)
     }
     for (int i = 0; i < 6900; ++i) {
         auto point = onGround(next() * 74 - 37, next() * 74 - 37);
-        if (flatDistance(point, { }) > 36 || trail(point.x, point.z) < 1.1f) continue;
+        if (townAt(point) >= 0 || flatDistance(point, { }) > 36 || trail(point.x, point.z) < 1.1f) continue;
         int type = next() * 100;
         herbs_.push_back({ point, .1f + next() * .24f, next() * 2 * Pi, type });
     }
@@ -454,6 +475,7 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
         }
     }
     headpiece(r, head, yaw, suit_);
+    drawForm(r, head, body, yaw, form_, ascended_, time_);
     if (shield) {
         for (int j = 0; j < 7; ++j) {
             auto a = j * .898f + time_ * 2.1f;
@@ -588,9 +610,12 @@ void Island::showcase()
 }
 
 void Island::draw(const Survival& game, float time, float yaw, float zoom, bool preview, std::size_t outfit,
-    const PhotoLens* lens)
+    const PhotoLens* lens, int market, Form previewForm, bool ascended)
 {
     suit_ = Outfits.at(outfit);
+    form_ = preview ? previewForm : game.realm.form;
+    ascended_ = preview ? ascended : game.realm.ascended;
+    applyForm(suit_, form_, ascended_);
     time_ = time;
     preview_ = preview;
     float night = preview ? .82f : nightLevel(game.phase());
@@ -600,6 +625,12 @@ void Island::draw(const Survival& game, float time, float yaw, float zoom, bool 
     p.y = ground(p.x, p.z) + .61f + (p.y - ground(p.x, p.z) - .48f) * .28f;
     if (preview) {
         r.begin({ -.17f + .07f * std::sin(time * .3f), 3.34f, 16.55f }, { 0, 2.46f, 10.2f }, 46, night, dusk);
+    } else if (market >= 0) {
+        auto merchant = Towns[market].at(Lots[9].x, Lots[9].z);
+        auto eye = merchant + Vec3 { 2.4f, 2.03f, 3.2f };
+        auto target = merchant + Vec3 { -.99f, 1.41f, .74f };
+        r.begin(eye, target, 58, night, dusk);
+        r.light(eye);
     } else if (lens) {
         Vec3 target = game.head() + Up * .29f;
         Vec3 from = target - f * (lens->distance * std::cos(lens->pitch))
@@ -620,11 +651,19 @@ void Island::draw(const Survival& game, float time, float yaw, float zoom, bool 
     landscape();
     shadows(game);
     foliage();
+    if (preview)
+        drawSettlement(r, 0, time, p, true);
+    else
+        for (int i = 0; i < 3; ++i) {
+            if (r.visible(Towns[i].at() + Up * 4, 15.f))
+                drawSettlement(r, i, time, market >= 0 ? r.eye : game.head(), false,
+                    (game.realm.quests & (1u << i)) != 0);
+        }
     for (const auto& node : game.nodes) {
         auto v = node.pos;
         if (!r.visible(v, 6)) continue;
         if (preview
-            && (flatDistance(v, { 0, 0, 11 }) < 9 || node.kind == Kind::Apple || node.kind == Kind::Golden))
+            && (flatDistance(v, { 0, 0, 4 }) < 17 || node.kind == Kind::Apple || node.kind == Kind::Golden))
             continue;
         // Lower foreground props along the sightline. Measuring from the snake
         // keeps its head visible even while orbiting at different zoom levels.
@@ -647,6 +686,11 @@ void Island::draw(const Survival& game, float time, float yaw, float zoom, bool 
             float ahead = dot(v - p, f);
             bool tall = node.kind == Kind::Tree;
             float clear = std::max((side - 1.f) / (tall ? 3.f : 1.f), (ahead + 2.25f) / 3.25f);
+            // Shrink broad canopies close to the lens before they cover a charge warning.
+            if (tall && !lens) {
+                float cameraGap = flatDistance(v, r.eye);
+                clear = std::min(clear, (cameraGap - 2.5f) / 3.8f);
+            }
             size *= tall ? .13f + .87f * smooth(clear) : .41f + .59f * smooth(clear);
         }
         switch (node.kind) {
@@ -667,12 +711,19 @@ void Island::draw(const Survival& game, float time, float yaw, float zoom, bool 
     if (preview)
         showcase();
     else {
+        for (const auto& enemy : game.realm.enemies)
+            drawEnemy(r, enemy, time);
+        drawPulse(r, game.realm);
         for (std::size_t i = 0; i < game.stars.size(); ++i)
             shrine(r, game.stars[i], time, (game.starMask & (1u << i)) != 0);
         for (const auto& w : game.wolves)
             wolf(w);
         for (const auto& camp : game.fires)
             fire(camp.pos, 1.f);
+        if (market >= 0) {
+            r.finish();
+            return;
+        }
         if (game.gliding()) wings(r, game.body[1], game.yaw, time, suit_.spots);
         if (game.hasCompanion()) {
             Vec3 pet = game.head() + right(game.yaw) * (game.gliding() ? 2.75f : 1.62f)

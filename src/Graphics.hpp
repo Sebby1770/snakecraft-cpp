@@ -36,6 +36,7 @@ class Canvas {
 public:
     Canvas(SDL_Renderer* renderer, std::filesystem::path assets);
     void fill(SDL_Rect rect, Color color, int opacity = 255);
+    void circle(int x, int y, int radius, Color color, int opacity = 255);
     void box(SDL_Rect rect, Color color, int cut = 4);
     void panel(SDL_Rect rect, Color color = Night, Color rim = Line);
     void blit(SDL_Texture* image, SDL_Rect rect, double angle = 0, SDL_RendererFlip flip = SDL_FLIP_NONE);

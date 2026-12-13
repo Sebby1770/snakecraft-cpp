@@ -95,7 +95,24 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
         if (opts.scene == "scores") select(2);
     } else if (opts.scene != "title") {
         select(0);
-        if (opts.scene == "night" || opts.scene == "dusk") {
+        if (opts.scene == "capital" || opts.scene == "market" || opts.scene == "evolution"
+            || opts.scene == "atlas") {
+            key(SDLK_e);
+            run(opts.scene == "capital" ? 136 : 162);
+            key(SDLK_e, SDL_KEYUP);
+            if (opts.scene == "atlas") key(SDLK_TAB);
+            if (opts.scene == "market" || opts.scene == "evolution") {
+                key(SDLK_t);
+                if (opts.scene == "evolution") {
+                    app.render();
+                    key(SDLK_RETURN);
+                    key(SDLK_u);
+                    app.render();
+                    for (int i = 0; i < 3; ++i)
+                        key(SDLK_DOWN);
+                }
+            }
+        } else if (opts.scene == "night" || opts.scene == "dusk") {
             key(SDLK_e);
             run(110);
             key(SDLK_e, SDL_KEYUP);

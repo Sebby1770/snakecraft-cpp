@@ -472,6 +472,37 @@ struct Audio::Mixer {
             chime(79, 560, 530);
             chime(84, 840, 1050);
             break;
+        case Cue::Pulse:
+            sfx.note(Wave::Bass, 69, 310, .26f, 0, 0, 29);
+            sfx.note(Wave::Rustle, 83, 245, .15f, 12, -.36f, 48);
+            sfx.note(Wave::Air, 56, 390, .09f, 38, .32f, 81);
+            break;
+        case Cue::Danger:
+            sfx.note(Wave::Rustle, 72, 330, .135f, 0, 0, 81);
+            sfx.note(Wave::Bass, 50, 170, .17f, 0, 0, 37);
+            sfx.note(Wave::Bass, 50, 144, .15f, 148, 0, 37);
+            break;
+        case Cue::Evolve:
+            for(int i=0;i<8;++i){
+                static constexpr int run[]={55,62,67,71,74,79,83,86};
+                sfx.note(Wave::Bell,run[i],610,.112f,i*74,i%2?.38f:-.38f);
+            }
+            sfx.note(Wave::Air, 55, 900, .115f, 20, 0, 67);
+            break;
+        case Cue::Town:
+            sfx.note(Wave::Bell,60,860,.11f,0,-.25f);
+            sfx.note(Wave::Bell,67,735,.11f,112,.25f);
+            sfx.note(Wave::Flute,72,453,.092f,241);
+            break;
+        case Cue::Coins:
+            chime(91,0,118);
+            chime(96,91,294);
+            break;
+        case Cue::Boss:
+            sfx.note(Wave::Bass, 42, 1110, .21f, 0, 0, 29);
+            sfx.note(Wave::Rustle, 57, 805, .25f, 110, -.27f, 74);
+            sfx.note(Wave::Air, 51, 1540, .14f, 81, .33f, 36);
+            break;
         case Cue::Glide:
             // Two wings opening outwards, with a soft harmonic riding the gust.
             sfx.note(Wave::Rustle, 61, 310, 0.15f, 0, -0.52f, 91);

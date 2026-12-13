@@ -63,6 +63,14 @@ bool nearShrine(const Survival& game, Vec3 pos, float space)
     return std::any_of(game.stars.begin(), game.stars.end(), [&](Vec3 p) { return planar(p - pos) < space; });
 }
 
+float townDistance(Vec3 p)
+{
+    float gap = Radius;
+    for (const Town& town : Towns)
+        gap = std::min(gap, planar(p - Vec3 { town.x, 0, town.z }) - TownRadius);
+    return gap;
+}
+
 } // namespace
 
 Survival::Survival(unsigned seed)
@@ -120,6 +128,7 @@ void Survival::prepare()
     for (int i = 0; i < 31; ++i)
         spawn(i % 7 == 0 ? Kind::Golden : Kind::Apple);
     placeStars();
+    populate();
 }
 
 void Survival::placeStars()
@@ -137,7 +146,7 @@ void Survival::placeStars()
                 p.x += offset() * 6.f;
                 p.z += offset() * 7.f;
             }
-            float gap = Radius - planar(p);
+            float gap = std::min(Radius - planar(p), townDistance(p));
             for (const auto& n : nodes)
                 gap = std::min(gap, planar(n.pos - p) - n.radius);
             for (const auto& f : fires)
@@ -159,6 +168,8 @@ void Survival::collectStar()
         const unsigned bit = 1u << i;
         if ((starMask & bit) || planar(head() - stars[i]) > StarReach) continue;
         starMask |= bit;
+        realm.coins += 4;
+        realm.xp += 12;
         stamina = 100;
         score += 100;
         if (hasCompanion())
@@ -174,11 +185,14 @@ bool Survival::spawn(Kind kind)
     for (int i = 0; i < 150; ++i) {
         const float angle = 2 * Pi * random(), r = (Radius - 2) * std::sqrt(random());
         const Vec3 p = forward(angle) * r;
+        const float townGap = townDistance(p);
+        if (townGap < 1.f || (std::abs(p.x) < 2.5f && p.z < -7 && p.z > -12)) continue;
         if (elapsed < 4.f
             && ((std::abs(p.x) < 6 && p.z > 7 && p.z < 20) || (std::abs(p.x) < 4 && p.z > -8 && p.z <= 7)))
             continue;
         const float scale = fruit(kind) ? 1.f : .82f + random() * (kind == Kind::Tree ? .6f : .38f);
         const Node n = object(kind, p.x, p.z, scale);
+        if (townGap < n.radius + 1.f) continue;
         if (!clearOf(nodes, p, n.radius + (fruit(kind) ? 1.f : 1.9f))) continue;
         if (elapsed > 0 && nearShrine(*this, p, n.radius + StarReach)) continue;
         if (planar(head() - p) < 8.f) continue;
@@ -189,6 +203,9 @@ bool Survival::spawn(Kind kind)
             continue;
         if (std::any_of(
                 wolves.begin(), wolves.end(), [&](const Wolf& wolf) { return planar(wolf.pos - p) < 2.f; }))
+            continue;
+        if (std::any_of(realm.enemies.begin(), realm.enemies.end(),
+                [&](const Enemy& e) { return planar(e.pos - p) < n.radius + 1.5f; }))
             continue;
         nodes.push_back(n);
         return true;
@@ -202,7 +219,9 @@ void Survival::announce(Event cue, const char* text)
     // Keep the hunt readable when Nova immediately grabs a golden apple,
     // or the player passes another resource while holding harvest.
     if (messageTime > 0
-        && (cue == Event::Glide || (starAnnouncement_ && (cue == Event::Mine || cue == Event::Gold))))
+        && (cue == Event::Glide
+            || (starAnnouncement_
+                && (cue == Event::Mine || cue == Event::Gold || (cue == Event::Visit && hasCompanion())))))
         return;
     starAnnouncement_ = cue == Event::Star || cue == Event::Hatch;
     message = text;
@@ -220,7 +239,7 @@ void Survival::step(float seconds, Input input)
     const float dt = std::min(seconds, 300.f) / steps;
     for (int i = 0; i < steps && status == Status::Playing; ++i) {
         simulate(dt, input);
-        input.jump = input.craft = input.build = false;
+        input.jump = input.craft = input.build = input.pulse = false;
     }
 }
 
@@ -252,6 +271,8 @@ void Survival::simulate(float dt, Input input)
     if (input.build) build();
     move(dt, input);
     if (health <= 0) return;
+    updateRealm(dt, input.pulse);
+    if (health <= 0) return;
 
     const float before = hunger;
     hunger = std::max(0.f, hunger - dt * (1.52f + .09f * std::min(day() - 1, 5) + (speed > 6 ? .38f : 0)));
@@ -269,6 +290,9 @@ void Survival::simulate(float dt, Input input)
         announce(Event::Dusk, "Wolves hunt at night. Stay near a fire!");
     } else if (wasNight && !night()) {
         wolves.clear();
+        realm.coins += 8;
+        realm.xp += 20;
+        populate();
         score += 250;
         if (day() == 4 && !endless) {
             status = Status::Won;
@@ -304,7 +328,7 @@ void Survival::move(float dt, Input input)
     if (!input.glide || input.brake || stamina <= 0)
         glideRemaining_ = 0;
     else if (verticalSpeed_ > 0 && verticalSpeed_ <= gravity) {
-        glideRemaining_ = GlideDuration;
+        glideRemaining_ = realm.form == Form::Tempest ? 5.f : GlideDuration;
         verticalSpeed_ = 0;
         announce(Event::Glide, "Gliding! Release Space to land");
     }
@@ -312,7 +336,7 @@ void Survival::move(float dt, Input input)
     if (stamina >= 24) exhausted_ = false;
     const bool boosting = input.sprint && !exhausted_ && !input.brake && !gliding();
     const float recharge = gliding() ? -GlideCost : boosting ? -19.f : airborne() ? 0.f : 11.f;
-    stamina = std::clamp(stamina + dt * recharge, 0.f, 100.f);
+    stamina = std::clamp(stamina + dt * recharge * (recharge < 0 ? realm.staminaScale() : 1.f), 0.f, 100.f);
     const float goal = input.brake ? 0.f : (boosting || gliding()) ? Sprint : Walk;
     speed += std::clamp(goal - speed, -24.f * dt, 15.f * dt);
     yaw = std::remainder(yaw + input.turn * 2.65f * dt, 2 * Pi);
@@ -336,12 +360,22 @@ void Survival::move(float dt, Input input)
         heading = normalized(tangent + .45f * normal);
         yaw = facing(heading);
         speed *= .55f;
-        damage(13, reason);
+        if (reason) damage(13, reason);
     };
     if (planar(next) > Shore) {
         Vec3 inward = -normalized(next);
         next = -inward * Shore;
         deflect(inward, "Shoreline! Turn inland");
+    }
+    if (int village = townAt(next); village >= 0) {
+        for (const auto& lot : Lots) {
+            const Vec3 center { Towns[village].x + lot.x, 0, Towns[village].z + lot.z };
+            const auto delta = next - center;
+            if (planar(delta) >= lot.radius + HeadRadius) continue;
+            Vec3 normal = planar(delta) < .0001f ? -heading : normalized(delta);
+            next = center + normal * (lot.radius + HeadRadius);
+            deflect(normal, nullptr);
+        }
     }
     for (const auto& n : nodes) {
         if (fruit(n.kind)) continue;
@@ -431,7 +465,7 @@ void Survival::damage(float amount, const char* reason)
         announce(Event::Block, "Shield absorbed the hit");
         return;
     }
-    health = std::max(0.f, health - amount);
+    health = std::max(0.f, health - amount * realm.damageScale());
     if (health > 0)
         announce(Event::Hit, reason);
     else {
@@ -443,6 +477,8 @@ void Survival::damage(float amount, const char* reason)
 void Survival::eat(std::size_t i)
 {
     const bool golden = nodes[i].kind == Kind::Golden;
+    realm.coins += golden ? 4 : 2;
+    realm.xp += golden ? 12 : 6;
     health = std::min(100.f, health + (golden ? 20.f : 6.f));
     hunger = std::min(100.f, hunger + (golden ? 48.f : 26.f));
     score += golden ? 85 : 35;
@@ -516,7 +552,9 @@ void Survival::build()
     // Try both sides so a tree on one flank cannot prevent building.
     for (float angle : { Pi / 2, -Pi / 2, Pi / 4, -Pi / 4, 0.f, 3 * Pi / 4, -3 * Pi / 4 }) {
         const Vec3 p = head() + forward(yaw + angle) * 2.f;
-        if (planar(p) > Shore || !clearOf(nodes, p, .95f) || nearShrine(*this, p, 2.f)) continue;
+        if (planar(p) > Shore || townDistance(p) < .95f || !clearOf(nodes, p, .95f)
+            || nearShrine(*this, p, 2.f))
+            continue;
         if (std::any_of(fires.begin(), fires.end(), [&](const Fire& f) { return planar(f.pos - p) < 2.f; }))
             continue;
         wood -= FireCost;
@@ -533,7 +571,10 @@ void Survival::releasePack()
     const int count = std::min(day() + 1, 8);
     for (int attempt = 0; attempt < 100 && int(wolves.size()) < count; ++attempt) {
         const Vec3 p = forward(random() * 2 * Pi) * (Radius - 2.f);
-        if (planar(p - head()) < 14 || !clearOf(nodes, p, .7f)) continue;
+        if (planar(p - head()) < 14 || !clearOf(nodes, p, .7f) || townDistance(p) < 1.f) continue;
+        if (std::any_of(realm.enemies.begin(), realm.enemies.end(),
+                [&](const Enemy& e) { return planar(e.pos - p) < 2.f; }))
+            continue;
         if (std::any_of(wolves.begin(), wolves.end(), [&](const Wolf& w) { return planar(w.pos - p) < 6; }))
             continue;
         wolves.push_back({ base(p.x, p.z), facing(head() - p) });
@@ -577,10 +618,15 @@ void Survival::encounter(float dt)
             }
         }
         if (planar(p) > Shore) p = normalized(p) * Shore;
+        for (const auto& town : Towns) {
+            Vec3 center { town.x, 0, town.z };
+            Vec3 delta = p - center;
+            if (planar(delta) < TownRadius + .6f) p = center + normalized(delta) * (TownRadius + .6f);
+        }
         w.pos = base(p.x, p.z);
         const float turn = std::remainder(facing(chase) - w.yaw, 2 * Pi);
         w.yaw = std::remainder(w.yaw + std::clamp(turn, -9 * dt, 9 * dt), 2 * Pi);
-        if (w.stun <= 0 && planar(head() - w.pos) < 1.32f && !protectedByFire()) {
+        if (w.stun <= 0 && planar(head() - w.pos) < 1.32f && !protectedByFire() && townAt(head()) < 0) {
             w.stun = 1.1f;
             if (lift_ < 1.f) damage(21.f, "Wolf bite! Sprint or light a fire");
         }
@@ -590,7 +636,8 @@ void Survival::encounter(float dt)
 namespace {
 
 constexpr auto LegacyTag = "SNAKECRAFT_WILD_1";
-constexpr auto SaveTag = "SNAKECRAFT_WILD_2";
+constexpr auto StarfallTag = "SNAKECRAFT_WILD_2";
+constexpr auto SaveTag = "SNAKECRAFT_WILD_3";
 
 void writePoint(std::ostream& out, Vec3 point)
 {
@@ -644,6 +691,7 @@ bool Survival::save(const std::filesystem::path& path) const
     out << starMask << ' ' << glideRemaining_ << '\n';
     for (const auto& p : stars)
         out << p.x << ' ' << p.z << '\n';
+    writeRealm(out);
     out << "END\n";
     out.close();
     // Never truncate a previous save if a write or flush fails.
@@ -663,7 +711,8 @@ std::optional<Survival> Survival::load(const std::filesystem::path& path)
     std::ifstream in(path);
     std::string tag;
     unsigned seed;
-    if (!(in >> tag >> seed) || (tag != SaveTag && tag != LegacyTag)) return std::nullopt;
+    if (!(in >> tag >> seed) || (tag != SaveTag && tag != StarfallTag && tag != LegacyTag))
+        return std::nullopt;
     Survival g(seed);
     if (!(in >> g.rng_ >> g.time_ >> g.endless >> g.health >> g.hunger >> g.stamina >> g.exhausted_ >> g.hurt
             >> g.wood >> g.ore >> g.shield >> g.score >> g.eaten >> g.yaw >> g.speed >> g.lift_
@@ -714,7 +763,7 @@ std::optional<Survival> Survival::load(const std::filesystem::path& path)
         g.placeStars();
     else {
         if (!(in >> g.starMask >> g.glideRemaining_) || g.starMask > 7
-            || !valid(g.glideRemaining_, GlideDuration)
+            || !valid(g.glideRemaining_, tag == SaveTag ? 5.f : GlideDuration)
             || (g.gliding() && (g.lift_ < 2.f || g.verticalSpeed_ != 0 || g.stamina <= 0)))
             return std::nullopt;
         for (std::size_t i = 0; i < g.stars.size(); ++i) {
@@ -726,6 +775,11 @@ std::optional<Survival> Survival::load(const std::filesystem::path& path)
             }
         }
     }
+    if (tag == SaveTag) {
+        if (!g.readRealm(in) || (g.realm.form != Form::Tempest && g.glideRemaining_ > GlideDuration))
+            return std::nullopt;
+    } else
+        g.migrateRealm();
     if (!(in >> tag) || tag != "END" || !(in >> std::ws).eof()) return std::nullopt;
     return g;
 }

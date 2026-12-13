@@ -59,6 +59,7 @@ void Expedition::storePreferences() const
 void Expedition::unlockOutfits()
 {
     unsigned mask = 0;
+    if (game_.realm.kingDefeated) mask |= 1u << 5;
     if (game_.eaten >= 10) mask |= 1u << 2;
     if (game_.hasCompanion()) mask |= 1u << 3;
     if (game_.status == Status::Won || game_.endless) mask |= 1u << 4;
@@ -74,6 +75,7 @@ void Expedition::menu(Page next)
 {
     if (next == Page::Options || next == Page::Help || next == Page::Wardrobe) parent_ = page_;
     if (next == Page::Wardrobe) browsing_ = wearing_;
+    guide_ = false;
     if (next == Page::Photo) {
         lens_ = PhotoLens { viewYaw() };
         guides_ = true;
@@ -109,6 +111,10 @@ void Expedition::begin(Survival run)
 {
     menu(Page::Play);
     game_ = std::move(run);
+    target_ = 0;
+    while (target_ < 3 && (game_.realm.visited & (1u << target_)))
+        ++target_;
+    if (target_ == 3 && !game_.realm.kingDefeated) target_ = 4;
     ready_ = true;
     angle_ = game_.yaw;
     island_.reset();
@@ -119,6 +125,42 @@ void Expedition::begin(Survival run)
 void Expedition::activate(Action action)
 {
     switch (action) {
+    case Action::Growth:
+        menu(Page::Growth);
+        break;
+    case Action::Atlas:
+        menu(Page::Atlas);
+        focus_ = target_;
+        break;
+    case Action::Market:
+        if (townAt(game_.head()) < 0)
+            notify("Travel to a town to trade");
+        else if (game_.airborne())
+            notify("Land to meet the town keeper");
+        else
+            menu(Page::Market);
+        break;
+    case Action::Pulse:
+        input_.pulse = true;
+        ready_ = false;
+        break;
+    case Action::Scales:
+    case Action::Lungs:
+    case Action::Range:
+    case Action::Ember:
+    case Action::Glacier:
+    case Action::Tempest:
+    case Action::Claim:
+    case Action::Meal:
+    case Action::Heal:
+    case Action::Trade:
+    case Action::Capital:
+    case Action::Village:
+    case Action::Citadel:
+    case Action::Nova:
+    case Action::King:
+        kingdomAction(action);
+        break;
     case Action::Photo:
         menu(Page::Photo);
         break;
@@ -180,7 +222,11 @@ void Expedition::activate(Action action)
         menu(Page::Paused);
         break;
     case Action::Help:
-        menu(Page::Help);
+        if (page_ == Page::Help) {
+            guide_ = !guide_;
+            focus_ = 0;
+        } else
+            menu(Page::Help);
         break;
     case Action::Options:
         menu(Page::Options);
@@ -262,6 +308,26 @@ void Expedition::key(SDL_Keycode k, bool down)
             if (k == SDLK_RIGHT || k == SDLK_d || k == SDLK_DOWN || k == SDLK_TAB) activate(Action::Next);
             if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) activate(Action::Equip);
             return;
+        }
+        if (page_ == Page::Help && (k == SDLK_TAB || k == SDLK_RIGHT || k == SDLK_LEFT)) {
+            guide_ = !guide_;
+            sound_->play(Cue::Select);
+            return;
+        }
+        if (page_ == Page::Market || page_ == Page::Growth || page_ == Page::Atlas) {
+            if (k == SDLK_ESCAPE || (k == SDLK_u && page_ == Page::Growth)
+                || (k == SDLK_t && page_ == Page::Market) || (k == SDLK_TAB && page_ == Page::Atlas))
+                return activate(Action::Resume);
+            if (k == SDLK_u) return activate(Action::Growth);
+            if (k == SDLK_t) return activate(Action::Market);
+            if (k == SDLK_TAB) return activate(Action::Atlas);
+            if (k == SDLK_F5) return activate(Action::Save);
+        }
+        if (page_ == Page::Play) {
+            if (k == SDLK_u) return activate(Action::Growth);
+            if (k == SDLK_t) return activate(Action::Market);
+            if (k == SDLK_TAB) return activate(Action::Atlas);
+            if (k == SDLK_k) return activate(Action::Pulse);
         }
         if (k == SDLK_h && page_ == Page::Play) return activate(Action::Photo);
         if (k == SDLK_F9 && page_ != Page::Help && page_ != Page::Options) return activate(Action::Load);
@@ -357,6 +423,7 @@ int Expedition::hit(SDL_Point at) const
 {
     for (size_t i = 0; i < buttons_.size(); ++i)
         if (SDL_PointInRect(&at, &buttons_[i].area)) return int(i);
+    if (page_ == Page::Atlas && !buttons_.empty()) return atlasHit(at);
     return -1;
 }
 
@@ -425,13 +492,40 @@ void Expedition::event(const SDL_Event& e)
             }
         }
         int at = hit({ e.button.x, e.button.y });
-        if (at >= 0) activate(buttons_[at].action);
+        if (at >= 0) {
+            focus_ = at;
+            activate(buttons_[at].action);
+        }
     }
 }
 
 void Expedition::cue(Event e)
 {
     switch (e) {
+    case Event::Pulse:
+        sound_->play(Cue::Pulse);
+        break;
+    case Event::Defeat:
+        sound_->play(Cue::Coins);
+        if (game_.realm.kingDefeated && target_ == 4) target_ = 3;
+        break;
+    case Event::Boss:
+        sound_->play(Cue::Boss);
+        target_ = 4;
+        break;
+    case Event::Visit:
+        sound_->play(Cue::Town);
+        if (target_ < 3 && (game_.realm.visited & (1u << target_))) {
+            for (int i = 0; i < 3; ++i)
+                if (!(game_.realm.visited & (1u << i))) {
+                    target_ = i;
+                    break;
+                }
+        }
+        break;
+    case Event::Warning:
+        sound_->play(Cue::Danger);
+        break;
     case Event::Hatch:
         sound_->play(Cue::Hatch);
         [[fallthrough]];
@@ -495,7 +589,9 @@ void Expedition::advance(double seconds)
     if (classic_) return classic_->advance(seconds);
     auto dt = float(seconds);
     clock_ += dt;
-    if (page_ == Page::Home || page_ == Page::Play || page_ == Page::Wardrobe) time_ += dt;
+    if (page_ == Page::Home || page_ == Page::Play || page_ == Page::Wardrobe || page_ == Page::Growth
+        || page_ == Page::Market)
+        time_ += dt;
     if (page_ == Page::Play && !orbit_) offset_ *= std::exp(-dt * 7);
     if (page_ != Page::Play || ready_) return;
     input_.turn = float(right_) - float(left_);
@@ -512,7 +608,7 @@ void Expedition::advance(double seconds)
     }
     game_.step(simulationTime, controls);
     if (rest_ && !canRest()) rest_ = false;
-    input_.craft = input_.build = input_.jump = false;
+    input_.pulse = input_.craft = input_.build = input_.jump = false;
     float change = std::remainder(game_.yaw - angle_, 2 * Pi);
     angle_ = std::remainder(angle_ + change * (1 - std::exp(-dt * 11.f)), 2 * Pi);
     sound_->setNight(Island::nightLevel(game_.phase()));

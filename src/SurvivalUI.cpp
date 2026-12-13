@@ -1,3 +1,4 @@
+#include "Evolution.hpp"
 #include "Expedition.hpp"
 
 #include <cmath>
@@ -54,7 +55,7 @@ void Expedition::home()
     c_.sparkle(mid + 210, top + 162, 12, Ivory);
     int y = top + 289;
     glass({ mid - 181, y - 24, 362, 48 });
-    c_.text("S T A R F A L L", mid, y - 1, 37, Gold, Mid, 320, 2);
+    c_.text("K I N G D O M S", mid, y - 1, 37, Gold, Mid, 320, 2);
     icons_.icon(Sprite::Star, mid - 151, y, 22);
     icons_.icon(Sprite::Star, mid + 151, y, 22);
     y += 41;
@@ -83,16 +84,10 @@ void Expedition::hotkey(int x, int y, const std::string& key, const std::string&
 void Expedition::map()
 {
     constexpr int x = 1317, y = 121, radius = 87;
-    auto circle = [&](int cx, int cy, int size, Color color, int alpha) {
-        for (int j = -size; j <= size; ++j) {
-            int d = int(std::sqrt(float(size * size - j * j)));
-            c_.fill({ cx - d, cy + j, 2 * d + 1, 1 }, color, alpha);
-        }
-    };
-    circle(x, y, radius + 8, Ink, 215);
-    circle(x, y, radius + 4, 0xffd269, 225);
-    circle(x, y, radius + 2, 0x173d4a, 255);
-    circle(x, y, radius, 0x215d50, 244);
+    c_.circle(x, y, radius + 8, Ink, 215);
+    c_.circle(x, y, radius + 4, 0xffd269, 225);
+    c_.circle(x, y, radius + 2, 0x173d4a, 255);
+    c_.circle(x, y, radius, 0x215d50, 244);
     constexpr float scale = radius / Radius;
     const auto side = right(viewYaw()), ahead = forward(viewYaw());
     auto coords = [&](Vec3 p) {
@@ -109,8 +104,8 @@ void Expedition::map()
             break;
         case Kind::Apple:
         case Kind::Golden:
-            circle(a, b, 3, Ink, 150);
-            circle(a, b, 2, n.kind == Kind::Golden ? Gold : 0xff8274, 255);
+            c_.circle(a, b, 3, Ink, 150);
+            c_.circle(a, b, 2, n.kind == Kind::Golden ? Gold : 0xff8274, 255);
             break;
         case Kind::Rock:
             break;
@@ -118,13 +113,13 @@ void Expedition::map()
     }
     for (const auto& camp : game_.fires) {
         auto [a, b] = coords(camp.pos);
-        circle(a, b, int(scale * FireRadius), Gold, 68);
+        c_.circle(a, b, int(scale * FireRadius), Gold, 68);
         c_.sparkle(a, b, 6, Gold);
     }
     for (const auto& wolf : game_.wolves) {
         auto [a, b] = coords(wolf.pos);
-        circle(a, b, 5, Ink, 255);
-        circle(a, b, 4, 0xfd212a, 255);
+        c_.circle(a, b, 5, Ink, 255);
+        c_.circle(a, b, 4, 0xfd212a, 255);
     }
     for (auto segment : game_.body) {
         auto [a, b] = coords(segment);
@@ -133,15 +128,16 @@ void Expedition::map()
     for (std::size_t i = 0; i < game_.stars.size(); ++i) {
         if (game_.starMask & (1u << i)) continue;
         auto [u, v] = coords(game_.stars[i]);
-        circle(u, v, 8, Ink, 208);
+        c_.circle(u, v, 8, Ink, 208);
         icons_.icon(Sprite::Star, u, v, 16);
     }
+    mapPins(x, y, scale, viewYaw(), false);
     auto [a, b] = coords(game_.head());
-    circle(a, b, 7, Ink, 234);
+    c_.circle(a, b, 7, Ink, 234);
     auto f = forward(game_.yaw);
     int dx = int(8 * dot(f, side)), dy = -int(8 * dot(f, ahead));
-    circle(a, b, 4, Ivory, 255);
-    circle(a + dx, b + dy, 3, Lime, 255);
+    c_.circle(a, b, 4, Ivory, 255);
+    c_.circle(a + dx, b + dy, 3, Lime, 255);
     c_.text("N", x - int(104 * side.z), y + int(104 * ahead.z), 23, Ivory, Mid, 28, 2);
 }
 
@@ -182,36 +178,7 @@ void Expedition::hud()
     }
 
     map();
-    glass({ 1191, 234, 222, 60 });
-    if (game_.hasCompanion()) {
-        icons_.icon(Sprite::Star, 1222, 264, 29);
-        c_.text("Nova", 1246, 252, 26, Gold);
-        c_.text("Apple magnet", 1246, 275, 23, Ivory);
-    } else {
-        c_.text("Hatch Nova", 1209, 252, 26, Gold);
-        c_.text(num(game_.starCount()) + " / 3 stars", 1209, 275, 22, Ivory);
-        // The gold compass needle leads to the closest unclaimed star.
-        float nearest = 100;
-        Vec3 target { };
-        for (std::size_t i = 0; i < game_.stars.size(); ++i) {
-            if (game_.starMask & (1u << i)) continue;
-            auto v = game_.stars[i] - game_.head();
-            v.y = 0;
-            if (length(v) < nearest) {
-                target = normalized(v);
-                nearest = length(v);
-            }
-        }
-        float x = dot(target, right(viewYaw())), y = -dot(target, forward(viewYaw()));
-        c_.box({ 1347, 240, 49, 48 }, 0x24405a, 12);
-        for (int k = -5; k <= 5; ++k) {
-            c_.fill({ 1370 + int(x * (14 - std::abs(k) * 2) + k * y * 2),
-                        262 + int(y * (14 - std::abs(k) * 2) - k * x * 2), 4, 4 },
-                Gold);
-        }
-        for (int k = -10; k < 12; ++k)
-            c_.fill({ 1370 + int(x * k), 262 + int(y * k), 4, 4 }, Gold);
-    }
+    kingdomHud();
     glass({ 26, 633, 299, 98 });
     auto recipe = [&](int y, Sprite s, int amount, int cost, Action a, const char* key, const char* name) {
         icons_.icon(s, 56, y, 34);
@@ -228,6 +195,12 @@ void Expedition::hud()
     hotkey(399, 767, "SPACE", "Jump / Glide");
     hotkey(612, 767, "E", "Mine");
     glass({ 896, 744, 518, 48 });
+    glass({ 725, 744, 161, 48 });
+    hotkey(
+        739, 767, "K", game_.realm.cooldown > 0 ? num(int(std::ceil(game_.realm.cooldown))) + "s" : "Pulse");
+    buttons_.push_back({ { 725, 744, 161, 48 }, Action::Pulse });
+    int ready = int(136 * (1 - clamp01(game_.realm.cooldown / game_.realm.recharge())));
+    if (ready > 0) c_.fill({ 738, 785, ready, 3 }, game_.realm.cooldown > 0 ? Mist : Aqua);
     hotkey(912, 767, "H", "Photo");
     buttons_.push_back({ { 896, 744, 120, 48 }, Action::Photo });
     hotkey(1031, 767, "Z", "Look back");
@@ -236,11 +209,13 @@ void Expedition::hud()
     buttons_.push_back({ { 1160, 744, 111, 48 }, Action::Zoom });
     buttons_.push_back({ { 1271, 744, 143, 48 }, Action::Pause });
     if (ready_) {
-        SDL_Rect panel { 467, 576, 506, 129 };
+        SDL_Rect panel { 448, 564, 544, 146 };
         c_.panel(panel, Night, Gold);
-        c_.text(game_.endless ? "Endless survival" : "Survive three nights", 720, 608, 36, Gold, Mid);
-        c_.text("Enter to move   /   Hold E to gather", 720, 645, 27, Ivory, Mid);
-        c_.text("Tap Space to jump   /   Hold to glide", 720, 677, 25, Aqua, Mid);
+        c_.text(game_.endless ? "Endless survival" : "Survive three nights", 720, 597, 36, Gold, Mid);
+        c_.text(game_.elapsed == 0 ? "Hold E to gather wood on the way to town"
+                                   : "Enter to move   /   Hold E to gather",
+            720, 636, 27, Ivory, Mid, 500);
+        c_.text("K   Pulse      U   Evolve      Tab   Map", 720, 674, 26, Aqua, Mid);
         buttons_.push_back({ panel, Action::Start });
     } else if (game_.messageTime > 0) {
         glass({ 464, 626, 512, 48 });
@@ -267,6 +242,7 @@ void Expedition::hud()
 void Expedition::help()
 {
     c_.panel({ 288, 50, 864, 710 });
+    if (guide_) return fieldGuide();
     c_.text("Survive Three Nights", 720, 105, 56, Gold, Mid);
     c_.text("Wolves come out at dusk. Make it to the fourth sunrise.", 720, 155, 30, Ivory, Mid);
     auto line = [&](int i, Sprite sprite, const char* key, const char* description) {
@@ -278,15 +254,16 @@ void Expedition::help()
     line(0, Sprite::Head, "A / D", "Turn left or right. Your snake moves on its own.");
     line(1, Sprite::Star, "W / S", "Sprint or brake. Rest to recover stamina.");
     line(2, Sprite::Apple, "Eat fruit", "Restore food and health. Gold apples give more.");
-    line(3, Sprite::Stone, "Space", "Tap to jump. Hold to glide for up to 3 seconds.");
+    line(3, Sprite::Stone, "Space", "Tap to jump. Hold to glide. Tempest flies longer.");
     line(4, Sprite::Wood, "Hold E", "Harvest nearby trees and blue crystals.");
     line(5, Sprite::Dirt, "B   Campfire", "Repel wolves with 2 wood. Hold X to rest at night.");
     line(6, Sprite::Shield, "C   Shield", "Spend 1 ore to absorb the next hit.");
-    line(7, Sprite::Poison, "Map", "Big red dots are wolves. Pink dots are apples.");
+    line(7, Sprite::Poison, "Map", "Tab opens the map. Red dots are enemies.");
     line(8, Sprite::Star, "Stars", "Find 3 to hatch Nova, who collects nearby fruit.");
     c_.text("Right-drag   Look around    Z   Look back    V   Camera    H   Photo    Esc   Pause", 720, 651,
         25, Mist, Mid);
-    button(Action::Back, { 620, 681, 200, 55 }, "Back");
+    button(Action::Back, { 423, 681, 172, 55 }, "Back");
+    button(Action::Help, { 619, 681, 408, 55 }, "Kingdoms guide    >");
 }
 
 void Expedition::dialog()
@@ -352,14 +329,27 @@ void Expedition::render()
         }
         return;
     }
-    bool preview = page_ == Page::Home || page_ == Page::Wardrobe
+    bool preview = page_ == Page::Growth || page_ == Page::Home || page_ == Page::Wardrobe
         || ((page_ == Page::Options || page_ == Page::Help) && parent_ == Page::Home);
     constexpr float distances[] = { .78f, 1.f, 1.34f };
+    Form shown = Form::Hatchling;
+    if (page_ == Page::Growth) {
+        shown = game_.realm.form;
+        if (focus_ >= 3 && focus_ < 6) shown = Form(focus_ - 2);
+    }
     island_.draw(game_, motion_ ? time_ : 0, viewYaw(), distances[zoom_], preview,
-        page_ == Page::Wardrobe ? browsing_ : wearing_, page_ == Page::Photo ? &lens_ : nullptr);
+        page_ == Page::Wardrobe ? browsing_ : wearing_, page_ == Page::Photo ? &lens_ : nullptr,
+        page_ == Page::Market ? townAt(game_.head()) : -1, shown,
+        page_ == Page::Growth && game_.realm.ascended && shown == game_.realm.form);
     buttons_.clear();
     if (page_ == Page::Play)
         hud();
+    else if (page_ == Page::Growth)
+        growth();
+    else if (page_ == Page::Market)
+        market();
+    else if (page_ == Page::Atlas)
+        atlas();
     else if (page_ == Page::Home)
         home();
     else if (page_ == Page::Wardrobe)

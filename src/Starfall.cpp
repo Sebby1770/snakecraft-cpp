@@ -114,6 +114,25 @@ void headpiece(Raster& r, Vec3 head, float yaw, const Outfit& suit)
             r.sparkle(p, Aqua, .18f, 67);
         }
         break;
+    case Trim::Cobra: {
+        for (int sign : { -1, 1 }) {
+            auto origin = local(.19f * sign, -.18f, -.38f);
+            Vec3 prev = origin;
+            for (int i = 0; i <= 14; ++i) {
+                float theta = i * Pi / 14.f;
+                auto edge =
+                    local(sign * (.23f + .94f * std::sin(theta)), .17f + .79f * std::cos(theta), -.43f);
+                if (i) {
+                    r.face(origin, prev, edge, (i / 2) % 2 ? 0x7d42c3 : 0x302473, .42f);
+                    r.pole(prev, edge, .041f, .041f, Gold, 5, .65f);
+                }
+                prev = edge;
+            }
+            r.orb(local(.98f * sign, .37f, -.44f), { .107f, .195f, .087f }, Gold, 8, 5, .65f, yaw);
+            r.orb(local(.98f * sign, .37f, -.44f), { .07f, .13f, .097f }, 0xc13669, 8, 5, .58f, yaw);
+        }
+        break;
+    }
     case Trim::Crown:
         Vec3 base = local(0, .60f, -.11f);
         r.pole(base, base + Up * .2f, .38f, .43f, 0xf79b24, 12, .38f);

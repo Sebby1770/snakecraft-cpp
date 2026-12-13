@@ -7,7 +7,7 @@
 
 namespace snakecraft::wild {
 
-enum class Page { Home, Play, Paused, Wardrobe, Photo, Help, Options, End, Classic };
+enum class Page { Home, Play, Paused, Wardrobe, Photo, Growth, Market, Atlas, Help, Options, End, Classic };
 
 class Expedition {
 public:
@@ -23,6 +23,25 @@ public:
 
 private:
     enum class Action {
+        Growth,
+        Market,
+        Atlas,
+        Pulse,
+        Scales,
+        Lungs,
+        Range,
+        Ember,
+        Glacier,
+        Tempest,
+        Claim,
+        Meal,
+        Heal,
+        Trade,
+        Capital,
+        Village,
+        Citadel,
+        Nova,
+        King,
         Wardrobe,
         Previous,
         Next,
@@ -79,6 +98,17 @@ private:
     void help();
     void hud();
     void map();
+    void kingdomAction(Action action);
+    void kingdomHud();
+    void mapPins(int x, int y, float scale, float yaw, bool large);
+    void growth();
+    void market();
+    void atlas();
+    int atlasHit(SDL_Point at) const;
+    void fieldGuide();
+    void coin(int x, int y);
+    void castle(int x, int y, int town, int unit);
+    void compass(int x, int y, Vec3 target, Color color);
     void hotkey(int x, int y, const std::string& key, const std::string& label);
     void glass(SDL_Rect rect, int alpha = 201);
 
@@ -87,6 +117,8 @@ private:
     std::filesystem::path data_, pictures_;
     PhotoLens lens_;
     bool shutter_ = false, guides_ = true;
+    int target_ = 0;
+    bool guide_ = false;
     unsigned owned_ = 0b11; // Sprout and Lagoon
     std::size_t wearing_ = 0, browsing_ = 0;
     std::optional<unsigned> seed_;

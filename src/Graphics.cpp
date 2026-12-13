@@ -62,6 +62,14 @@ void Canvas::fill(SDL_Rect r, Color c, int opacity)
     SDL_RenderFillRect(renderer_, &r);
 }
 
+void Canvas::circle(int x, int y, int radius, Color color, int opacity)
+{
+    for (int j = -radius; j <= radius; ++j) {
+        int d = int(std::sqrt(float(radius * radius - j * j)));
+        fill({ x - d, y + j, 2 * d + 1, 1 }, color, opacity);
+    }
+}
+
 void Canvas::box(SDL_Rect r, Color color, int cut)
 {
     cut = std::min({ cut, r.w / 2, r.h / 2 });

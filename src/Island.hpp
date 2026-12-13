@@ -9,7 +9,9 @@ class Island {
 public:
     explicit Island(Canvas& canvas);
     void draw(const Survival& game, float time, float yaw, float zoom, bool preview = false,
-        std::size_t outfit = 0, const PhotoLens* lens = nullptr);
+        std::size_t outfit = 0, const PhotoLens* lens = nullptr, int market = -1,
+        Form previewForm = Form::Hatchling, bool ascended = false);
+    Vec3 project(Vec3 p) const { return r.project(p); }
     void effect(Event type, Vec3 pos, float time);
     void reset() { bursts_.clear(); }
     static float nightLevel(float phase);
@@ -44,6 +46,8 @@ private:
     void particles();
 
     Raster r;
+    Form form_ = Form::Hatchling;
+    bool ascended_ = false;
     Outfit suit_ = Outfits[0];
     float time_ = 0;
     bool preview_ = false;
