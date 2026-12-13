@@ -1,4 +1,4 @@
-#include "Adventure.hpp"
+#include "Expedition.hpp"
 
 #include <SDL_image.h>
 
@@ -65,32 +65,48 @@ Options options(int argc, char** argv)
     return result;
 }
 
-void capture(SDL_Renderer* renderer, Adventure& app, const Options& opts)
+void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
 {
     // Drive the same menu controls and simulation as a player, without accessing local saves.
-    auto press = [&](SDL_Keycode key) {
-        app.render();
+    auto key = [&](SDL_Keycode k, Uint32 type = SDL_KEYDOWN) {
         SDL_Event e { };
-        e.type = SDL_KEYDOWN;
-        e.key.keysym.sym = key;
+        e.type = type;
+        e.key.keysym.sym = k;
         app.event(e);
     };
-    app.advance(1.);
-    if (opts.scene == "guide" || opts.scene == "settings" || opts.scene == "scores") {
-        int index = opts.scene == "guide" ? 1 : opts.scene == "scores" ? 2 : 3;
+    auto select = [&](int index) {
+        app.render();
         for (int i = 0; i < index; ++i)
-            press(SDLK_DOWN);
-        press(SDLK_RETURN);
+            key(SDLK_DOWN);
+        key(SDLK_RETURN);
+    };
+    auto run = [&](int ticks) {
+        for (int i = 0; i < ticks; ++i)
+            app.advance(1. / 30.);
+    };
+    app.advance(1.);
+    if (opts.scene == "guide" || opts.scene == "settings")
+        select(opts.scene == "guide" ? 1 : 2);
+    else if (opts.scene == "classic" || opts.scene == "scores") {
+        select(3);
+        if (opts.scene == "scores") select(2);
     } else if (opts.scene != "title") {
-        press(SDLK_RETURN);
-        if (opts.scene != "ready") {
-            press(SDLK_RETURN);
-            for (int i = 0; i < 8; ++i)
-                app.advance(.1);
-            press(SDLK_UP);
-            for (int i = 0; i < 4; ++i)
-                app.advance(.1);
-            if (opts.scene == "pause") press(SDLK_ESCAPE);
+        select(0);
+        if (opts.scene == "night" || opts.scene == "dusk") {
+            key(SDLK_e);
+            run(110);
+            key(SDLK_e, SDL_KEYUP);
+            key(SDLK_s);
+            run(1090);
+            if (opts.scene == "night") {
+                key(SDLK_b);
+                key(SDLK_c);
+                run(490);
+            }
+        } else if (opts.scene != "ready") {
+            key(SDLK_RETURN);
+            run(13);
+            if (opts.scene == "pause") key(SDLK_ESCAPE);
         }
     }
     app.render();
@@ -143,7 +159,7 @@ int main(int argc, char** argv)
             fs::create_directories(data, ec);
             if (ec) std::cerr << "Cannot create save directory: " << ec.message() << '\n';
         }
-        Adventure app(window.get(), canvas, data, opts.seed);
+        wild::Expedition app(window.get(), canvas, data, opts.seed);
         if (snapshot) {
             capture(renderer.get(), app, opts);
             return 0;

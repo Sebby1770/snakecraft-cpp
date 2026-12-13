@@ -1,0 +1,93 @@
+#pragma once
+
+#include "Adventure.hpp"
+#include "Island.hpp"
+#include <array>
+#include <memory>
+
+namespace snakecraft::wild {
+
+enum class Page { Home, Play, Paused, Help, Options, End, Classic };
+
+class Expedition {
+public:
+    Expedition(SDL_Window* window, Canvas& canvas, const std::filesystem::path& data,
+        std::optional<unsigned> seed = { });
+    void event(const SDL_Event& event);
+    void advance(double seconds);
+    void render();
+    bool running() const { return active_ && (!classic_ || classic_->running()); }
+    Page page() const { return page_; }
+    bool ready() const { return ready_; }
+    const Survival& game() const { return game_; }
+
+private:
+    enum class Action {
+        New,
+        Load,
+        Save,
+        Retry,
+        Pause,
+        Resume,
+        Start,
+        Help,
+        Options,
+        Classic,
+        Back,
+        Music,
+        Sound,
+        Motion,
+        Zoom,
+        Fullscreen,
+        Home,
+        Endless,
+        Craft,
+        Build
+    };
+    struct Button {
+        SDL_Rect area;
+        Action action;
+    };
+    void menu(Page next);
+    void activate(Action action);
+    void begin(Survival run);
+    void key(SDL_Keycode k, bool down);
+    int hit(SDL_Point at) const;
+    void initAudio();
+    void storePreferences() const;
+    void cue(Event event);
+    void notify(std::string message);
+    void button(Action action, SDL_Rect rect, const std::string& label, Sprite icon = Sprite::Count,
+        const std::string& value = "");
+    void home();
+    void dialog();
+    void help();
+    void hud();
+    void map();
+    void hotkey(int x, int y, const std::string& key, const std::string& label);
+    void glass(SDL_Rect rect, int alpha = 201);
+
+    SDL_Window* window_;
+    Canvas& c_;
+    std::filesystem::path data_;
+    std::optional<unsigned> seed_;
+    World icons_;
+    Island island_;
+    Survival game_;
+    std::unique_ptr<Audio> sound_;
+    std::unique_ptr<Adventure> classic_;
+    Page page_ = Page::Home, parent_ = Page::Home;
+    Input input_;
+    bool left_ = false, right_ = false, orbit_ = false, rear_ = false;
+    bool rest_ = false;
+    bool canRest() const;
+    float offset_ = 0;
+    float viewYaw() const { return angle_ + offset_ + (rear_ ? Pi : 0.f); }
+    bool active_ = true, ready_ = true, saved_ = false;
+    bool music_ = true, effects_ = true, motion_ = true;
+    int zoom_ = 1, focus_ = 0, best_ = 0;
+    float time_ = 0, angle_ = 0, clock_ = 0, until_ = 0;
+    std::string notice_;
+    std::vector<Button> buttons_;
+};
+} // namespace snakecraft::wild

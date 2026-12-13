@@ -1,0 +1,409 @@
+#include "Expedition.hpp"
+#include <algorithm>
+#include <fstream>
+#include <random>
+
+namespace snakecraft::wild {
+namespace {
+constexpr const char* Slot = "survival.txt";
+constexpr const char* OptionsFile = "survival-settings.txt";
+}
+
+Expedition::Expedition(
+    SDL_Window* window, Canvas& canvas, const std::filesystem::path& data, std::optional<unsigned> seed)
+    : window_(window)
+    , c_(canvas)
+    , data_(data)
+    , seed_(seed)
+    , icons_(canvas)
+    , island_(canvas)
+    , game_(1770)
+{
+    std::error_code ec;
+    saved_ = std::filesystem::is_regular_file(data_ / Slot, ec);
+    bool music, effects, motion;
+    int zoom, best;
+    if (std::ifstream(data_ / OptionsFile) >> music >> effects >> motion >> zoom >> best && zoom >= 0
+        && zoom <= 2) {
+        music_ = music;
+        effects_ = effects;
+        motion_ = motion;
+        zoom_ = zoom;
+        best_ = std::max(0, best);
+    }
+    initAudio();
+}
+
+void Expedition::initAudio()
+{
+    sound_ = std::make_unique<Audio>();
+    sound_->setWilderness(true);
+    sound_->setMusic(music_);
+    sound_->setEffects(effects_);
+}
+
+void Expedition::storePreferences() const
+{
+    std::ofstream(data_ / OptionsFile)
+        << music_ << ' ' << effects_ << ' ' << motion_ << ' ' << zoom_ << ' ' << best_ << '\n';
+}
+
+void Expedition::menu(Page next)
+{
+    if (next == Page::Options || next == Page::Help) parent_ = page_;
+    buttons_.clear();
+    focus_ = 0;
+    notice_.clear();
+    left_ = right_ = rear_ = orbit_ = rest_ = false;
+    offset_ = 0;
+    input_ = { };
+    if (next == Page::Home) {
+        game_ = Survival(1770);
+        angle_ = 0;
+        island_.reset();
+        sound_->setNight(0);
+    }
+    page_ = next;
+    sound_->setPaused(page_ != Page::Play && page_ != Page::Home);
+}
+
+void Expedition::notify(std::string message)
+{
+    notice_ = std::move(message);
+    until_ = clock_ + 2.3f;
+}
+
+void Expedition::begin(Survival run)
+{
+    menu(Page::Play);
+    game_ = std::move(run);
+    ready_ = true;
+    angle_ = game_.yaw;
+    island_.reset();
+    sound_->setNight(Island::nightLevel(game_.phase()));
+    sound_->play(Cue::Start);
+}
+
+void Expedition::activate(Action action)
+{
+    switch (action) {
+    case Action::New:
+        begin(Survival(seed_ ? *seed_ : std::random_device { }()));
+        break;
+    case Action::Retry:
+        begin(Survival(game_.seed));
+        break;
+    case Action::Load:
+        if (auto run = Survival::load(data_ / Slot)) {
+            begin(std::move(*run));
+            notify("Survival game loaded");
+        } else
+            notify("No readable survival save");
+        break;
+    case Action::Save:
+        if (game_.save(data_ / Slot)) {
+            saved_ = true;
+            notify("Survival game saved");
+            sound_->play(Cue::Save);
+        } else
+            notify("Could not write a save");
+        break;
+    case Action::Start:
+        ready_ = false;
+        break;
+    case Action::Resume:
+        menu(Page::Play);
+        break;
+    case Action::Pause:
+        menu(Page::Paused);
+        break;
+    case Action::Help:
+        menu(Page::Help);
+        break;
+    case Action::Options:
+        menu(Page::Options);
+        break;
+    case Action::Back:
+        menu(parent_);
+        break;
+    case Action::Home:
+        menu(Page::Home);
+        break;
+    case Action::Endless:
+        game_.continueEndless();
+        menu(Page::Play);
+        ready_ = true;
+        break;
+    case Action::Classic:
+        menu(Page::Classic);
+        sound_.reset();
+        classic_ = std::make_unique<Adventure>(window_, c_, data_, seed_);
+        break;
+    case Action::Music:
+        music_ = !music_;
+        sound_->setMusic(music_);
+        storePreferences();
+        break;
+    case Action::Sound:
+        effects_ = !effects_;
+        sound_->setEffects(effects_);
+        storePreferences();
+        break;
+    case Action::Motion:
+        motion_ = !motion_;
+        storePreferences();
+        break;
+    case Action::Zoom:
+        zoom_ = (zoom_ + 1) % 3;
+        storePreferences();
+        break;
+    case Action::Fullscreen: {
+        bool full = (SDL_GetWindowFlags(window_) & SDL_WINDOW_FULLSCREEN) != 0;
+        if (SDL_SetWindowFullscreen(window_, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP) != 0)
+            notify("Fullscreen unavailable");
+        break;
+    }
+    case Action::Craft:
+        ready_ = false;
+        input_.craft = true;
+        break;
+    case Action::Build:
+        ready_ = false;
+        input_.build = true;
+        break;
+    }
+}
+
+void Expedition::key(SDL_Keycode k, bool down)
+{
+    if (down) {
+        if (k == SDLK_q) {
+            active_ = false;
+            return;
+        }
+        if (k == SDLK_F11 || k == SDLK_f) return activate(Action::Fullscreen);
+        if (k == SDLK_m) return activate(Action::Music);
+        if (k == SDLK_F9 && page_ != Page::Help && page_ != Page::Options) return activate(Action::Load);
+        if (k == SDLK_F5 && (page_ == Page::Play || page_ == Page::Paused)) return activate(Action::Save);
+        if ((k == SDLK_r) && (page_ == Page::Paused || page_ == Page::End)) return activate(Action::Retry);
+        if (k == SDLK_ESCAPE || k == SDLK_p) {
+            if (page_ == Page::Play)
+                activate(Action::Pause);
+            else if (page_ == Page::Paused)
+                activate(Action::Resume);
+            else if (page_ == Page::Options || page_ == Page::Help)
+                activate(Action::Back);
+            else if (page_ == Page::End)
+                activate(Action::Home);
+            return;
+        }
+    }
+    if (page_ != Page::Play) {
+        if (!down || buttons_.empty()) return;
+        int n = int(buttons_.size());
+        if (k == SDLK_DOWN || k == SDLK_s || k == SDLK_TAB || k == SDLK_UP || k == SDLK_w) {
+            focus_ = (focus_ + n + ((k == SDLK_UP || k == SDLK_w) ? -1 : 1)) % n;
+            sound_->play(Cue::Select);
+        } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE)
+            activate(buttons_[focus_].action);
+        return;
+    }
+    if (k == SDLK_z) {
+        rear_ = down;
+        return;
+    }
+    if (k == SDLK_v && down) return activate(Action::Zoom);
+    switch (k) {
+    case SDLK_a:
+    case SDLK_LEFT:
+        left_ = down;
+        break;
+    case SDLK_d:
+    case SDLK_RIGHT:
+        right_ = down;
+        break;
+    case SDLK_w:
+    case SDLK_UP:
+        input_.sprint = down;
+        break;
+    case SDLK_s:
+    case SDLK_DOWN:
+        input_.brake = down;
+        break;
+    case SDLK_x:
+        if (!down) {
+            rest_ = false;
+            return;
+        }
+        if (!canRest()) {
+            notify(game_.hunger <= 20 ? "Eat before resting" : "Rest by a fire at night");
+            return;
+        }
+        rest_ = true;
+        break;
+    case SDLK_e:
+        input_.mine = down;
+        break;
+    case SDLK_SPACE:
+        if (down) input_.jump = true;
+        break;
+    case SDLK_c:
+        if (down) input_.craft = true;
+        break;
+    case SDLK_b:
+        if (down) input_.build = true;
+        break;
+    case SDLK_RETURN:
+    case SDLK_KP_ENTER:
+        break;
+    default:
+        return;
+    }
+    if (down) ready_ = false;
+}
+
+int Expedition::hit(SDL_Point at) const
+{
+    for (size_t i = 0; i < buttons_.size(); ++i)
+        if (SDL_PointInRect(&at, &buttons_[i].area)) return int(i);
+    return -1;
+}
+
+void Expedition::event(const SDL_Event& e)
+{
+    if (e.type == SDL_QUIT) {
+        active_ = false;
+        return;
+    }
+    if (classic_) {
+        if (classic_->screen() == Screen::Title && e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE) {
+            classic_.reset();
+            initAudio();
+            menu(Page::Home);
+        } else
+            classic_->event(e);
+        return;
+    }
+    if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && page_ == Page::Play) {
+        if (!ready_) menu(Page::Paused);
+        orbit_ = rear_ = false;
+    }
+    if (page_ == Page::Play) {
+        if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP)
+            && e.button.button == SDL_BUTTON_RIGHT)
+            orbit_ = e.type == SDL_MOUSEBUTTONDOWN;
+        if (e.type == SDL_MOUSEMOTION && orbit_)
+            offset_ = std::remainder(offset_ - .008f * e.motion.xrel, 2 * Pi);
+        if (e.type == SDL_MOUSEWHEEL && e.wheel.y) {
+            int next = std::clamp(zoom_ + (e.wheel.y > 0 ? -1 : 1), 0, 2);
+            if (next != zoom_) {
+                zoom_ = next;
+                storePreferences();
+            }
+        }
+    }
+    if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && !e.key.repeat)
+        key(e.key.keysym.sym, e.type == SDL_KEYDOWN);
+    if (e.type == SDL_MOUSEMOTION && page_ != Page::Play) {
+        int at = hit({ e.motion.x, e.motion.y });
+        if (at >= 0 && at != focus_) {
+            focus_ = at;
+            sound_->play(Cue::Select);
+        }
+    }
+    if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
+        int at = hit({ e.button.x, e.button.y });
+        if (at >= 0) activate(buttons_[at].action);
+    }
+}
+
+void Expedition::cue(Event e)
+{
+    switch (e) {
+    case Event::Bite:
+        sound_->play(Cue::Bite);
+        break;
+    case Event::Gold:
+        sound_->play(Cue::Gold);
+        break;
+    case Event::Jump:
+        sound_->play(Cue::Jump);
+        break;
+    case Event::Mine:
+        sound_->play(Cue::Mine);
+        break;
+    case Event::Fire:
+        sound_->play(Cue::Fire);
+        break;
+    case Event::Hit:
+        sound_->play(Cue::Hurt);
+        break;
+    case Event::Shield:
+    case Event::Block:
+        sound_->play(Cue::Shield);
+        break;
+    case Event::Dusk:
+        sound_->play(Cue::Howl);
+        break;
+    case Event::Dawn:
+        sound_->play(Cue::Quest);
+        break;
+    case Event::Error:
+        sound_->play(Cue::Error);
+        break;
+    case Event::Death:
+        sound_->play(Cue::Over);
+        break;
+    case Event::Win:
+        sound_->play(Cue::Victory);
+        break;
+    }
+    if (motion_
+        && (e == Event::Mine || e == Event::Bite || e == Event::Gold || e == Event::Hit
+            || e == Event::Shield))
+        island_.effect(e, game_.head(), time_);
+}
+
+bool Expedition::canRest() const
+{
+    return game_.night() && game_.protectedByFire() && game_.hunger > 20 && !game_.airborne();
+}
+
+void Expedition::advance(double seconds)
+{
+    if (classic_) return classic_->advance(seconds);
+    auto dt = float(seconds);
+    clock_ += dt;
+    if (page_ == Page::Home || page_ == Page::Play) time_ += dt;
+    if (page_ == Page::Play && !orbit_) offset_ *= std::exp(-dt * 7);
+    if (page_ != Page::Play || ready_) return;
+    input_.turn = float(right_) - float(left_);
+    Input controls = input_;
+    float simulationTime = dt;
+    if (rest_) {
+        controls.brake = true;
+        // Let the snake come to a full stop before advancing the world. Keep
+        // simulating hunger, wolf movement and fire decay as during normal play.
+        if (canRest() && game_.speed == 0 && !controls.jump && controls.turn == 0) {
+            float safeTime = std::min(CycleSeconds - game_.phase(), game_.fireProtectionSeconds());
+            simulationTime = std::max(dt, std::min(5.f * dt, safeTime));
+        }
+    }
+    game_.step(simulationTime, controls);
+    if (rest_ && !canRest()) rest_ = false;
+    input_.craft = input_.build = input_.jump = false;
+    float change = std::remainder(game_.yaw - angle_, 2 * Pi);
+    angle_ = std::remainder(angle_ + change * (1 - std::exp(-dt * 11.f)), 2 * Pi);
+    sound_->setNight(Island::nightLevel(game_.phase()));
+    for (auto e : game_.events)
+        cue(e);
+    if (game_.status != Status::Playing) {
+        if (game_.score > best_) {
+            best_ = game_.score;
+            storePreferences();
+        }
+        menu(Page::End);
+    }
+}
+
+} // namespace snakecraft::wild

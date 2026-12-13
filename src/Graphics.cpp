@@ -95,6 +95,14 @@ Texture Canvas::texture(SDL_Surface* surface)
     return t;
 }
 
+Texture Canvas::streaming(int width, int height)
+{
+    Texture t(SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, width, height));
+    if (!t) throw std::runtime_error(SDL_GetError());
+    SDL_SetTextureScaleMode(t.get(), SDL_ScaleModeLinear);
+    return t;
+}
+
 void Canvas::glow(int x, int y, int radius, Color c, int opacity)
 {
     SDL_SetTextureColorMod(halo_.get(), c >> 16, c >> 8, c);

@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(SnakecraftCpp
-    VERSION 1.0.0
-    DESCRIPTION "A pixel-art Snake adventure with mining, crafting and quests"
+    VERSION 2.0.0
+    DESCRIPTION "Three-dimensional Snake survival with a classic arcade mode"
     LANGUAGES CXX
 )
 
@@ -12,6 +12,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(snakecraft_core
     src/Game.cpp
+    src/Survival.cpp
     src/ScoreStore.cpp
     src/SaveManager.cpp
 )
@@ -50,6 +51,10 @@ if(SNAKECRAFT_BUILD_DESKTOP)
     if(SDL2_FOUND AND SDL2_TTF_FOUND AND SDL2_IMAGE_FOUND)
         add_library(snakecraft_desktop STATIC
             src/Audio.cpp
+            src/Expedition.cpp
+            src/Island.cpp
+            src/Raster.cpp
+            src/SurvivalUI.cpp
             src/Graphics.cpp
             src/World.cpp
             src/Adventure.cpp
@@ -110,12 +115,19 @@ if(BUILD_TESTING)
 
     add_test(NAME core_mechanics COMMAND snakecraft_tests)
 
+    add_executable(survival_tests tests/test_survival.cpp)
+    target_link_libraries(survival_tests PRIVATE snakecraft_core)
+    add_test(NAME survival_mechanics COMMAND survival_tests)
+
     if(TARGET snakecraft_app)
+        add_executable(expedition_tests tests/test_expedition.cpp)
+        target_link_libraries(expedition_tests PRIVATE snakecraft_desktop)
+        add_test(NAME survival_3d COMMAND expedition_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
         add_executable(adventure_tests tests/test_adventure.cpp)
         target_link_libraries(adventure_tests PRIVATE snakecraft_desktop)
         add_test(NAME desktop_adventure COMMAND adventure_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
         add_test(NAME desktop_capture COMMAND snakecraft_app --screenshot "${CMAKE_CURRENT_BINARY_DIR}/frame.png")
-        set_tests_properties(desktop_adventure desktop_capture PROPERTIES
+        set_tests_properties(survival_3d desktop_adventure desktop_capture PROPERTIES
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     endif()
 endif()

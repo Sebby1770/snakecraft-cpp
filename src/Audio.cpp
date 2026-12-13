@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <numbers>
 
 namespace snakecraft {
@@ -76,7 +77,34 @@ constexpr Bar kScore[] {
     { C,      { 72, -1, -1, -1, -1,  0,  0,  0 } }
 };
 
-enum class Wave { Flute, Bell, Bass, Noise };
+// Survival uses a slower 96-second theme, with a quieter second pass.
+constexpr Bar kWilderness[] {
+    { C,      { 67, -1, 72,  0, 76, -1, -1,  0 } },
+    { GOverB, {  0, 79, 74, -1,  0,  0, 71,  0 } },
+    { Am,     { 72, -1, -1, 69, 67, -1, 64, -1 } },
+    { F,      { 65, -1, -1, -1,  0,  0,  0,  0 } },
+    { Dm,     {  0,  0, 65, 69, 74, -1, 72, -1 } },
+    { Am,     { 69, -1, -1,  0,  0, 64, 67,  0 } },
+    { F,      { 69, -1, 72, -1, 76, -1, 74, 72 } },
+    { G,      { 74, -1, -1, -1, -1,  0,  0,  0 } },
+
+    { C,      { 76, -1, -1, 72, 79, -1,  0,  0 } },
+    { Em,     {  0, 74, 71, -1, 67, -1, -1,  0 } },
+    { Am,     { 69, -1, 72, 76, -1,  0, 79, -1 } },
+    { F,      { 77, -1, -1,  0,  0, 76, 72,  0 } },
+    { Dm,     { 74, -1, -1, 69, 65, -1,  0,  0 } },
+    { F,      {  0,  0, 69, 72, 76, -1, 74, -1 } },
+    { G,      { 71, -1, 67, -1,  0,  0, 74, -1 } },
+    { C,      { 72, -1, -1, -1,  0,  0,  0,  0 } }
+};
+
+enum class Wave { Flute, Bell, Bass, Noise, Air, Whistle, Howl };
+
+float whiteNoise(std::uint32_t& state)
+{
+    state = 1664525u * state + 1013904223u;
+    return static_cast<float>(state >> 8) / 8388608.0f - 1.0f;
+}
 
 float phaseStep(int pitch)
 {
@@ -93,7 +121,13 @@ struct Voice {
         const float progress = static_cast<float>(age) / length;
         const float attack = std::min(1.0f, age / 180.0f);
         ++age;
-        phase += step;
+        if (wave == Wave::Howl) {
+            // Climb into the call, then let the pitch waver and fall away.
+            const float vibrato = 0.013f * std::sin(age * (5.5f * kTau / kRate));
+            phase += step * (0.58f + std::min(0.5f, 2.5f * progress) - 0.31f * progress + vibrato);
+        } else {
+            phase += step;
+        }
         step += slide;
         if (phase >= kTau) {
             phase -= kTau;
@@ -111,9 +145,14 @@ struct Voice {
             tone = 0.9f * std::sin(phase) - 0.1f * std::sin(3 * phase);
             break;
         case Wave::Noise:
-            noise = 1664525u * noise + 1013904223u;
-            tone = static_cast<float>(noise >> 8) / 8388608.0f - 1.0f;
+            tone = whiteNoise(noise);
             break;
+        case Wave::Air:
+        case Wave::Howl:
+            tone = 0.8f * std::sin(phase) + 0.16f * std::sin(2 * phase) + 0.04f * std::sin(3 * phase);
+            return tone * gain * std::sin(progress * kTau / 2);
+        case Wave::Whistle:
+            return std::sin(phase) * gain * std::sin(progress * kTau / 2);
         }
 
         const float decay = wave == Wave::Flute ? 1 - progress * progress
@@ -124,8 +163,9 @@ struct Voice {
 
 // Bounded, independent voice pools keep rapid mining from cutting off music.
 // The audio callback never allocates or waits for the renderer.
+template<std::size_t Capacity>
 struct Voices {
-    std::array<Voice, 20> voices {};
+    std::array<Voice, Capacity> voices {};
     std::size_t cursor = 0;
     std::uint32_t noise = 1;
 
@@ -153,13 +193,123 @@ struct Voices {
     }
 };
 
+struct Wind {
+    float high = 0, low = 0;
+
+    float sample(float noise, float gust)
+    {
+        // Subtract two low-pass filters for soft, band-limited rustling.
+        high += (0.045f + 0.025f * gust) * (noise - high);
+        low += 0.009f * (high - low);
+        return (high - low) * (0.058f + 0.032f * gust);
+    }
+};
+
+struct Outdoors {
+    Voices<32> music;
+    Voices<12> wildlife;
+    Wind west, east;
+    std::uint32_t seed = 1087;
+    int step = 0, slotFrames = 0;
+    int birdFrames = kRate, cricketFrames = kRate / 3, gustFrames = 0;
+    float gust = 0, gustTarget = 0;
+    bool minor = false;
+
+    void sequence(float darkness)
+    {
+        constexpr int slotMs = 375;
+        constexpr int phrase = 8 * std::size(kWilderness);
+        const bool reprise = step >= phrase;
+        const int beat = step % 8;
+        const Bar& bar = kWilderness[(step % phrase) / 8];
+
+        // Change key at a bar line so sustained notes resolve naturally.
+        if (beat == 0) {
+            minor = darkness >= 0.5f;
+        }
+        const auto pitch = [this](int midi) {
+            const int degree = midi % 12;
+            return midi - (minor && (degree == 4 || degree == 9 || degree == 11));
+        };
+        if (beat == 0) {
+            music.note(Wave::Bass, pitch(bar.chord.bass), 2900, 0.08f);
+            music.note(Wave::Air, pitch(bar.chord.harp[0]), 2900, 0.031f, 0, -0.31f);
+            music.note(Wave::Air, pitch(bar.chord.harp[2]), 2790, 0.025f, 95, 0.31f);
+        }
+        constexpr int strings[] { 0, -1, 1, 2, -1, 1, 3, -1 };
+        const int string = strings[reprise ? 7 - beat : beat];
+        if (string >= 0) {
+            music.note(Wave::Bell, pitch(bar.chord.harp[string]), 1250, 0.047f, 0, beat % 2 ? 0.4f : -0.4f);
+        }
+        const bool instrumental = reprise && (step / 8) % 4 == 3;
+        if (bar.melody[beat] > 0 && !instrumental) {
+            int slots = 1;
+            while (beat + slots < 8 && bar.melody[beat + slots] == -1) {
+                ++slots;
+            }
+            const int lead = pitch(bar.melody[beat]) - (minor ? 12 : 0);
+            const float volume = reprise ? 0.042f : 0.061f;
+            music.note(reprise ? Wave::Bell : Wave::Air, lead, slots * slotMs, volume, 0, -0.1f);
+            music.note(Wave::Whistle, lead, slots * slotMs + 110, volume * 0.23f, 560, 0.45f);
+        }
+        if ((beat == 0 || beat == 4) && darkness > 0.1f) {
+            music.note(Wave::Bass, 43, 240, 0.09f * darkness, 0, 0, 26);
+            music.note(Wave::Bass, 40, 175, 0.05f * darkness, 235, 0, 28);
+        }
+        slotFrames = kFramesPerMs * slotMs;
+        step = (step + 1) % (phrase * 2);
+    }
+
+    void ambience(float& left, float& right, float darkness, float volume)
+    {
+        if (--gustFrames <= 0) {
+            gustFrames = kRate * 2;
+            gustTarget = whiteNoise(seed);
+        }
+        gust += (gustTarget - gust) * 0.00002f;
+        const float level = volume * (1 + 0.22f * darkness);
+        left += west.sample(whiteNoise(seed), gust) * level;
+        right += east.sample(whiteNoise(seed), gust) * level;
+
+        if (--birdFrames <= 0) {
+            const int pitch = 92 + static_cast<int>(4 * whiteNoise(seed));
+            const float pan = 0.65f * whiteNoise(seed);
+            const float gain = 0.018f * (1 - darkness);
+            if (whiteNoise(seed) > 0) {
+                wildlife.note(Wave::Whistle, pitch, 145, gain, 0, pan, pitch + 6);
+                wildlife.note(Wave::Whistle, pitch + 5, 95, gain * 0.7f, 174, pan, pitch + 1);
+                wildlife.note(Wave::Whistle, pitch + 2, 110, gain * 0.5f, 360, pan, pitch + 5);
+            } else {
+                wildlife.note(Wave::Whistle, pitch + 4, 175, gain, 0, pan, pitch);
+                wildlife.note(Wave::Whistle, pitch, 88, gain * 0.8f, 215, pan, pitch - 1);
+                wildlife.note(Wave::Whistle, pitch + 7, 155, gain * 0.45f, 760, -pan, pitch + 3);
+            }
+            birdFrames = static_cast<int>(kRate * (6 + 3 * whiteNoise(seed)));
+        }
+        if (--cricketFrames <= 0) {
+            const int pitch = 106 + static_cast<int>(2 * whiteNoise(seed));
+            const float pan = 0.7f * whiteNoise(seed);
+            for (int i = 0; i < 4; ++i) {
+                wildlife.note(Wave::Whistle, pitch, 23, 0.006f * darkness, i * 41, pan, pitch - 1);
+            }
+            cricketFrames = static_cast<int>(kRate * (0.7f + 0.35f * whiteNoise(seed)));
+        }
+        wildlife.mix(left, right, volume);
+    }
+};
+
 } // namespace
 
 struct Audio::Mixer {
     SDL_AudioDeviceID device = 0;
     std::atomic<bool> music { true }, effects { true }, paused { false };
-    Voices track, sfx;
+    std::atomic<bool> wilderness { false };
+    std::atomic<float> night { 0 };
+    Voices<20> track;
+    Voices<40> sfx; // Leave room for long, fading calls alongside rapid actions.
+    Outdoors outdoors;
     float musicGain = 0, effectsGain = 1;
+    float wildernessMix = 0, darkness = 0, ambienceGain = 0;
     int step = 0, framesLeft = 0;
 
     void sequence()
@@ -285,6 +435,38 @@ struct Audio::Mixer {
             chime(56, 0, 100);
             chime(52, 90, 140);
             break;
+        case Cue::Jump:
+            sfx.note(Wave::Noise, 0, 80, 0.045f);
+            sfx.note(Wave::Bass, 39, 110, 0.14f, 0, 0, 30);
+            sfx.note(Wave::Air, 50, 150, 0.082f, 12, 0, 68);
+            break;
+        case Cue::Fire:
+            sfx.note(Wave::Bass, 34, 480, 0.16f, 0, 0, 45);
+            sfx.note(Wave::Noise, 0, 590, 0.042f);
+            sfx.note(Wave::Noise, 0, 56, 0.09f, 95, -0.32f);
+            sfx.note(Wave::Noise, 0, 42, 0.055f, 272, 0.27f);
+            sfx.note(Wave::Bell, 67, 560, 0.075f, 150);
+            break;
+        case Cue::Howl:
+            sfx.note(Wave::Howl, 67, 1840, 0.09f, 0, -0.42f);
+            sfx.note(Wave::Howl, 67, 1910, 0.031f, 276, 0.42f);
+            break;
+        case Cue::Hurt:
+            sfx.note(Wave::Noise, 0, 130, 0.11f);
+            sfx.note(Wave::Bass, 53, 280, 0.21f, 0, 0, 27);
+            sfx.note(Wave::Flute, 49, 240, 0.115f, 38, 0, 36);
+            break;
+        case Cue::Victory:
+            sfx.note(Wave::Bass, 48, 1460, 0.13f);
+            sfx.note(Wave::Air, 67, 1570, 0.085f, 140, -0.35f);
+            sfx.note(Wave::Air, 76, 1400, 0.065f, 300, 0.35f);
+            chime(60, 0, 660);
+            chime(67, 140, 650);
+            chime(72, 280, 590);
+            chime(76, 420, 530);
+            chime(79, 560, 530);
+            chime(84, 840, 1050);
+            break;
         }
     }
 
@@ -292,19 +474,40 @@ struct Audio::Mixer {
     {
         auto& mixer = *static_cast<Mixer*>(userdata);
         auto* out = reinterpret_cast<float*>(stream);
-        const float musicTarget = !mixer.music ? 0.0f : mixer.paused ? 0.32f : 1.0f;
+        const float ambienceTarget = mixer.paused ? 0.32f : 1.0f;
+        const float musicTarget = mixer.music ? ambienceTarget : 0.0f;
         const float effectsTarget = mixer.effects ? 1.0f : 0.0f;
+        const float wildernessTarget = mixer.wilderness ? 1.0f : 0.0f;
+        const float nightTarget = mixer.night;
+        if (wildernessTarget > 0 && mixer.wildernessMix == 0) {
+            mixer.outdoors = {};
+            mixer.darkness = nightTarget;
+        }
         const int frames = length / (2 * sizeof(float));
         for (int i = 0; i < frames; ++i) {
             float left = 0, right = 0;
-            if (mixer.framesLeft == 0) {
-                mixer.sequence();
-            }
-            --mixer.framesLeft;
             // Smooth setting changes and reach true silence on mute.
             mixer.musicGain += std::clamp(musicTarget - mixer.musicGain, -0.0004f, 0.0004f);
             mixer.effectsGain += std::clamp(effectsTarget - mixer.effectsGain, -0.004f, 0.004f);
-            mixer.track.mix(left, right, mixer.musicGain);
+            mixer.wildernessMix += std::clamp(wildernessTarget - mixer.wildernessMix, -0.00005f, 0.00005f);
+            if (mixer.wildernessMix < 1) {
+                if (mixer.framesLeft == 0) {
+                    mixer.sequence();
+                }
+                --mixer.framesLeft;
+                mixer.track.mix(left, right, mixer.musicGain * (1 - mixer.wildernessMix));
+            }
+            if (mixer.wildernessMix > 0) {
+                mixer.darkness += std::clamp(nightTarget - mixer.darkness, -0.00002f, 0.00002f);
+                mixer.ambienceGain += std::clamp(ambienceTarget - mixer.ambienceGain, -0.0004f, 0.0004f);
+                if (mixer.outdoors.slotFrames == 0) {
+                    mixer.outdoors.sequence(mixer.darkness);
+                }
+                --mixer.outdoors.slotFrames;
+                mixer.outdoors.music.mix(left, right, mixer.musicGain * mixer.wildernessMix);
+                mixer.outdoors.ambience(left, right, mixer.darkness,
+                    mixer.ambienceGain * mixer.effectsGain * mixer.wildernessMix);
+            }
             mixer.sfx.mix(left, right, mixer.effectsGain);
             *out++ = std::clamp(left, -1.0f, 1.0f);
             *out++ = std::clamp(right, -1.0f, 1.0f);
@@ -342,6 +545,11 @@ bool Audio::available() const { return mixer_->device != 0; }
 void Audio::setMusic(bool enabled) { mixer_->music = enabled; }
 void Audio::setEffects(bool enabled) { mixer_->effects = enabled; }
 void Audio::setPaused(bool paused) { mixer_->paused = paused; }
+void Audio::setWilderness(bool enabled) { mixer_->wilderness = enabled; }
+void Audio::setNight(float darkness)
+{
+    mixer_->night = std::isfinite(darkness) ? std::clamp(darkness, 0.0f, 1.0f) : 0.0f;
+}
 
 void Audio::play(Cue cue)
 {

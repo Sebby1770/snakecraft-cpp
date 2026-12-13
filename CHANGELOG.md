@@ -2,6 +2,17 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [2.0.0] - 2026-12-13
+
+### Added
+- A 3D island with rolling terrain, a continuous animated snake, a chase camera, a rotating map and day and night lighting.
+- Three nights of survival, followed by optional endless play. Forage, manage stamina, mine crystals, craft shields and build fires to repel wolves.
+- A new soundtrack that changes at dusk, wildlife sounds, firelight and particle effects.
+- A separate Survival save slot, best score and settings, plus simulation tests, desktop tests and screenshot scenes.
+
+### Changed
+- The desktop game starts in Survival. Classic 2D remains available from the main menu and the terminal, with its existing saves and controls.
+
 ## [1.0.0] - 2026-12-12
 
 ### Added
