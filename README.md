@@ -1,8 +1,8 @@
-# Snakecraft
+# Snakecraft · Starfall
 
-Keep a growing snake alive for three nights on a 3D island. Forage in the forest, leap over your tail and light a campfire before the wolves arrive. Reach the fourth sunrise to win, or keep going in endless survival.
+Keep a growing snake alive for three nights on a 3D island. Glide through cherry blossoms, search snowy groves for fallen stars and light a campfire before the wolves arrive. Reach the fourth sunrise to win, or keep going in endless survival.
 
-![Snakecraft 3D Survival with a green snake in a red scarf watching an apple](docs/survival-title.png)
+![Under the aurora, a green snake and Nova look at a fallen star](docs/survival-title.png)
 
 The desktop game opens in **3D Survival**. Select **Classic 2D** for the pixel-art adventure. The terminal edition also plays Classic.
 
@@ -32,7 +32,7 @@ Keep the adjacent `assets` directory with the Linux executable. The desktop edit
 
 ## Your first night
 
-Choose **New Survival**. Hold **E** for the first four seconds and let the snake follow the path straight ahead. You’ll eat two apples and gather enough wood and ore for both recipes. Press **C** to craft a shield. Save the wood for dusk.
+Choose **New Survival**. Hold **E** for the first four seconds and let the snake follow the path straight ahead. You’ll eat two apples, gather the materials for both recipes and pick up your first fallen star. Press **C** to craft a shield. Save the wood for dusk.
 
 ![The follow camera looks over a striped snake toward apples and crystal outcrops](docs/survival-3d.png)
 
@@ -42,7 +42,32 @@ Choose **New Survival**. Hold **E** for the first four seconds and let the snake
 - **Scan the island.** The map rotates with the camera. Large red dots mark wolves, pink and gold dots mark fruit, and cyan dots mark crystals. Hold **Z** to check behind you. More wolves hunt each night.
 - **Reach day four.** Choose **Keep Surviving** after your third night to play for a higher score with the same snake and supplies.
 
-![The snake resting at a campfire beside the sea at night](docs/survival-night.png)
+## Find the fallen stars
+
+The gold arrow under the minimap points to the closest remaining star. The first one floats over the starting path. Look for the two others in the cherry grove to the west and the snowfield to the east. Each star awards 100 points and refills your stamina.
+
+Tap **Space** to jump. Hold it through the top of the jump to spread your wings. A glide lasts up to three seconds, uses stamina and clears rocks, crystals, wolves and your tail. Steer around tall trees. Release **Space** or brake to land.
+
+![Gliding toward the cherry grove, with a gold compass pointing to the next star](docs/starfall-glide.png)
+
+Collect all three stars to hatch **Nova**. The little dragon gathers apples within 3.5 units of your head, even in midair. Nova stays with you for the rest of the run, including endless play. You can also win without completing the star hunt.
+
+### Unlock outfits
+
+Open **Wardrobe** on the title or pause screen. Use **A / D** or click a swatch to preview the outfit, then choose **Equip**. Unlocks carry over to new runs and never change your abilities.
+
+| Outfit | How to get it |
+| --- | --- |
+| Sprout and Lagoon | Available from the start |
+| Cherry Bloom | Eat 10 apples in a single run |
+| Stardust | Hatch Nova |
+| Sun King | Survive three nights |
+
+### Take a photo
+
+Press **H** during play to freeze the scene, even in midair. Drag or use the arrow keys to orbit. Use the wheel or **+ / −** to zoom and **Tab** to hide the controls. Press **Enter** for a clean 1440 × 810 PNG in `~/Pictures/Snakecraft`. Press **H** or **Esc** to resume.
+
+![A photo of the Stardust snake and Nova at camp under the northern lights](docs/survival-night.png)
 
 ### Survival controls
 
@@ -52,7 +77,8 @@ Choose **New Survival**. Hold **E** for the first four seconds and let the snake
 | A / D or Left / Right | Turn while moving or stopped |
 | W or Up | Hold to sprint |
 | S or Down | Hold to brake to a stop |
-| Space | Jump |
+| Space | Tap to jump or hold to glide |
+| H | Enter or leave Photo Mode |
 | E | Hold to gather wood from trees and ore from blue crystals |
 | B / C | Light a fire with two wood / craft a shield with one ore |
 | X | Hold to rest at a campfire at night |
@@ -116,7 +142,7 @@ Both editions support `--seed 1770` for repeatable runs on the same build.
 
 ## Saves and preferences
 
-**Survival** uses a manual save slot at `~/.snakecraft/survival.txt`. Press **F5** before quitting, then choose **Continue** when you return. Loading starts with the clock stopped until you move. The game saves the island, your trail and supplies, the wolves and remaining campfire time. The best score and settings live in `~/.snakecraft/survival-settings.txt`.
+**Survival** uses a manual save slot at `~/.snakecraft/survival.txt`. Press **F5** before quitting, then choose **Continue** when you return. Loading starts with the clock stopped until you move. The game saves the island, your trail and supplies, the wolves and remaining campfire time. Starfall reads older 3D saves and adds the star locations. New saves include stars and glide time, and need version 2.1 or later. The best score, outfit unlocks and settings live in `~/.snakecraft/survival-settings.txt`.
 
 The desktop and terminal versions of **Classic** share one manual save slot at `~/.snakecraft/savegame.txt` and a leaderboard at `~/.snakecraft/highscores.txt`. The desktop edition remembers preferences in `~/.snakecraft/settings.txt`. Saving replaces the previous slot. Select **Continue** on the title screen to resume. The rewind history stays in memory only.
 
@@ -128,9 +154,9 @@ Version 1 Classic saves load with defaults for fields the previous format omitte
 ctest --test-dir build --output-on-failure
 ```
 
-The simulation tests cover terrain, movement, jumping, hunger, crafting, wolf encounters, victory, endless play and save recovery. Desktop tests use SDL’s dummy video and audio drivers and temporary data to check menus, camera controls, gameplay, focus loss, reloading and frame capture. Classic has its own simulation and desktop tests.
+One scripted run uses steering, jumping and gathering to hatch Nova and check that she collects distant fruit. The simulation tests cover terrain, movement, jumping, hunger, crafting, wolf encounters, victory, endless play and save recovery. Desktop tests use SDL’s dummy video and audio drivers and temporary data to check menus, camera controls, gameplay, focus loss, outfit selection, reloading and the pixels of exported photos. Classic has its own simulation and desktop tests.
 
-Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Other scenes include `game`, `ready`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
+Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Other scenes include `game`, `ready`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
 
 ```sh
 SDL_VIDEODRIVER=dummy ./build/Snakecraft.app/Contents/MacOS/Snakecraft --scene title --screenshot build/title.png

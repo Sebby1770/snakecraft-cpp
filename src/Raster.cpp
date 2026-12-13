@@ -50,8 +50,8 @@ void Raster::begin(Vec3 from, Vec3 look, float fov, float night, float sunfall)
     darkness = night;
     dusk = sunfall;
     sun_ = normalized({ -.62f, .86f - .52f * dusk, .34f });
-    horizon = mix(mix(0xfff8cd, 0xffbd91, dusk), 0x596692, night);
-    Color sky = mix(mix(0x40bceb, 0xb58bc5, dusk), 0x101436, night);
+    horizon = mix(mix(0xfff8cd, 0xffbd91, dusk), 0xb568b8, night);
+    Color sky = mix(mix(0x40bceb, 0xb58bc5, dusk), 0x171049, night);
     const float skyline = Height * .5f + focus_ * aim.y / up.y;
     for (int y = 0; y < Height; ++y) {
         float high = clamp01((skyline - y) / (.37f * Height));
@@ -62,6 +62,35 @@ void Raster::begin(Vec3 from, Vec3 look, float fov, float night, float sunfall)
     std::fill(shade_.begin(), shade_.end(), 0);
     glows_.clear();
     lights_.clear();
+}
+
+void Raster::aurora(float seconds)
+{
+    // Each column samples a curtain at a fixed compass bearing. It drifts
+    // gently with time but stays anchored as the camera pans or zooms.
+    float skyline = Height * .5f + focus_ * aim.y / up.y;
+    if (darkness <= .32f || skyline < 1) return;
+    float strength = clamp01((darkness - .32f) * 2.16f);
+    float yaw = std::atan2(aim.x, -aim.z);
+    for (int x = 0; x < Width; ++x) {
+        float theta = yaw + std::atan((x - Width * .5f) * up.y / focus_);
+        float phase = theta * 6.f + .2f * seconds;
+        float ripple = std::sin(phase) + .43f * std::sin(3 * phase + seconds * .38f);
+        float low = skyline - focus_ * (.182f + .052f * ripple);
+        float high = low - focus_ * (.23f + .043f * std::cos(phase * 1.86f));
+        float flame = .81f + .11f * std::sin(theta * 157 + seconds * .8f)
+            + .08f * std::sin(theta * 269 - 1.2f * seconds);
+        Color light = mix(0x30f4c4, 0x73a8ff, .5f + .48f * std::sin(theta * 5 + seconds * .25f));
+        float inv = 1.f / (low - high);
+        for (int y = std::max(0, int(high)); y < std::min(Height, int(low) + 44); ++y) {
+            float t = (low - y) * inv;
+            float weight = t < 0 ? clamp01(1 + t * 5.f) : (1.f - t);
+            if (weight <= 0) continue;
+            Color hue = mix(light, 0xab4bff, clamp01(t * 1.5f));
+            auto& pixel = pixels_[x + y * Width];
+            pixel = rgba(mix(pixel, hue, weight * weight * strength * flame * .72f));
+        }
+    }
 }
 
 Vec3 Raster::camera(Vec3 p) const

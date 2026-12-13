@@ -98,7 +98,7 @@ constexpr Bar kWilderness[] {
     { C,      { 72, -1, -1, -1,  0,  0,  0,  0 } }
 };
 
-enum class Wave { Flute, Bell, Bass, Noise, Air, Whistle, Howl };
+enum class Wave { Flute, Bell, Bass, Noise, Air, Whistle, Howl, Rustle };
 
 float whiteNoise(std::uint32_t& state)
 {
@@ -121,7 +121,10 @@ struct Voice {
         const float progress = static_cast<float>(age) / length;
         const float attack = std::min(1.0f, age / 180.0f);
         ++age;
-        if (wave == Wave::Howl) {
+        if (wave == Wave::Rustle) {
+            // Use the pitch sweep as a moving low-pass cutoff for the breeze.
+            phase += std::min(step, 1.0f) * (whiteNoise(noise) - phase);
+        } else if (wave == Wave::Howl) {
             // Climb into the call, then let the pitch waver and fall away.
             const float vibrato = 0.013f * std::sin(age * (5.5f * kTau / kRate));
             phase += step * (0.58f + std::min(0.5f, 2.5f * progress) - 0.31f * progress + vibrato);
@@ -153,6 +156,8 @@ struct Voice {
             return tone * gain * std::sin(progress * kTau / 2);
         case Wave::Whistle:
             return std::sin(phase) * gain * std::sin(progress * kTau / 2);
+        case Wave::Rustle:
+            return phase * gain * std::sin(progress * kTau / 2);
         }
 
         const float decay = wave == Wave::Flute ? 1 - progress * progress
@@ -466,6 +471,47 @@ struct Audio::Mixer {
             chime(76, 420, 530);
             chime(79, 560, 530);
             chime(84, 840, 1050);
+            break;
+        case Cue::Glide:
+            // Two wings opening outwards, with a soft harmonic riding the gust.
+            sfx.note(Wave::Rustle, 61, 310, 0.15f, 0, -0.52f, 91);
+            sfx.note(Wave::Rustle, 65, 355, 0.145f, 24, 0.52f, 88);
+            sfx.note(Wave::Air, 55, 230, 0.055f, 0, 0, 67);
+            sfx.note(Wave::Whistle, 74, 360, 0.028f, 80);
+            break;
+        case Cue::Star:
+            sfx.note(Wave::Bell, 79, 305, 0.16f, 0, -0.2f);
+            sfx.note(Wave::Whistle, 79, 90, 0.048f, 15, 0, 86);
+            sfx.note(Wave::Bell, 86, 275, 0.12f, 82, 0.26f);
+            sfx.note(Wave::Bell, 84, 515, 0.15f, 165);
+            sfx.note(Wave::Air, 72, 390, 0.055f, 175);
+            break;
+        case Cue::Hatch:
+            // The third star can sound at the same instant. Let it ring before
+            // the shell cracks and the hatchling answers in two little chirps.
+            sfx.note(Wave::Noise, 0, 42, 0.075f, 265, -0.2f);
+            sfx.note(Wave::Bass, 59, 125, 0.15f, 285, 0, 39);
+            sfx.note(Wave::Rustle, 84, 205, 0.12f, 300, 0.28f, 63);
+            sfx.note(Wave::Air, 67, 645, 0.08f, 320, -0.2f);
+            sfx.note(Wave::Air, 72, 675, 0.07f, 345, 0.2f);
+            sfx.note(Wave::Whistle, 80, 120, 0.10f, 415, -0.14f, 91);
+            sfx.note(Wave::Whistle, 87, 155, 0.095f, 625, 0.16f, 94);
+            sfx.note(Wave::Bell, 91, 425, 0.085f, 765, 0.12f);
+            break;
+        case Cue::Unlock:
+            sfx.note(Wave::Rustle, 90, 112, 0.17f, 0, -0.25f, 65);
+            sfx.note(Wave::Bell, 64, 255, 0.16f);
+            sfx.note(Wave::Bell, 67, 305, 0.15f, 70, -0.2f);
+            sfx.note(Wave::Bell, 76, 610, 0.16f, 160, 0.2f);
+            sfx.note(Wave::Air, 72, 420, 0.08f, 165);
+            break;
+        case Cue::Photo:
+            // Shutter snap, spring return and a quieter mechanical tail.
+            sfx.note(Wave::Noise, 0, 28, 0.14f);
+            sfx.note(Wave::Bass, 68, 35, 0.18f, 0, 0, 43);
+            sfx.note(Wave::Noise, 0, 36, 0.11f, 63);
+            sfx.note(Wave::Bass, 60, 55, 0.15f, 65, 0, 37);
+            sfx.note(Wave::Rustle, 87, 75, 0.09f, 71, 0, 60);
             break;
         }
     }

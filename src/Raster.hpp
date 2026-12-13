@@ -22,6 +22,7 @@ class Raster {
 public:
     explicit Raster(Canvas& canvas);
     void begin(Vec3 from, Vec3 look, float fov, float night, float sunfall);
+    void aurora(float seconds);
     void finish();
     void light(Vec3 p) { lights_.push_back(p); }
     bool visible(Vec3 at, float radius) const;

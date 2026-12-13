@@ -46,27 +46,25 @@ void Expedition::button(
 
 void Expedition::home()
 {
-    for (int i = 0; i < 180; ++i) {
-        float v = clamp01(1.f - (i - 48) / 123.f);
-        c_.fill({ 4 * i, 0, 4, ScreenH }, 0x041625, int(215 * v * v * (3 - 2 * v)));
-    }
+    backdrop();
     int mid = 316;
-    int top = saved_ ? 41 : 73;
+    int top = saved_ ? 29 : 48;
     c_.logo(mid - 215, top, 11, true);
     c_.sparkle(mid - 219, top + 23, 11, Gold);
     c_.sparkle(mid + 210, top + 162, 12, Ivory);
     int y = top + 289;
     glass({ mid - 181, y - 24, 362, 48 });
-    c_.text("3D   S U R V I V A L", mid, y - 1, 37, Gold, Mid, 320, 2);
+    c_.text("S T A R F A L L", mid, y - 1, 37, Gold, Mid, 320, 2);
     icons_.icon(Sprite::Star, mid - 151, y, 22);
     icons_.icon(Sprite::Star, mid + 151, y, 22);
-    y += 53;
+    y += 41;
     auto choice = [&](Action a, const std::string& label, Sprite s) {
-        button(a, { mid - 184, y, 368, 60 }, label, s);
-        y += 71;
+        button(a, { mid - 184, y, 368, 55 }, label, s);
+        y += 64;
     };
     if (saved_) choice(Action::Load, "Continue", Sprite::Head);
     choice(Action::New, "New Survival", Sprite::Wood);
+    choice(Action::Wardrobe, "Wardrobe", Sprite::Star);
     choice(Action::Help, "How to Play", Sprite::Scroll);
     choice(Action::Options, "Settings", Sprite::Gear);
     choice(Action::Classic, "Classic 2D", Sprite::Apple);
@@ -132,6 +130,12 @@ void Expedition::map()
         auto [a, b] = coords(segment);
         c_.fill({ a - 1, b - 1, 3, 3 }, Lime);
     }
+    for (std::size_t i = 0; i < game_.stars.size(); ++i) {
+        if (game_.starMask & (1u << i)) continue;
+        auto [u, v] = coords(game_.stars[i]);
+        circle(u, v, 8, Ink, 208);
+        icons_.icon(Sprite::Star, u, v, 16);
+    }
     auto [a, b] = coords(game_.head());
     circle(a, b, 7, Ink, 234);
     auto f = forward(game_.yaw);
@@ -178,6 +182,36 @@ void Expedition::hud()
     }
 
     map();
+    glass({ 1191, 234, 222, 60 });
+    if (game_.hasCompanion()) {
+        icons_.icon(Sprite::Star, 1222, 264, 29);
+        c_.text("Nova", 1246, 252, 26, Gold);
+        c_.text("Apple magnet", 1246, 275, 23, Ivory);
+    } else {
+        c_.text("Hatch Nova", 1209, 252, 26, Gold);
+        c_.text(num(game_.starCount()) + " / 3 stars", 1209, 275, 22, Ivory);
+        // The gold compass needle leads to the closest unclaimed star.
+        float nearest = 100;
+        Vec3 target { };
+        for (std::size_t i = 0; i < game_.stars.size(); ++i) {
+            if (game_.starMask & (1u << i)) continue;
+            auto v = game_.stars[i] - game_.head();
+            v.y = 0;
+            if (length(v) < nearest) {
+                target = normalized(v);
+                nearest = length(v);
+            }
+        }
+        float x = dot(target, right(viewYaw())), y = -dot(target, forward(viewYaw()));
+        c_.box({ 1347, 240, 49, 48 }, 0x24405a, 12);
+        for (int k = -5; k <= 5; ++k) {
+            c_.fill({ 1370 + int(x * (14 - std::abs(k) * 2) + k * y * 2),
+                        262 + int(y * (14 - std::abs(k) * 2) - k * x * 2), 4, 4 },
+                Gold);
+        }
+        for (int k = -10; k < 12; ++k)
+            c_.fill({ 1370 + int(x * k), 262 + int(y * k), 4, 4 }, Gold);
+    }
     glass({ 26, 633, 299, 98 });
     auto recipe = [&](int y, Sprite s, int amount, int cost, Action a, const char* key, const char* name) {
         icons_.icon(s, 56, y, 34);
@@ -187,23 +221,26 @@ void Expedition::hud()
     };
     recipe(660, Sprite::Wood, game_.wood, FireCost, Action::Build, "B", "Campfire");
     recipe(703, Sprite::Ore, game_.ore, ShieldCost, Action::Craft, "C", "Shield");
-    glass({ 26, 744, 620, 48 });
+    glass({ 26, 744, 687, 48 });
     hotkey(41, 767, "A D", "Steer");
     hotkey(166, 767, "W", "Sprint");
     hotkey(284, 767, "S", "Brake");
-    hotkey(399, 767, "SPACE", "Jump");
-    hotkey(545, 767, "E", "Mine");
-    glass({ 1012, 744, 402, 48 });
+    hotkey(399, 767, "SPACE", "Jump / Glide");
+    hotkey(612, 767, "E", "Mine");
+    glass({ 896, 744, 518, 48 });
+    hotkey(912, 767, "H", "Photo");
+    buttons_.push_back({ { 896, 744, 120, 48 }, Action::Photo });
     hotkey(1031, 767, "Z", "Look back");
     hotkey(1178, 767, "V", "View");
     hotkey(1281, 767, "ESC", "Pause");
     buttons_.push_back({ { 1160, 744, 111, 48 }, Action::Zoom });
     buttons_.push_back({ { 1271, 744, 143, 48 }, Action::Pause });
     if (ready_) {
-        SDL_Rect panel { 467, 583, 506, 97 };
+        SDL_Rect panel { 467, 576, 506, 129 };
         c_.panel(panel, Night, Gold);
-        c_.text(game_.endless ? "Endless survival" : "Survive three nights", 720, 613, 36, Gold, Mid);
-        c_.text("Enter to move   /   Hold E to gather", 720, 651, 27, Ivory, Mid);
+        c_.text(game_.endless ? "Endless survival" : "Survive three nights", 720, 608, 36, Gold, Mid);
+        c_.text("Enter to move   /   Hold E to gather", 720, 645, 27, Ivory, Mid);
+        c_.text("Tap Space to jump   /   Hold to glide", 720, 677, 25, Aqua, Mid);
         buttons_.push_back({ panel, Action::Start });
     } else if (game_.messageTime > 0) {
         glass({ 464, 626, 512, 48 });
@@ -233,7 +270,7 @@ void Expedition::help()
     c_.text("Survive Three Nights", 720, 105, 56, Gold, Mid);
     c_.text("Wolves come out at dusk. Make it to the fourth sunrise.", 720, 155, 30, Ivory, Mid);
     auto line = [&](int i, Sprite sprite, const char* key, const char* description) {
-        int y = 216 + i * 56;
+        int y = 207 + i * 50;
         icons_.icon(sprite, 342, y, 35);
         c_.text(key, 379, y, 28, Gold);
         c_.text(description, 553, y, 28, Ivory, Align::Left, 565);
@@ -241,13 +278,14 @@ void Expedition::help()
     line(0, Sprite::Head, "A / D", "Turn left or right. Your snake moves on its own.");
     line(1, Sprite::Star, "W / S", "Sprint or brake. Rest to recover stamina.");
     line(2, Sprite::Apple, "Eat fruit", "Restore food and health. Gold apples give more.");
-    line(3, Sprite::Stone, "Space", "Jump over rocks and your tail. Avoid the shore.");
+    line(3, Sprite::Stone, "Space", "Tap to jump. Hold to glide for up to 3 seconds.");
     line(4, Sprite::Wood, "Hold E", "Harvest nearby trees and blue crystals.");
     line(5, Sprite::Dirt, "B   Campfire", "Repel wolves with 2 wood. Hold X to rest at night.");
     line(6, Sprite::Shield, "C   Shield", "Spend 1 ore to absorb the next hit.");
     line(7, Sprite::Poison, "Map", "Big red dots are wolves. Pink dots are apples.");
-    c_.text("Right-drag   Look around      Z   Look back      V   Camera      Esc   Pause", 720, 651, 25,
-        Mist, Mid);
+    line(8, Sprite::Star, "Stars", "Find 3 to hatch Nova, who collects nearby fruit.");
+    c_.text("Right-drag   Look around    Z   Look back    V   Camera    H   Photo    Esc   Pause", 720, 651,
+        25, Mist, Mid);
     button(Action::Back, { 620, 681, 200, 55 }, "Back");
 }
 
@@ -279,14 +317,15 @@ void Expedition::dialog()
     c_.text("Score  " + num(game_.score) + "      Length  " + num(int(game_.body.size())) + "      Time  "
             + clockText(int(game_.elapsed)),
         720, 188, 31, Ivory, Mid);
-    int y = 231;
+    int y = 222;
     auto item = [&](Action a, const char* name, Sprite s) {
-        button(a, { 535, y, 370, 58 }, name, s);
-        y += 71;
+        button(a, { 535, y, 370, 53 }, name, s);
+        y += 64;
     };
     if (pause) {
         item(Action::Resume, "Resume", Sprite::Head);
         item(Action::Save, "Save Survival", Sprite::Scroll);
+        item(Action::Wardrobe, "Wardrobe", Sprite::Star);
         item(Action::Help, "How to Play", Sprite::Apple);
         item(Action::Options, "Settings", Sprite::Gear);
         item(Action::Retry, "Restart", Sprite::Wood);
@@ -313,23 +352,28 @@ void Expedition::render()
         }
         return;
     }
-    bool preview =
-        page_ == Page::Home || ((page_ == Page::Options || page_ == Page::Help) && parent_ == Page::Home);
+    bool preview = page_ == Page::Home || page_ == Page::Wardrobe
+        || ((page_ == Page::Options || page_ == Page::Help) && parent_ == Page::Home);
     constexpr float distances[] = { .78f, 1.f, 1.34f };
-    island_.draw(game_, motion_ ? time_ : 0, viewYaw(), distances[zoom_], preview);
+    island_.draw(game_, motion_ ? time_ : 0, viewYaw(), distances[zoom_], preview,
+        page_ == Page::Wardrobe ? browsing_ : wearing_, page_ == Page::Photo ? &lens_ : nullptr);
     buttons_.clear();
     if (page_ == Page::Play)
         hud();
     else if (page_ == Page::Home)
         home();
+    else if (page_ == Page::Wardrobe)
+        wardrobe();
+    else if (page_ == Page::Photo)
+        photo();
     else {
         c_.fill({ 0, 0, ScreenW, ScreenH }, 0x041524, 171);
         dialog();
     }
     if (clock_ < until_ && !notice_.empty()) {
-        int y = page_ == Page::Play ? 216 : 776;
+        int y = page_ == Page::Play ? 191 : page_ == Page::Photo ? 64 : page_ == Page::Wardrobe ? 219 : 776;
         glass({ 490, y - 23, 460, 46 }, 232);
-        c_.text(notice_, 720, y, 27, Gold, Mid);
+        c_.text(notice_, 720, y, 27, Gold, Mid, 439);
     }
 }
 } // namespace snakecraft::wild

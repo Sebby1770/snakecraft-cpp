@@ -85,10 +85,13 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
             app.advance(1. / 30.);
     };
     app.advance(1.);
-    if (opts.scene == "guide" || opts.scene == "settings")
-        select(opts.scene == "guide" ? 1 : 2);
+    if (opts.scene == "wardrobe") {
+        select(1);
+        key(SDLK_RIGHT);
+    } else if (opts.scene == "guide" || opts.scene == "settings")
+        select(opts.scene == "guide" ? 2 : 3);
     else if (opts.scene == "classic" || opts.scene == "scores") {
-        select(3);
+        select(4);
         if (opts.scene == "scores") select(2);
     } else if (opts.scene != "title") {
         select(0);
@@ -102,6 +105,15 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
                 key(SDLK_b);
                 key(SDLK_c);
                 run(490);
+            }
+        } else if (opts.scene == "glide" || opts.scene == "photo") {
+            key(SDLK_e);
+            run(63);
+            key(SDLK_SPACE);
+            run(27);
+            if (opts.scene == "photo") {
+                key(SDLK_z);
+                key(SDLK_h);
             }
         } else if (opts.scene != "ready") {
             key(SDLK_RETURN);
@@ -159,7 +171,8 @@ int main(int argc, char** argv)
             fs::create_directories(data, ec);
             if (ec) std::cerr << "Cannot create save directory: " << ec.message() << '\n';
         }
-        wild::Expedition app(window.get(), canvas, data, opts.seed);
+        auto photos = !snapshot && home ? fs::path(home) / "Pictures" / "Snakecraft" : data / "photos";
+        wild::Expedition app(window.get(), canvas, data, opts.seed, photos);
         if (snapshot) {
             capture(renderer.get(), app, opts);
             return 0;

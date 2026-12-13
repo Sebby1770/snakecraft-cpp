@@ -103,6 +103,21 @@ Texture Canvas::streaming(int width, int height)
     return t;
 }
 
+bool Canvas::savePhoto(const std::filesystem::path& path, const std::function<void()>& draw)
+{
+    // Render at the game's native size so Retina scaling, letterboxing and
+    // window dimensions never crop the photo. Capture before compositing UI.
+    auto image = pixels(ScreenW, ScreenH);
+    Texture target(SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET,
+        ScreenW, ScreenH));
+    auto* previous = SDL_GetRenderTarget(renderer_);
+    if (!target || SDL_SetRenderTarget(renderer_, target.get()) != 0) return false;
+    draw();
+    bool ok = SDL_RenderReadPixels(renderer_, nullptr, SDL_PIXELFORMAT_ARGB8888, image->pixels, image->pitch) == 0;
+    if (SDL_SetRenderTarget(renderer_, previous) != 0) throw std::runtime_error(SDL_GetError());
+    return ok && IMG_SavePNG(image.get(), path.string().c_str()) == 0;
+}
+
 void Canvas::glow(int x, int y, int radius, Color c, int opacity)
 {
     SDL_SetTextureColorMod(halo_.get(), c >> 16, c >> 8, c);

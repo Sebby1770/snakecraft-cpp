@@ -1,0 +1,40 @@
+#pragma once
+
+#include "Raster.hpp"
+#include <array>
+
+namespace snakecraft::wild {
+
+enum class Trim { Plain, Fins, Flowers, Horns, Crown };
+struct Outfit {
+    const char* name;
+    const char* goal;
+    Color scales, flank, spots, highlight, belly, scarf;
+    Trim trim;
+};
+
+// Order corresponds to the permanent wardrobe unlock bits in the preferences file.
+inline constexpr std::array<Outfit, 5> Outfits { {
+    { "Sprout", "Your first adventure", 0xa3dc27, 0x7cbd26, 0x419842, 0xc9f23e, 0xffec92, 0xff293a,
+        Trim::Plain },
+    { "Lagoon", "Dive into the blue", 0x28d6e0, 0x149bd0, 0x1651a1, 0x8ffff1, 0xc5ffed, 0xff7724,
+        Trim::Fins },
+    { "Cherry Bloom", "Eat 10 apples in one run", 0xff8cae, 0xeb6591, 0xc63f78, 0xffdaea, 0xffedcf, 0x2cc492,
+        Trim::Flowers },
+    { "Stardust", "Collect all 3 stars to hatch Nova", 0x9162e6, 0x6b48be, 0x422798, 0x6fffee, 0xdaeeff,
+        0x42e2ea, Trim::Horns },
+    { "Sun King", "Survive all 3 nights", 0xffb133, 0xf57823, 0xc63733, 0xfff286, 0xffefba, 0xb90048,
+        Trim::Crown },
+} };
+
+struct PhotoLens {
+    float yaw = 0, pitch = .24f, distance = 6.4f;
+    void adjust(float turn, float tilt, float zoom);
+};
+
+void headpiece(Raster& r, Vec3 head, float yaw, const Outfit& suit);
+void wings(Raster& r, Vec3 root, float yaw, float time, Color accent);
+void starGem(Raster& r, Vec3 center, float radius, float time);
+void shrine(Raster& r, Vec3 base, float time, bool collected);
+
+} // namespace snakecraft::wild

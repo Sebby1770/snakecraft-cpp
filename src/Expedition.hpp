@@ -7,12 +7,12 @@
 
 namespace snakecraft::wild {
 
-enum class Page { Home, Play, Paused, Help, Options, End, Classic };
+enum class Page { Home, Play, Paused, Wardrobe, Photo, Help, Options, End, Classic };
 
 class Expedition {
 public:
     Expedition(SDL_Window* window, Canvas& canvas, const std::filesystem::path& data,
-        std::optional<unsigned> seed = { });
+        std::optional<unsigned> seed = { }, std::filesystem::path pictures = { });
     void event(const SDL_Event& event);
     void advance(double seconds);
     void render();
@@ -23,6 +23,13 @@ public:
 
 private:
     enum class Action {
+        Wardrobe,
+        Previous,
+        Next,
+        Equip,
+        Photo,
+        Shutter,
+        ReturnGame,
         New,
         Load,
         Save,
@@ -60,6 +67,14 @@ private:
     void button(Action action, SDL_Rect rect, const std::string& label, Sprite icon = Sprite::Count,
         const std::string& value = "");
     void home();
+    void wardrobe();
+    static SDL_Rect swatch(std::size_t i);
+    void photo();
+    void capturePhoto();
+    void unlockOutfits();
+    void adjustLens(SDL_Keycode key);
+    bool unlocked(std::size_t i) const { return (owned_ & (1u << i)) != 0; }
+    void backdrop();
     void dialog();
     void help();
     void hud();
@@ -69,7 +84,11 @@ private:
 
     SDL_Window* window_;
     Canvas& c_;
-    std::filesystem::path data_;
+    std::filesystem::path data_, pictures_;
+    PhotoLens lens_;
+    bool shutter_ = false, guides_ = true;
+    unsigned owned_ = 0b11; // Sprout and Lagoon
+    std::size_t wearing_ = 0, browsing_ = 0;
     std::optional<unsigned> seed_;
     World icons_;
     Island island_;

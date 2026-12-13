@@ -1,5 +1,6 @@
 #include "Expedition.hpp"
 #include <algorithm>
+#include <bit>
 #include <fstream>
 #include <random>
 
@@ -9,11 +10,12 @@ constexpr const char* Slot = "survival.txt";
 constexpr const char* OptionsFile = "survival-settings.txt";
 }
 
-Expedition::Expedition(
-    SDL_Window* window, Canvas& canvas, const std::filesystem::path& data, std::optional<unsigned> seed)
+Expedition::Expedition(SDL_Window* window, Canvas& canvas, const std::filesystem::path& data,
+    std::optional<unsigned> seed, std::filesystem::path pictures)
     : window_(window)
     , c_(canvas)
     , data_(data)
+    , pictures_(pictures.empty() ? data / "photos" : std::move(pictures))
     , seed_(seed)
     , icons_(canvas)
     , island_(canvas)
@@ -23,13 +25,19 @@ Expedition::Expedition(
     saved_ = std::filesystem::is_regular_file(data_ / Slot, ec);
     bool music, effects, motion;
     int zoom, best;
-    if (std::ifstream(data_ / OptionsFile) >> music >> effects >> motion >> zoom >> best && zoom >= 0
-        && zoom <= 2) {
+    std::ifstream preferences(data_ / OptionsFile);
+    if (preferences >> music >> effects >> motion >> zoom >> best && zoom >= 0 && zoom <= 2) {
         music_ = music;
         effects_ = effects;
         motion_ = motion;
         zoom_ = zoom;
         best_ = std::max(0, best);
+        unsigned owned;
+        std::size_t wearing;
+        if (preferences >> owned >> wearing) {
+            owned_ |= owned & ((1u << Outfits.size()) - 1);
+            if (wearing < Outfits.size() && unlocked(wearing)) wearing_ = wearing;
+        }
     }
     initAudio();
 }
@@ -44,19 +52,43 @@ void Expedition::initAudio()
 
 void Expedition::storePreferences() const
 {
-    std::ofstream(data_ / OptionsFile)
-        << music_ << ' ' << effects_ << ' ' << motion_ << ' ' << zoom_ << ' ' << best_ << '\n';
+    std::ofstream(data_ / OptionsFile) << music_ << ' ' << effects_ << ' ' << motion_ << ' ' << zoom_ << ' '
+                                       << best_ << ' ' << owned_ << ' ' << wearing_ << '\n';
+}
+
+void Expedition::unlockOutfits()
+{
+    unsigned mask = 0;
+    if (game_.eaten >= 10) mask |= 1u << 2;
+    if (game_.hasCompanion()) mask |= 1u << 3;
+    if (game_.status == Status::Won || game_.endless) mask |= 1u << 4;
+    unsigned earned = mask & ~owned_;
+    if (!earned) return;
+    owned_ |= earned;
+    storePreferences();
+    notify(std::string("New outfit!   ") + Outfits[std::countr_zero(earned)].name);
+    sound_->play(Cue::Unlock);
 }
 
 void Expedition::menu(Page next)
 {
-    if (next == Page::Options || next == Page::Help) parent_ = page_;
+    if (next == Page::Options || next == Page::Help || next == Page::Wardrobe) parent_ = page_;
+    if (next == Page::Wardrobe) browsing_ = wearing_;
+    if (next == Page::Photo) {
+        lens_ = PhotoLens { viewYaw() };
+        guides_ = true;
+    }
+    shutter_ = false;
     buttons_.clear();
     focus_ = 0;
     notice_.clear();
+    // Holding Space through a photo should resume the same glide. Release
+    // events and focus loss still cancel the held action in the studio.
+    bool keepFlight = (next == Page::Photo || page_ == Page::Photo) && input_.glide;
     left_ = right_ = rear_ = orbit_ = rest_ = false;
     offset_ = 0;
     input_ = { };
+    input_.glide = keepFlight;
     if (next == Page::Home) {
         game_ = Survival(1770);
         angle_ = 0;
@@ -87,6 +119,35 @@ void Expedition::begin(Survival run)
 void Expedition::activate(Action action)
 {
     switch (action) {
+    case Action::Photo:
+        menu(Page::Photo);
+        break;
+    case Action::Shutter:
+        shutter_ = true;
+        break;
+    case Action::ReturnGame:
+        menu(Page::Play);
+        break;
+    case Action::Wardrobe:
+        menu(Page::Wardrobe);
+        break;
+    case Action::Next:
+    case Action::Previous:
+        notice_.clear();
+        browsing_ = (browsing_ + (action == Action::Next ? 1 : Outfits.size() - 1)) % Outfits.size();
+        sound_->play(Cue::Select);
+        break;
+    case Action::Equip:
+        if (unlocked(browsing_)) {
+            wearing_ = browsing_;
+            storePreferences();
+            sound_->play(Cue::Select);
+            menu(parent_);
+        } else {
+            notify(Outfits[browsing_].goal);
+            sound_->play(Cue::Error);
+        }
+        break;
     case Action::New:
         begin(Survival(seed_ ? *seed_ : std::random_device { }()));
         break;
@@ -97,6 +158,7 @@ void Expedition::activate(Action action)
         if (auto run = Survival::load(data_ / Slot)) {
             begin(std::move(*run));
             notify("Survival game loaded");
+            unlockOutfits();
         } else
             notify("No readable survival save");
         break;
@@ -183,6 +245,25 @@ void Expedition::key(SDL_Keycode k, bool down)
         }
         if (k == SDLK_F11 || k == SDLK_f) return activate(Action::Fullscreen);
         if (k == SDLK_m) return activate(Action::Music);
+        if (page_ == Page::Photo) {
+            if (k == SDLK_ESCAPE || k == SDLK_h)
+                activate(Action::ReturnGame);
+            else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE)
+                activate(Action::Shutter);
+            else if (k == SDLK_TAB)
+                guides_ = !guides_;
+            else
+                adjustLens(k);
+            return;
+        }
+        if (page_ == Page::Wardrobe) {
+            if (k == SDLK_ESCAPE) activate(Action::Back);
+            if (k == SDLK_LEFT || k == SDLK_a || k == SDLK_UP) activate(Action::Previous);
+            if (k == SDLK_RIGHT || k == SDLK_d || k == SDLK_DOWN || k == SDLK_TAB) activate(Action::Next);
+            if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) activate(Action::Equip);
+            return;
+        }
+        if (k == SDLK_h && page_ == Page::Play) return activate(Action::Photo);
         if (k == SDLK_F9 && page_ != Page::Help && page_ != Page::Options) return activate(Action::Load);
         if (k == SDLK_F5 && (page_ == Page::Play || page_ == Page::Paused)) return activate(Action::Save);
         if ((k == SDLK_r) && (page_ == Page::Paused || page_ == Page::End)) return activate(Action::Retry);
@@ -245,6 +326,7 @@ void Expedition::key(SDL_Keycode k, bool down)
         input_.mine = down;
         break;
     case SDLK_SPACE:
+        input_.glide = down;
         if (down) input_.jump = true;
         break;
     case SDLK_c:
@@ -260,6 +342,15 @@ void Expedition::key(SDL_Keycode k, bool down)
         return;
     }
     if (down) ready_ = false;
+}
+
+void Expedition::adjustLens(SDL_Keycode k)
+{
+    float turn = float(k == SDLK_RIGHT || k == SDLK_d) - float(k == SDLK_LEFT || k == SDLK_a);
+    float tilt = float(k == SDLK_UP || k == SDLK_w) - float(k == SDLK_DOWN || k == SDLK_s);
+    float zoom = float(k == SDLK_MINUS || k == SDLK_KP_MINUS)
+        - float(k == SDLK_EQUALS || k == SDLK_PLUS || k == SDLK_KP_PLUS);
+    lens_.adjust(turn * .092f, tilt * .071f, zoom * .39f);
 }
 
 int Expedition::hit(SDL_Point at) const
@@ -302,6 +393,15 @@ void Expedition::event(const SDL_Event& e)
             }
         }
     }
+    if (page_ == Page::Photo) {
+        if ((e.type == SDL_KEYUP && e.key.keysym.sym == SDLK_SPACE)
+            || (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST))
+            input_.glide = false;
+        if (e.type == SDL_MOUSEMOTION && (e.motion.state & (SDL_BUTTON_LMASK | SDL_BUTTON_RMASK)))
+            lens_.adjust(-.007f * e.motion.xrel, .006f * e.motion.yrel, 0);
+        if (e.type == SDL_MOUSEWHEEL) lens_.adjust(0, 0, -.5f * e.wheel.y);
+        if (e.type == SDL_KEYDOWN && e.key.repeat) adjustLens(e.key.keysym.sym);
+    }
     if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && !e.key.repeat)
         key(e.key.keysym.sym, e.type == SDL_KEYDOWN);
     if (e.type == SDL_MOUSEMOTION && page_ != Page::Play) {
@@ -312,6 +412,18 @@ void Expedition::event(const SDL_Event& e)
         }
     }
     if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
+        if (page_ == Page::Wardrobe) {
+            SDL_Point point { e.button.x, e.button.y };
+            for (std::size_t i = 0; i < Outfits.size(); ++i) {
+                auto box = swatch(i);
+                if (SDL_PointInRect(&point, &box)) {
+                    browsing_ = i;
+                    notice_.clear();
+                    sound_->play(Cue::Select);
+                    return;
+                }
+            }
+        }
         int at = hit({ e.button.x, e.button.y });
         if (at >= 0) activate(buttons_[at].action);
     }
@@ -320,6 +432,15 @@ void Expedition::event(const SDL_Event& e)
 void Expedition::cue(Event e)
 {
     switch (e) {
+    case Event::Hatch:
+        sound_->play(Cue::Hatch);
+        [[fallthrough]];
+    case Event::Star:
+        sound_->play(Cue::Star);
+        break;
+    case Event::Glide:
+        sound_->play(Cue::Glide);
+        break;
     case Event::Bite:
         sound_->play(Cue::Bite);
         break;
@@ -359,8 +480,8 @@ void Expedition::cue(Event e)
         break;
     }
     if (motion_
-        && (e == Event::Mine || e == Event::Bite || e == Event::Gold || e == Event::Hit
-            || e == Event::Shield))
+        && (e == Event::Mine || e == Event::Bite || e == Event::Gold || e == Event::Hit || e == Event::Shield
+            || e == Event::Star || e == Event::Hatch || e == Event::Glide))
         island_.effect(e, game_.head(), time_);
 }
 
@@ -374,7 +495,7 @@ void Expedition::advance(double seconds)
     if (classic_) return classic_->advance(seconds);
     auto dt = float(seconds);
     clock_ += dt;
-    if (page_ == Page::Home || page_ == Page::Play) time_ += dt;
+    if (page_ == Page::Home || page_ == Page::Play || page_ == Page::Wardrobe) time_ += dt;
     if (page_ == Page::Play && !orbit_) offset_ *= std::exp(-dt * 7);
     if (page_ != Page::Play || ready_) return;
     input_.turn = float(right_) - float(left_);
@@ -404,6 +525,7 @@ void Expedition::advance(double seconds)
         }
         menu(Page::End);
     }
+    unlockOutfits();
 }
 
 } // namespace snakecraft::wild

@@ -2,6 +2,8 @@
 
 #include "Terrain.hpp"
 
+#include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -19,12 +21,30 @@ inline constexpr int FireCost = 2, ShieldCost = 1;
 
 enum class Kind { Tree, Rock, Ore, Apple, Golden };
 enum class Status { Playing, Won, Dead };
-enum class Event { Bite, Gold, Mine, Shield, Fire, Jump, Hit, Block, Dusk, Dawn, Error, Win, Death };
+enum class Event {
+    Bite,
+    Gold,
+    Mine,
+    Shield,
+    Fire,
+    Jump,
+    Hit,
+    Block,
+    Dusk,
+    Dawn,
+    Error,
+    Win,
+    Death,
+    Star,
+    Hatch,
+    Glide
+};
 
 struct Input {
     float turn = 0; // -1 left, +1 right
     bool sprint = false, brake = false, mine = false; // held
     bool jump = false, craft = false, build = false; // pressed
+    bool glide = false; // held
 };
 
 // Node, Wolf and Fire positions are grounded at their bases. Body points are centers.
@@ -55,6 +75,9 @@ public:
     [[nodiscard]] bool night() const { return phase() >= NightStart; }
     [[nodiscard]] int day() const { return 1 + static_cast<int>(elapsed / CycleSeconds); }
     [[nodiscard]] bool airborne() const { return lift_ > 0; }
+    [[nodiscard]] bool gliding() const { return glideRemaining_ > 0; }
+    [[nodiscard]] int starCount() const { return std::popcount(starMask); }
+    [[nodiscard]] bool hasCompanion() const { return starMask == 7; }
     [[nodiscard]] float fireProtectionSeconds() const;
     [[nodiscard]] bool protectedByFire() const { return fireProtectionSeconds() > 0; }
     [[nodiscard]] const Node* miningTarget() const;
@@ -62,6 +85,8 @@ public:
     [[nodiscard]] static std::optional<Survival> load(const std::filesystem::path& path);
 
     unsigned seed;
+    std::array<Vec3, 3> stars { };
+    unsigned starMask = 0;
     std::vector<Vec3> body;
     std::vector<Node> nodes;
     std::vector<Wolf> wolves;
@@ -79,6 +104,8 @@ private:
     float random();
     bool spawn(Kind kind);
     void prepare();
+    void placeStars();
+    void collectStar();
     void simulate(float dt, Input input);
     void move(float dt, Input input);
     void gather();
@@ -95,6 +122,8 @@ private:
     float lift_ = 0, verticalSpeed_ = 0, harvestDelay_ = 0, travel_ = 0;
     double time_ = 0;
     bool exhausted_ = false;
+    float glideRemaining_ = 0;
+    bool starAnnouncement_ = false;
 };
 
 } // namespace snakecraft::wild

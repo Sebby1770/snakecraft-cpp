@@ -1,0 +1,179 @@
+#include "Starfall.hpp"
+
+namespace snakecraft::wild {
+
+void PhotoLens::adjust(float turn, float tilt, float zoom)
+{
+    yaw = std::remainder(yaw + turn, 2 * Pi);
+    pitch = std::clamp(pitch + tilt, -.12f, 1.46f);
+    distance = std::clamp(distance + zoom, 3.2f, 17.f);
+}
+
+void starGem(Raster& r, Vec3 center, float radius, float time)
+{
+    // A faceted, bevelled gold star. Keep the silhouette legible from every direction.
+    auto side = r.side * std::cos(.39f * std::sin(time * 1.86f)) + r.aim * (.38f * std::sin(time * 1.86f));
+    auto ridge = [&](int i) {
+        float a = i * Pi / 5.f + .14f * std::sin(time * 1.6f);
+        return (side * std::sin(a) + Up * std::cos(a)) * ((i % 2 ? .51f : 1.f) * radius);
+    };
+    for (int i = 0; i < 10; ++i) {
+        Vec3 a = ridge(i), b = ridge(i + 1);
+        Vec3 apex = center - r.aim * (.31f * radius);
+        Vec3 u = center + a * .81f - r.aim * (.12f * radius), v = center + b * .81f - r.aim * (.12f * radius);
+        r.face(apex, u, v, i % 2 ? 0xffc11f : 0xfff284, .96f);
+        r.face(center + a, u, v, i % 2 ? 0xff941c : 0xffffce, .96f);
+        r.face(center + a, center + b, v, i % 2 ? 0xff941c : 0xffffce, .96f);
+        r.face(center + a, center + b, center + r.aim * (.34f * radius), 0xff8c28, .97f);
+    }
+    r.sparkle(center, 0xffb328, radius * 2.12f, 135);
+    r.sparkle(center + ridge(0) * .88f - r.aim * .1f, 0xffffb8, radius * .48f, 217, true);
+    for (int j = 0; j < 6; ++j) {
+        float a = j * Pi / 3 + time * 1.39f;
+        Vec3 p = center
+            + (r.side * std::cos(a) + Up * std::sin(a)) * ((1.14f + .12f * std::sin(time + j)) * radius);
+        r.sparkle(p, j % 2 ? 0xffdc55 : 0xffffe8, .24f * radius, 140, true);
+    }
+}
+
+void shrine(Raster& r, Vec3 base, float time, bool collected)
+{
+    if (!r.visible(base + Up * 3, 4.6f)) return;
+    auto tier = [&](float y, float h, float width, Color color) {
+        r.pole(base + Up * y, base + Up * (y + h), width, width * .91f, color, 10, .38f);
+    };
+    if (collected) {
+        tier(-.17f, .21f, 1.32f, 0x51496b);
+        tier(.04f, .023f, .88f, 0x8988b6);
+        return;
+    }
+    tier(-.19f, .27f, 1.42f, 0x434661);
+    tier(.08f, .08f, 1.18f, Gold);
+    tier(.16f, .08f, 1.05f, 0x473982);
+    tier(.24f, .04f, .69f, 0xffdfa0);
+    for (int j = 0; j < 6; ++j) {
+        Vec3 v = forward(j * Pi / 3);
+        Vec3 stone = base + v * 1.12f;
+        r.pole(stone, stone + Up * .38f + v * .15f, .18f, .13f, 0x62548a, 5);
+        r.pole(stone + Up * .38f + v * .15f, stone + Up * .57f + v * .2f, .13f, 0, 0xffdb59, 5, .92f);
+    }
+    float wave = time + base.x;
+    Vec3 p = base + Up * (1.72f + .18f * std::sin(wave * 2));
+    starGem(r, p, .94f, wave);
+    for (int i = 0; i < 24; ++i) {
+        float t = std::fmod(.29f * time + i * .618f, 1.f);
+        Vec3 v = base + Up * (.4f + 5.7f * t) + forward(i * 2.4f + time) * (.19f + .52f * (1 - t));
+        r.sparkle(v, 0xffcd57, .17f + .15f * t, int(192 * (1 - t)), i % 4 == 0);
+    }
+    r.sparkle(base + Up * .61f, 0xfe8127, 1.25f, 175);
+}
+
+void headpiece(Raster& r, Vec3 head, float yaw, const Outfit& suit)
+{
+    Vec3 x = right(yaw), f = forward(yaw);
+    auto local = [&](float across, float height, float depth) {
+        return head + x * across + Up * height + f * depth;
+    };
+    switch (suit.trim) {
+    case Trim::Plain:
+        return;
+    case Trim::Flowers:
+        for (int i = -2; i <= 2; ++i) {
+            auto origin = local(i * .244f, .74f - .028f * i * i, .08f);
+            for (int k = 0; k < 5; ++k) {
+                float a = k * 2 * Pi / 5;
+                auto offset = x * std::cos(a) + (Up * .77f - f * .66f) * std::sin(a);
+                r.orb(origin + offset * .087f, { .086f, .071f, .085f }, i % 2 ? 0xfff0dd : 0xff4582, 8, 5,
+                    .32f);
+            }
+            r.orb(origin + (Up + f) * .052f, { .064f, .067f, .065f }, Gold, 8, 5, .73f);
+        }
+        break;
+    case Trim::Fins:
+        for (int side : { -1, 1 }) {
+            Vec3 anchor = local(side * .59f, .15f, -.21f);
+            Vec3 last = anchor;
+            for (int i = 0; i <= 5; ++i) {
+                Vec3 tip = local(side * (1.12f - .05f * i), .67f - .18f * i, -.37f - .099f * i);
+                if (i) r.face(anchor, tip, last, i % 2 ? 0xff9a34 : 0xffdc4d, .4f);
+                r.pole(anchor, tip, .044f, .014f, 0xf66933, 5, .32f);
+                last = tip;
+            }
+        }
+        break;
+    case Trim::Horns:
+        for (int sign : { -1, 1 }) {
+            Vec3 root = local(.42f * sign, .53f, -.18f), joint = local(.55f * sign, .79f, -.28f);
+            r.pole(root, joint, .145f, .10f, 0xffaa37, 9, .5f);
+            r.pole(joint, local(.48f * sign, 1.01f, -.47f), .10f, .006f, 0xffec8d, 8, .6f);
+            r.pole(joint, local(.71f * sign, .93f, -.27f), .063f, .003f, 0xffec8d, 7, .55f);
+        }
+        for (int j = -1; j <= 1; j++) {
+            Vec3 p = local(j * .21f, .61f - .061f * std::abs(j), .35f);
+            r.orb(p, { .048f, .089f, .064f }, Aqua, 5, 2, 1);
+            r.sparkle(p, Aqua, .18f, 67);
+        }
+        break;
+    case Trim::Crown:
+        Vec3 base = local(0, .60f, -.11f);
+        r.pole(base, base + Up * .2f, .38f, .43f, 0xf79b24, 12, .38f);
+        r.pole(base + Up * .02f, base + Up * .097f, .434f, .441f, 0xffdf48, 12, .77f);
+        for (int j = 0; j < 8; ++j) {
+            Vec3 delta = forward(yaw + j * Pi / 4);
+            Vec3 point = base + Up * (j % 2 ? .352f : .442f) + delta * .49f;
+            for (int side : { -1, 1 }) {
+                Vec3 vertex = base + Up * .19f + forward(yaw + (j + .5f * side) * Pi / 4) * .43f;
+                r.face(point, vertex, base + Up * .16f + delta * .46f, side > 0 ? 0xffff9a : 0xffbf19, .68f);
+            }
+            r.orb(point, { .055f, .055f, .055f }, Gold, 8, 5, .79f);
+            r.orb(base + delta * .45f + Up * .144f, { .055f, .093f, .055f }, j % 2 ? Aqua : 0xff2255, 6, 3,
+                .57f);
+        }
+    }
+}
+
+void wings(Raster& r, Vec3 root, float yaw, float time, Color accent)
+{
+    Vec3 f = forward(yaw);
+    for (int side : { -1, 1 }) {
+        Vec3 outward = right(yaw) * float(side);
+        float beat = .19f * std::sin(time * 5);
+        auto p = [&](float span, float height, float sweep) {
+            return root + outward * span + Up * (height + beat * span) - f * sweep;
+        };
+        // Primary feathers fan backwards from a two-part leading edge.
+        auto joint = p(1.16f, .67f, -.22f);
+        r.pole(p(.18f, .13f, .08f), joint, .24f, .135f, accent, 8, .42f);
+        auto end = p(2.94f, .87f, .37f);
+        r.pole(joint, end, .147f, .035f, 0xffde74, 7, .59f);
+        Vec3 prevA { }, prevB { };
+        for (int i = 0; i < 10; ++i) {
+            float t = i / 9.f;
+            Vec3 start = p(.23f + 2.39f * t, .16f + .7f * std::sqrt(t), .06f - .24f * std::sin(t * 4));
+            Vec3 tip = p(.61f + 2.65f * t, .13f + t * .81f, 1.44f + .69f * std::sin(t * 3.1f) - .83f * t);
+            Vec3 mid = start * .48f + tip * .52f + Up * .15f;
+            Vec3 w = (outward * .217f + f * (.05f + .119f * t));
+            if (i) {
+                r.face(prevA, start, mid, 0x82ceef, .48f);
+                r.face(prevA, prevB, mid, 0x47b7e9, .46f);
+            }
+            prevA = start;
+            prevB = mid;
+            Color tint = mix(accent, 0xdefbff, .33f + .6f * t);
+            r.face(start - w, start + w, mid, tint, .5f);
+            for (int dir : { -1, 1 }) {
+                Vec3 edge = mid + w * float(dir) - Up * .09f;
+                r.face(start + w * float(dir), mid, edge, dir < 0 ? tint : 0xffffff, .62f);
+                r.face(edge, mid, tip, dir < 0 ? mix(accent, 0x29cfff, .57f) : tint, .53f);
+            }
+        }
+        r.sparkle(end, Aqua, .63f, 156, true);
+        for (int k = 0; k < 10; ++k) {
+            float t = std::fmod(time * 1.46f + k * .1f, 1.f);
+            auto v = end - f * (t * 3.6f) - Up * (t * .6f) + outward * (.18f * std::sin(21 * t));
+            r.sparkle(v, k % 2 ? 0xffed9a : 0x8fffee, .16f + .09f * t, int(196 * (1 - t)), k % 4 == 0);
+        }
+    }
+}
+
+} // namespace snakecraft::wild

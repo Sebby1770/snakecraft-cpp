@@ -2,6 +2,18 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [2.1.0] - 2026-12-13
+
+### Starfall
+
+- Hold Space through a jump to glide on feathered wings. Gliding uses stamina and lasts up to three seconds.
+- Collect three fallen stars to hatch Nova, a flying dragon that gathers nearby fruit. Follow the compass and look for glowing shrines.
+- Visit the western cherry grove and eastern snowfield. Watch for falling petals, snow, auroras and shooting stars.
+- Preview five outfits in the wardrobe. Unlock new ones by eating ten apples in one run, hatching Nova and surviving three nights.
+- Freeze the world with H, orbit the camera and save full-size photos without the HUD.
+- Added sound cues, a playable quest test and desktop coverage for outfits, gliding and photo exports.
+- Survival loads 2.0 saves. The new save format also records the star hunt and active glides. Classic 2D uses its existing format.
+
 ## [2.0.0] - 2026-12-13
 
 ### Added

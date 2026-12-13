@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Raster.hpp"
+#include "Starfall.hpp"
 #include "Survival.hpp"
 
 namespace snakecraft::wild {
@@ -8,7 +8,8 @@ namespace snakecraft::wild {
 class Island {
 public:
     explicit Island(Canvas& canvas);
-    void draw(const Survival& game, float time, float yaw, float zoom, bool preview = false);
+    void draw(const Survival& game, float time, float yaw, float zoom, bool preview = false,
+        std::size_t outfit = 0, const PhotoLens* lens = nullptr);
     void effect(Event type, Vec3 pos, float time);
     void reset() { bursts_.clear(); }
     static float nightLevel(float phase);
@@ -43,6 +44,7 @@ private:
     void particles();
 
     Raster r;
+    Outfit suit_ = Outfits[0];
     float time_ = 0;
     bool preview_ = false;
     std::vector<Patch> ground_;

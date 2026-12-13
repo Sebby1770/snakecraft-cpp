@@ -41,19 +41,43 @@ struct Session {
     }
 };
 
-// Read the center of the viewport, away from the HUD. Comparing frames from
-// the same run avoids relying on a platform-specific reference image.
-std::vector<Uint32> view(Expedition& app, SDL_Renderer* renderer)
+// Frame comparisons use the same renderer and frozen game state.
+std::vector<Uint32> view(Expedition& app, SDL_Renderer* renderer,
+    SDL_Rect area = { ScreenW / 2 - 160, ScreenH / 2 - 90, 320, 180 })
 {
     app.render();
-    SDL_Rect area { ScreenW / 2 - 160, ScreenH / 2 - 90, 320, 180 };
     std::vector<Uint32> frame(area.w * area.h);
     if (SDL_RenderReadPixels(renderer, &area, SDL_PIXELFORMAT_ARGB8888, frame.data(), area.w * 4) != 0)
         throw std::runtime_error(SDL_GetError());
     return frame;
 }
 
-void play(Expedition& app, SDL_Renderer* renderer)
+void checkPhoto(const fs::path& folder, const std::vector<Uint32>& clean)
+{
+    fs::path file;
+    for (const auto& entry : fs::directory_iterator(folder)) {
+        require(file.empty() && entry.path().extension() == ".png", "Expected a single saved PNG");
+        file = entry.path();
+    }
+    auto* source = SDL_RWFromFile(file.string().c_str(), "rb");
+    if (!source) throw std::runtime_error(SDL_GetError());
+    Surface photo(IMG_LoadPNG_RW(source));
+    SDL_RWclose(source);
+    require(photo && photo->w == 1440 && photo->h == 810, "Photo should decode at native resolution");
+    Surface pixels(SDL_ConvertSurfaceFormat(photo.get(), SDL_PIXELFORMAT_ARGB8888, 0));
+    if (!pixels) throw std::runtime_error(SDL_GetError());
+    // Ignore alpha and allow for a few rounding differences in additive glows.
+    const auto* start = static_cast<const Uint8*>(pixels->pixels);
+    std::size_t changed = 0;
+    for (int y = 0; y < pixels->h; ++y) {
+        auto row = reinterpret_cast<const Uint32*>(start + y * pixels->pitch);
+        for (int x = 0; x < pixels->w; ++x)
+            changed += ((row[x] ^ clean[y * ScreenW + x]) & 0xffffff) != 0;
+    }
+    require(changed < clean.size() / 500, "Saved photo should match the scene without guides");
+}
+
+void play(Expedition& app, SDL_Renderer* renderer, const fs::path& data)
 {
     auto key = [&](SDL_Keycode k, Uint32 type) {
         SDL_Event e { };
@@ -76,12 +100,31 @@ void play(Expedition& app, SDL_Renderer* renderer)
 
     page(Page::Home, "Expected Survival home screen");
     int row = 0;
-    for (auto target : { Page::Help, Page::Options, Page::Classic }) {
+    for (auto target : { Page::Wardrobe, Page::Help, Page::Options, Page::Classic }) {
         ++row;
         for (int i = 0; i < row; ++i)
             press(SDLK_DOWN);
         press(SDLK_RETURN);
         page(target, "Home navigation opened the wrong screen");
+        if (target == Page::Wardrobe) {
+            const SDL_Rect portrait { 850, 160, 320, 240 };
+            const auto sprout = view(app, renderer, portrait);
+            press(SDLK_d);
+            const auto lagoon = view(app, renderer, portrait);
+            require(lagoon != sprout, "D should preview Lagoon on the snake");
+            press(SDLK_a);
+            require(view(app, renderer, portrait) == sprout, "A should return to Sprout");
+            press(SDLK_d);
+            press(SDLK_RETURN);
+            page(Page::Home, "Equip Lagoon and return home");
+            require(view(app, renderer, portrait) == lagoon, "Equipped outfit should appear on the title");
+            press(SDLK_DOWN);
+            press(SDLK_RETURN);
+            page(Page::Wardrobe, "Reopen wardrobe");
+            press(SDLK_d);
+            press(SDLK_RETURN);
+            page(Page::Wardrobe, "A locked outfit should keep the wardrobe open");
+        }
         press(SDLK_ESCAPE);
         page(Page::Home, "Escape should return to Survival");
     }
@@ -201,6 +244,51 @@ void play(Expedition& app, SDL_Renderer* renderer)
     press(SDLK_RETURN);
     frames(4);
     require(!app.ready() && app.game().elapsed > 0, "Enter starts the simulation");
+
+    key(SDLK_SPACE, SDL_KEYDOWN);
+    frames(38);
+    require(game.gliding() && game.airborne(), "Holding Space should glide beyond a normal jump");
+    key(SDLK_SPACE, SDL_KEYUP);
+    frames(25);
+    require(!game.airborne() && !game.gliding(), "Release Space to land");
+
+    key(SDLK_SPACE, SDL_KEYDOWN);
+    frames(22);
+    const float flightTime = game.elapsed;
+    const auto flightPose = game.body;
+    press(SDLK_h);
+    page(Page::Photo, "H should open Photo Mode during flight");
+    frames(50);
+    require(
+        game.elapsed == flightTime && game.body == flightPose && game.gliding(), "Photo Mode freezes flight");
+    const SDL_Rect controls { 295, 733, 850, 54 };
+    const auto guided = view(app, renderer, controls);
+    press(SDLK_TAB);
+    require(view(app, renderer, controls) != guided, "Tab should hide photo controls");
+    const auto original = view(app, renderer);
+    press(SDLK_d);
+    const auto turned = view(app, renderer);
+    require(turned != original, "Keyboard orbit should change the photo angle");
+    motion.motion.state = SDL_BUTTON_LMASK;
+    app.event(motion);
+    require(view(app, renderer) != turned, "Mouse drag should orbit in Photo Mode");
+    const auto clean = view(app, renderer, { 0, 0, ScreenW, ScreenH });
+    press(SDLK_TAB); // Trigger the shutter with guides visible to check the saved image is clean.
+    press(SDLK_RETURN);
+    app.render();
+    checkPhoto(data / "photos", clean);
+    press(SDLK_ESCAPE);
+    page(Page::Play, "Escape exits Photo Mode");
+    require(
+        game.elapsed == flightTime && game.body == flightPose, "Photo controls should not move the snake");
+    frames(3);
+    require(
+        game.elapsed > flightTime && game.gliding(), "Keep gliding while Space stays held through a photo");
+    press(SDLK_h);
+    key(SDLK_SPACE, SDL_KEYUP);
+    press(SDLK_h);
+    frames(25);
+    require(app.page() == Page::Play && !game.airborne(), "Releasing Space in Photo Mode allows landing");
 }
 
 } // namespace
@@ -218,7 +306,7 @@ int main(int argc, char** argv)
         Canvas canvas(renderer.get(), argv[1]);
         {
             Expedition app(window.get(), canvas, session.data, 1770);
-            play(app, renderer.get());
+            play(app, renderer.get(), session.data);
         }
         Expedition reopened(window.get(), canvas, session.data, 42);
         reopened.render();

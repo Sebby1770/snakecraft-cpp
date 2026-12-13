@@ -15,6 +15,8 @@ constexpr std::size_t MaxLinks = 72;
 constexpr float Walk = 4.5f, Sprint = 8.4f;
 constexpr float HitCooldown = 1.7f;
 constexpr float JumpCost = 15.f;
+constexpr float GlideDuration = 3.f, GlideCost = 25.f;
+constexpr float StarReach = 2.1f, MagnetReach = 3.5f;
 constexpr float Reach = 2.65f;
 
 Vec3 base(float x, float z)
@@ -54,6 +56,11 @@ bool clearOf(const std::vector<Node>& nodes, Vec3 pos, float space)
         if (planar(n.pos - pos) < n.radius + space) return false;
     }
     return true;
+}
+
+bool nearShrine(const Survival& game, Vec3 pos, float space)
+{
+    return std::any_of(game.stars.begin(), game.stars.end(), [&](Vec3 p) { return planar(p - pos) < space; });
 }
 
 } // namespace
@@ -112,6 +119,54 @@ void Survival::prepare()
         spawn(Kind::Ore);
     for (int i = 0; i < 31; ++i)
         spawn(i % 7 == 0 ? Kind::Golden : Kind::Apple);
+    placeStars();
+}
+
+void Survival::placeStars()
+{
+    // A separate stream keeps existing island layouts and loot rolls intact.
+    // The tutorial location can already be occupied in an older save.
+    std::mt19937 scatter(seed ^ 0x125a17e5u);
+    auto offset = [&]() { return float(scatter() >> 8) / 8388608.f - 1.f; };
+    constexpr std::array<Vec3, 3> centers { Vec3 { 0, 0, -5.1f }, { -22, 0, 11 }, { 22, 0, -11 } };
+    for (std::size_t i = 0; i < stars.size(); ++i) {
+        float best = -1.f;
+        for (int attempt = 0; attempt < 128; ++attempt) {
+            Vec3 p = centers[i];
+            if (i || attempt) {
+                p.x += offset() * 6.f;
+                p.z += offset() * 7.f;
+            }
+            float gap = Radius - planar(p);
+            for (const auto& n : nodes)
+                gap = std::min(gap, planar(n.pos - p) - n.radius);
+            for (const auto& f : fires)
+                gap = std::min(gap, planar(f.pos - p) - 1.f);
+            if (gap > best) {
+                best = gap;
+                stars[i] = base(p.x, p.z);
+            }
+            // A boulder just beyond the reserved lane can be as close as
+            // 1.7 units to the first star, safely beyond the pickup path.
+            if (gap >= (!i && !attempt ? 1.7f : StarReach)) break;
+        }
+    }
+}
+
+void Survival::collectStar()
+{
+    for (std::size_t i = 0; i < stars.size(); ++i) {
+        const unsigned bit = 1u << i;
+        if ((starMask & bit) || planar(head() - stars[i]) > StarReach) continue;
+        starMask |= bit;
+        stamina = 100;
+        score += 100;
+        if (hasCompanion())
+            announce(Event::Hatch, "Nova hatched!  Apple magnet");
+        else
+            announce(Event::Star, starCount() == 1 ? "Star 1 of 3  +100" : "Star 2 of 3  +100");
+        break;
+    }
 }
 
 bool Survival::spawn(Kind kind)
@@ -125,6 +180,7 @@ bool Survival::spawn(Kind kind)
         const float scale = fruit(kind) ? 1.f : .82f + random() * (kind == Kind::Tree ? .6f : .38f);
         const Node n = object(kind, p.x, p.z, scale);
         if (!clearOf(nodes, p, n.radius + (fruit(kind) ? 1.f : 1.9f))) continue;
+        if (elapsed > 0 && nearShrine(*this, p, n.radius + StarReach)) continue;
         if (planar(head() - p) < 8.f) continue;
         if (std::any_of(body.begin(), body.end(), [&](Vec3 point) { return planar(point - p) < 2.5f; }))
             continue;
@@ -143,6 +199,12 @@ bool Survival::spawn(Kind kind)
 void Survival::announce(Event cue, const char* text)
 {
     events.push_back(cue);
+    // Keep the hunt readable when Nova immediately grabs a golden apple,
+    // or the player passes another resource while holding harvest.
+    if (messageTime > 0
+        && (cue == Event::Glide || (starAnnouncement_ && (cue == Event::Mine || cue == Event::Gold))))
+        return;
+    starAnnouncement_ = cue == Event::Star || cue == Event::Hatch;
     message = text;
     messageTime = 2.3f;
 }
@@ -236,17 +298,32 @@ void Survival::move(float dt, Input input)
         } else
             announce(Event::Error, "Recover stamina to jump");
     }
+    // Only crossing the apex opens the wings. Releasing and pressing again
+    // during descent, or collecting a star, cannot renew the flight timer.
+    const float gravity = 20.f * dt;
+    if (!input.glide || input.brake || stamina <= 0)
+        glideRemaining_ = 0;
+    else if (verticalSpeed_ > 0 && verticalSpeed_ <= gravity) {
+        glideRemaining_ = GlideDuration;
+        verticalSpeed_ = 0;
+        announce(Event::Glide, "Gliding! Release Space to land");
+    }
     if (stamina <= 0) exhausted_ = true;
     if (stamina >= 24) exhausted_ = false;
-    const bool boosting = input.sprint && !exhausted_ && !input.brake;
-    stamina = std::clamp(stamina + dt * (boosting ? -19.f : airborne() ? 0.f : 11.f), 0.f, 100.f);
-    const float goal = input.brake ? 0.f : boosting ? Sprint : Walk;
+    const bool boosting = input.sprint && !exhausted_ && !input.brake && !gliding();
+    const float recharge = gliding() ? -GlideCost : boosting ? -19.f : airborne() ? 0.f : 11.f;
+    stamina = std::clamp(stamina + dt * recharge, 0.f, 100.f);
+    const float goal = input.brake ? 0.f : (boosting || gliding()) ? Sprint : Walk;
     speed += std::clamp(goal - speed, -24.f * dt, 15.f * dt);
     yaw = std::remainder(yaw + input.turn * 2.65f * dt, 2 * Pi);
 
-    verticalSpeed_ -= 20.f * dt;
-    lift_ = std::max(0.f, lift_ + verticalSpeed_ * dt);
-    if (lift_ == 0) verticalSpeed_ = 0;
+    if (gliding())
+        glideRemaining_ = stamina > 0 ? std::max(0.f, glideRemaining_ - dt) : 0.f;
+    else {
+        verticalSpeed_ -= gravity;
+        lift_ = std::max(0.f, lift_ + verticalSpeed_ * dt);
+        if (lift_ == 0) verticalSpeed_ = 0;
+    }
     travel_ = std::fmod(travel_ + speed * dt * 1.25f, 2 * Pi);
     Vec3 heading = forward(yaw + .29f * std::sin(travel_));
     Vec3 next = flat(head()) + heading * (speed * dt);
@@ -279,15 +356,18 @@ void Survival::move(float dt, Input input)
     next.y = ground(next.x, next.z) + HeadRadius + lift_;
     body.front() = next;
     followTrail(dt);
-    for (std::size_t i = 5; i < body.size() && hurt <= 0; ++i) {
+    for (std::size_t i = 5; !gliding() && i < body.size() && hurt <= 0; ++i) {
         if (distance(next, body[i]) < .76f) {
             damage(15, "You crossed your own trail");
             break;
         }
     }
-    if (health <= 0 || lift_ >= 1.35f) return;
+    if (health <= 0) return;
+    collectStar();
+    if (lift_ >= 1.35f && !hasCompanion()) return;
+    const float pickup = hasCompanion() ? MagnetReach : 1.17f;
     for (std::size_t i = 0; i < nodes.size(); ++i) {
-        if (fruit(nodes[i].kind) && planar(next - nodes[i].pos) <= 1.17f) {
+        if (fruit(nodes[i].kind) && planar(next - nodes[i].pos) <= pickup) {
             eat(i);
             break;
         }
@@ -434,9 +514,9 @@ void Survival::build()
         return;
     }
     // Try both sides so a tree on one flank cannot prevent building.
-    for (float angle : { Pi / 2, -Pi / 2, Pi / 4, -Pi / 4, 0.f }) {
+    for (float angle : { Pi / 2, -Pi / 2, Pi / 4, -Pi / 4, 0.f, 3 * Pi / 4, -3 * Pi / 4 }) {
         const Vec3 p = head() + forward(yaw + angle) * 2.f;
-        if (planar(p) > Shore || !clearOf(nodes, p, .95f)) continue;
+        if (planar(p) > Shore || !clearOf(nodes, p, .95f) || nearShrine(*this, p, 2.f)) continue;
         if (std::any_of(fires.begin(), fires.end(), [&](const Fire& f) { return planar(f.pos - p) < 2.f; }))
             continue;
         wood -= FireCost;
@@ -509,7 +589,8 @@ void Survival::encounter(float dt)
 
 namespace {
 
-constexpr auto SaveTag = "SNAKECRAFT_WILD_1";
+constexpr auto LegacyTag = "SNAKECRAFT_WILD_1";
+constexpr auto SaveTag = "SNAKECRAFT_WILD_2";
 
 void writePoint(std::ostream& out, Vec3 point)
 {
@@ -560,6 +641,9 @@ bool Survival::save(const std::filesystem::path& path) const
     out << wolves.size() << '\n';
     for (const Wolf& w : wolves)
         out << w.pos.x << ' ' << w.pos.z << ' ' << w.yaw << ' ' << w.stun << '\n';
+    out << starMask << ' ' << glideRemaining_ << '\n';
+    for (const auto& p : stars)
+        out << p.x << ' ' << p.z << '\n';
     out << "END\n";
     out.close();
     // Never truncate a previous save if a write or flush fails.
@@ -579,7 +663,7 @@ std::optional<Survival> Survival::load(const std::filesystem::path& path)
     std::ifstream in(path);
     std::string tag;
     unsigned seed;
-    if (!(in >> tag >> seed) || tag != SaveTag) return std::nullopt;
+    if (!(in >> tag >> seed) || (tag != SaveTag && tag != LegacyTag)) return std::nullopt;
     Survival g(seed);
     if (!(in >> g.rng_ >> g.time_ >> g.endless >> g.health >> g.hunger >> g.stamina >> g.exhausted_ >> g.hurt
             >> g.wood >> g.ore >> g.shield >> g.score >> g.eaten >> g.yaw >> g.speed >> g.lift_
@@ -625,6 +709,22 @@ std::optional<Survival> Survival::load(const std::filesystem::path& path)
             || !valid(std::abs(w.yaw), Pi) || !valid(w.stun, 2))
             return std::nullopt;
         w.pos.y = ground(w.pos.x, w.pos.z);
+    }
+    if (tag == LegacyTag)
+        g.placeStars();
+    else {
+        if (!(in >> g.starMask >> g.glideRemaining_) || g.starMask > 7
+            || !valid(g.glideRemaining_, GlideDuration)
+            || (g.gliding() && (g.lift_ < 2.f || g.verticalSpeed_ != 0 || g.stamina <= 0)))
+            return std::nullopt;
+        for (std::size_t i = 0; i < g.stars.size(); ++i) {
+            float x, z;
+            if (!(in >> x >> z) || !valid(planar({ x, 0, z }), Shore)) return std::nullopt;
+            g.stars[i] = base(x, z);
+            for (std::size_t j = 0; j < i; ++j) {
+                if (planar(g.stars[i] - g.stars[j]) < 2 * StarReach) return std::nullopt;
+            }
+        }
     }
     if (!(in >> tag) || tag != "END" || !(in >> std::ws).eof()) return std::nullopt;
     return g;

@@ -1,4 +1,5 @@
 #include "Island.hpp"
+#include "Nova.hpp"
 
 #include <algorithm>
 #include <array>
@@ -29,6 +30,15 @@ float flatDistance(Vec3 a, Vec3 b)
 {
     return std::sqrt(sq(a.x - b.x) + sq(a.z - b.z));
 }
+// The two groves flank the opening trail, so the player can navigate by colour.
+float frost(Vec3 p)
+{
+    return smooth((p.x - 9 + 2.6f * std::sin(p.z * .23f)) / 8);
+}
+float bloom(Vec3 p)
+{
+    return smooth((-p.x - 8 - 3.5f * std::cos(p.z * .2f)) / 8);
+}
 int styleAt(Vec3 p)
 {
     return std::abs(int(p.x * 23 + p.z * 31));
@@ -57,6 +67,8 @@ Island::Island(Canvas& canvas)
                     float path =
                         clamp01(1.46f + .24f * std::cos(p.z * 1.75f) + next() * .38f - trail(p.x, p.z));
                     Color base = mix(meadow, 0xeeb875, path * .83f);
+                    base = mix(base, mix(0x7ba988, 0xe7b3af, .5f + wave), bloom(p));
+                    base = mix(base, mix(0xb4e7fb, 0xf3f6ff, .51f + wave), frost(p));
                     float edge = (flatDistance(p, { }) - 34.8f) * .51f + next() * .4f;
                     base = mix(base, mix(0xe1a76c, 0xffde8f, next()), edge);
                     ground_.push_back({ a, b, c, base });
@@ -85,14 +97,28 @@ float Island::nightLevel(float phase)
 void Island::sky()
 {
     // Distant sun and moon, cloud banks and overlapping ridges around the island.
+    r.aurora(time_);
     Vec3 sun = r.eye + Vec3 { 33, 20 - 13 * r.dusk, -111 };
     if (r.darkness > .5f) sun.y += 8;
+    if (preview_) sun = r.eye + Vec3 { 60, 20.9f, -108 };
     Color gold = r.darkness > .5f ? 0xd9f6ff : 0xfff8bd;
-    r.orb(sun, { 6, 6, 6 }, gold, 20, 10, 1);
-    r.sparkle(sun + normalized(r.eye - sun) * 6, gold, 24, 165);
+    float radius = preview_ ? 6.8f : 6.f;
+    r.orb(sun, { radius, radius, radius }, gold, 24, 14, 1);
+    r.sparkle(sun + normalized(r.eye - sun) * radius, gold, 24, 165);
     std::mt19937 skySeed(417);
     auto rnd = [&] { return float(skySeed() % 1000) * .001f; };
     if (r.darkness > .25f) {
+        for (int i = 0; i < 12; ++i) {
+            float age = std::fmod(time_ * .66f + i * .38197f, 2.6f);
+            if (age > 1) continue;
+            auto azimuth = i * Pi / 6.f;
+            auto trail = normalized(Up * .52f + right(azimuth));
+            Vec3 center = r.eye + forward(azimuth) * 96.f + Up * 38.f - trail * (age * 45.f);
+            float strength = std::sin(age * Pi) * r.darkness;
+            r.sparkle(center, 0xffecbf, 3.f, int(244 * strength), true);
+            for (int j = 1; j < 23; ++j)
+                r.sparkle(center + trail * (j * .47f), 0x9aefff, 1.f, int((1.f - j / 23.f) * 101 * strength));
+        }
         for (int i = 0; i < 400; ++i) {
             float angle = rnd() * 2 * Pi;
             auto v = r.eye + forward(angle) * 95 + Up * (rnd() * 46);
@@ -105,14 +131,14 @@ void Island::sky()
     for (int i = 0; i < 25; ++i) {
         Vec3 base = r.eye + forward(i * 2.4f + .002f * time_) * 103 + Up * (8 + rnd() * 26);
         Color white = mix(0xfff9e1, 0x3d4770, r.darkness);
-        if (!r.visible(base, 17)) continue;
+        if (!r.visible(base, 17) || (preview_ && i % 3 != 0)) continue;
         for (int j = -2; j <= 2; j++)
             r.orb(base + r.side * (j * 4.f) + Up * (2.f - std::abs(j)),
                 { 6.f, 1.9f + .87f * (2 - std::abs(j)), 5.f }, white, 7, 4, .78f);
     }
     for (int i = 0; i < 54; ++i) {
         float a = i * 2.4f;
-        float h = (i % 2 == 0 ? 10.f : 17.f) + rnd() * 15;
+        float h = (i % 2 == 0 ? 7.f : 12.f) + rnd() * 10;
         float size = 10 + rnd() * 11;
         Vec3 base = forward(a) * (i % 2 == 0 ? 76.f : 92.f);
         Vec3 peak = base + Up * h + right(a) * (rnd() * 8 - 4);
@@ -123,7 +149,7 @@ void Island::sky()
             Vec3 edge = base + forward(j * 2 * Pi / 9) * size - Up * 3;
             Vec3 snowline = peak + (edge - peak) * (.16f + .14f * (j % 2));
             if (j) {
-                r.face(peak, snowline, last, h > 20 ? 0xf6f6ff : rock);
+                r.face(peak, snowline, last, h > 14 ? 0xf6f6ff : rock);
                 r.face(edge, snowline, last, rock);
                 r.face(edge, last, prev, rock);
             }
@@ -175,6 +201,10 @@ void Island::foliage()
         if (d > 32 || (d > 19 && herb.type < 53)) continue;
         float s = herb.size, a = herb.angle;
         Vec3 x = right(a) * s, z = forward(a) * s;
+        if (frost(p) > .5f && herb.type < 95) {
+            if (herb.type % 7 == 0) r.face(p - x, p + x, p + Up * s * 1.43f + z, 0x6386ad);
+            continue;
+        }
         if (herb.type < 84) {
             Color leaf = herb.type % 2 ? 0x7cbd3f : 0x569e42;
             auto wind = .14f * std::sin(2 * time_ + p.x + p.z);
@@ -208,6 +238,7 @@ void Island::tree(Vec3 p, float size, int style)
     Vec3 v = p - r.eye;
     float front = dot(v, r.aim);
     if (preview_ && front < 7 && std::abs(dot(v, r.side)) < 5) return;
+    if (preview_) size *= .72f;
     int n = front > 30 ? 5 : 8;
     Vec3 top = p + Up * (size * 3.8f);
     r.pole(p - Up * .16f, top, .44f * size, .17f * size, 0x81513b, n);
@@ -217,12 +248,15 @@ void Island::tree(Vec3 p, float size, int style)
             r.pole(p + Up * .43f * size, t - Up * .1f, .22f * size, .12f * size, 0x6e4736, 5);
         }
     }
-    if (style % 4 == 1) {
+    bool cherry = bloom(p) > .45f || (preview_ && p.x < 0);
+    float snow = frost(p);
+    if (cherry || (style % 4 == 1 && snow < .5f)) {
         for (int j = 0; j < 4; ++j) {
             Vec3 q = top + forward(j * 2.12f + style) * (j == 0 ? 0 : 1.05f) * size
                 + Up * size * (j == 0 ? .9f : -.36f);
             if (j != 0) r.pole(p + Up * size * 2, q, .19f * size, .1f * size, 0x885039, 5);
             Color tone = style % 12 == 1 ? (j ? 0xf18330 : 0xffc039) : (j ? 0x77af36 : 0xa5d341);
+            if (cherry) tone = j ? (j == 1 ? 0xf87da9 : 0xf04a8b) : 0xffbac6;
             r.orb(q, Vec3 { 1.57f, 1.4f, 1.61f } * size, tone, n, 4, 0, style + j);
         }
         return;
@@ -232,6 +266,7 @@ void Island::tree(Vec3 p, float size, int style)
         Vec3 base = p + Up * (1.42f + j * 1.08f) * size;
         float radius = (1.96f - j * .45f) * size;
         Color tint = mix(pine, style % 3 ? 0x97d83b : 0x4cc989, j * .34f);
+        tint = mix(tint, j == 2 ? 0xfffdff : 0x8dcae4, snow);
         Vec3 tip = base + Up * (2.43f * size);
         Vec3 old { }, prev { };
         for (int k = 0; k <= n * 2; ++k) {
@@ -317,8 +352,8 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
 {
     const Vec3 f = forward(yaw), x = right(yaw);
     const Vec3 head = body.front() + Up * (preview_ ? 0.f : .27f);
-    const Color skin = hit ? 0xff9754 : 0xa3dc27;
-    const Color belly = 0xffec92;
+    const Color skin = hit ? 0xff9754 : suit_.scales;
+    const Color belly = suit_.belly;
     constexpr int sides = 16;
     std::array<Vec3, sides> prev { }, ring { };
     // Parallel-transport the rings down the actual trail. A single connected
@@ -345,13 +380,13 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
             for (int k = 0; k < sides; ++k) {
                 const int j = (k + 1) % sides;
                 int arc = std::min(k, sides - k - 1);
-                Color tone = arc >= 5 ? belly : arc >= 3 ? 0x7cbd26 : skin;
+                Color tone = arc >= 5 ? belly : arc >= 3 ? suit_.flank : skin;
                 int stamp = i % 4;
                 if ((stamp == 0 && arc <= 1) || (stamp == 1 && arc == 0) || (stamp == 2 && arc == 3))
-                    tone = 0x419842;
-                if (stamp == 3 && arc == 0) tone = 0xc9f23e;
-                r.face(prev[k], prev[j], ring[j], tone, .16f);
-                r.face(prev[k], ring[j], ring[k], tone, .16f);
+                    tone = suit_.spots;
+                if (stamp == 3 && arc == 0) tone = suit_.highlight;
+                r.face(prev[k], prev[j], ring[j], tone, preview_ ? .67f : .16f + .1f * r.darkness);
+                r.face(prev[k], ring[j], ring[k], tone, preview_ ? .67f : .16f + .1f * r.darkness);
             }
         }
         prev = ring;
@@ -360,7 +395,8 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
         return head + x * across + Up * rise + f * ahead;
     };
     auto ball = [&](Vec3 p, Vec3 size, Color color, float glow = .17f, int n = 14) {
-        r.orb(p, size, color, n, n / 2, glow, yaw);
+        r.orb(p, size, color, n, n / 2,
+            preview_ ? std::max(glow, .72f) : glow + (1 - glow) * .12f * r.darkness, yaw);
     };
     int detail = preview_ ? 32 : 18;
     ball(local(0, 0, 0), { .81f, .708f, .82f }, skin, .19f, detail);
@@ -380,7 +416,7 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
             ball(pupil + f * .201f - Up * .044f - x * .08f, { .033f, .034f, .034f }, 0xfff5b9, 1);
         }
         ball(local(sign * .704f, -.085f, .61f), { .063f, .077f, .153f }, 0xff9481, .5f);
-        ball(local(sign * .34f, .46f, -.46f), { .095f, .07f, .081f }, 0x6cb832);
+        ball(local(sign * .34f, .46f, -.46f), { .095f, .07f, .081f }, suit_.flank);
     }
     for (int i = -8; i < 8; ++i) {
         auto lip = [&](float k) {
@@ -401,9 +437,9 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
 
     Vec3 neck = body[1] + (head - body[1]) * .12f;
     Vec3 scarf = normalized(head - body[1]);
-    r.pole(neck - scarf * .12f, neck + scarf * .22f, .49f, .535f, 0xc61736, 16, .22f);
-    r.pole(neck, neck + scarf * .19f, .534f, .555f, 0xff293a, 16, .2f);
-    ball(neck - x * .45f + Up * .05f, { .22f, .2f, .21f }, 0xee163c, .2f);
+    r.pole(neck - scarf * .12f, neck + scarf * .22f, .49f, .535f, mix(suit_.scarf, Ink, .28f), 16, .22f);
+    r.pole(neck, neck + scarf * .19f, .534f, .555f, suit_.scarf, 16, .2f);
+    ball(neck - x * .45f + Up * .05f, { .22f, .2f, .21f }, suit_.scarf, .2f);
     for (int sign : { -1, 1 }) {
         auto flap = [&](float t) {
             return neck - x * (.44f + t * (preview_ ? .98f : .47f)) - f * (t * 1.12f)
@@ -413,16 +449,17 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
             Vec3 a = flap(i / 7.f), b = flap((i + 1) / 7.f);
             Vec3 w = Up * .106f + x * .054f;
             Vec3 w2 = i == 6 ? w * .19f : w;
-            r.face(a - w, a + w, b + w2, 0xe61d33, .24f);
-            r.face(a - w, b - w2, b + w2, 0xff3330, .22f);
+            r.face(a - w, a + w, b + w2, mix(suit_.scarf, Ink, .1f), .24f);
+            r.face(a - w, b - w2, b + w2, suit_.scarf, .22f);
         }
     }
+    headpiece(r, head, yaw, suit_);
     if (shield) {
         for (int j = 0; j < 7; ++j) {
             auto a = j * .898f + time_ * 2.1f;
             auto p = head + forward(a) * 1.03f + Up * (.28f + .29f * std::sin(2 * a));
             r.orb(p, { .07f, .097f, .07f }, 0x92ffff, 5, 2, 1);
-            r.sparkle(p, Aqua, .44f, 163);
+            r.sparkle(p, Aqua, .36f, 124);
         }
     }
 }
@@ -492,7 +529,10 @@ void Island::shadows(const Survival& game)
 
 void Island::effect(Event type, Vec3 pos, float t)
 {
-    auto color = type == Event::Mine ? Aqua : type == Event::Hit ? Coral : Gold;
+    auto color = type == Event::Hatch                 ? 0xd98fff
+        : type == Event::Mine || type == Event::Glide ? Aqua
+        : type == Event::Hit                          ? Coral
+                                                      : Gold;
     bursts_.push_back({ pos, t, color });
 }
 
@@ -505,6 +545,20 @@ void Island::particles()
             auto center = b.p + forward(k * 2.4f) * (t * (1.2f + .45f * (k % 5)))
                 + Up * t * (3.f + .68f * (k % 6) - 6 * t);
             r.sparkle(center, b.color, .25f * (1 - t), 190, true);
+        }
+    }
+    // Falling petals and ice crystals stay in world space as the camera turns.
+    for (int i = 0; i < 510; ++i) {
+        float season = i % 2 ? 1.f : -1.f;
+        Vec3 p { season * (12.f + std::fmod(i * 11.563f, 24.f)), 0, std::fmod(i * 23.19f, 63.f) - 31.5f };
+        p.x += .74f * std::sin(time_ + i);
+        p.y = ground(p.x, p.z) + 7 - std::fmod(time_ * (.59f + .17f * (i % 3)) + i * 2.146f, 7.f);
+        if (!r.visible(p, .2f) || distance(p, r.eye) > 29) continue;
+        if (season > 0)
+            r.sparkle(p, 0xd8ffff, .119f, 142);
+        else {
+            Vec3 edge = forward(time_ * 3 + i) * .098f;
+            r.face(p - edge, p + r.side * .082f + Up * .04f, p + edge, 0xffacca, .6f);
         }
     }
     for (int i = 0; i < 97; ++i) {
@@ -528,28 +582,40 @@ void Island::showcase()
     for (auto point : body)
         r.disc(point, .46f, .44f, 0x182a25, 68);
     snake(body, -2.37f + .067f * std::sin(time_), false, false);
-    fruit({ -.03f, 2.02f, 11.9f }, .66f, false);
+    starGem(r, { -.15f, 2.67f + .06f * sway, 11.9f }, .46f, time_);
+    drawNova(r, { .205f + .035f * sway, 3.83f + .05f * std::sin(2.3f * time_), 11.24f }, 2.53f, .76f, time_);
     crystal(onGround(3.3f, 12.1f), .73f);
 }
 
-void Island::draw(const Survival& game, float time, float yaw, float zoom, bool preview)
+void Island::draw(const Survival& game, float time, float yaw, float zoom, bool preview, std::size_t outfit,
+    const PhotoLens* lens)
 {
+    suit_ = Outfits.at(outfit);
     time_ = time;
     preview_ = preview;
-    float night = preview ? 0 : nightLevel(game.phase());
-    float dusk = preview ? .20f : smooth((game.phase() - 31) / 10) * smooth((49 - game.phase()) / 7);
-    auto f = forward(yaw);
+    float night = preview ? .82f : nightLevel(game.phase());
+    float dusk = preview ? .74f : smooth((game.phase() - 31) / 10) * smooth((49 - game.phase()) / 7);
+    auto f = forward(lens ? lens->yaw : yaw);
     Vec3 p = game.head();
     p.y = ground(p.x, p.z) + .61f + (p.y - ground(p.x, p.z) - .48f) * .28f;
     if (preview) {
         r.begin({ -.17f + .07f * std::sin(time * .3f), 3.34f, 16.55f }, { 0, 2.46f, 10.2f }, 46, night, dusk);
+    } else if (lens) {
+        Vec3 target = game.head() + Up * .29f;
+        Vec3 from = target - f * (lens->distance * std::cos(lens->pitch))
+            + Up * (lens->distance * std::sin(lens->pitch));
+        from.y = std::max(from.y, std::max(.58f, ground(from.x, from.z) + .56f));
+        r.begin(from, target, 52, night, dusk);
     } else {
         auto from = p - f * (8.65f * zoom) + Up * (4.75f * zoom);
         auto look = p + f * 4.55f;
         r.begin(from, look, 58, night, dusk);
     }
-    for (const auto& camp : game.fires)
-        r.light(camp.pos + Up);
+    if (preview)
+        r.light({ 1.1f, 5.f, 17.36f });
+    else
+        for (const auto& camp : game.fires)
+            r.light(camp.pos + Up);
     sky();
     landscape();
     shadows(game);
@@ -563,6 +629,19 @@ void Island::draw(const Survival& game, float time, float yaw, float zoom, bool 
         // Lower foreground props along the sightline. Measuring from the snake
         // keeps its head visible even while orbiting at different zoom levels.
         float size = node.size;
+        if (lens) {
+            // A low orbit can pass through a tree or an apple. Hide anything
+            // touching the lens, then ease it back in outside the portrait.
+            float separation = flatDistance(v, r.eye);
+            float near = node.kind == Kind::Tree ? 2.4f : 1.2f;
+            if (r.eye.y < v.y + (node.kind == Kind::Tree ? 7.f : 2.2f)) {
+                if (separation < near) continue;
+                size *= smooth((separation - near) / .9f);
+            }
+            float ahead = dot(v - game.head(), f);
+            float side = std::abs(dot(v - game.head(), r.side));
+            if (ahead < -.64f && side < 1.66f && lens->pitch < .48f) continue;
+        }
         if (!preview && (node.kind == Kind::Tree || node.kind == Kind::Ore)) {
             float side = std::abs(dot(v - p, r.side));
             float ahead = dot(v - p, f);
@@ -581,17 +660,27 @@ void Island::draw(const Survival& game, float time, float yaw, float zoom, bool 
             crystal(v, size);
             break;
         default:
-            fruit(v, node.size, node.kind == Kind::Golden);
+            fruit(v, size, node.kind == Kind::Golden);
             break;
         }
     }
     if (preview)
         showcase();
     else {
+        for (std::size_t i = 0; i < game.stars.size(); ++i)
+            shrine(r, game.stars[i], time, (game.starMask & (1u << i)) != 0);
         for (const auto& w : game.wolves)
             wolf(w);
         for (const auto& camp : game.fires)
             fire(camp.pos, 1.f);
+        if (game.gliding()) wings(r, game.body[1], game.yaw, time, suit_.spots);
+        if (game.hasCompanion()) {
+            Vec3 pet = game.head() + right(game.yaw) * (game.gliding() ? 2.75f : 1.62f)
+                + Up * (1.57f + .19f * std::sin(3 * time))
+                - forward(game.yaw) * (.9f + .24f * std::cos(time));
+            pet.y = std::max(pet.y, ground(pet.x, pet.z) + 1.f);
+            drawNova(r, pet, game.yaw - .91f + .34f * std::sin(time * 1.7f), .89f, time);
+        }
         snake(game.body, game.yaw, game.shield, game.hurt > 0 && std::sin(time * 24) > 0);
     }
     particles();

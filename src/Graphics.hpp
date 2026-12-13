@@ -4,6 +4,7 @@
 #include <SDL_ttf.h>
 
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -40,6 +41,7 @@ public:
     void blit(SDL_Texture* image, SDL_Rect rect, double angle = 0, SDL_RendererFlip flip = SDL_FLIP_NONE);
     Texture texture(SDL_Surface* surface);
     Texture streaming(int width, int height);
+    bool savePhoto(const std::filesystem::path& path, const std::function<void()>& draw);
     void glow(int x, int y, int radius, Color color, int opacity);
     void sparkle(int x, int y, int size, Color color);
     int text(const std::string& str, int x, int y, int size, Color color = Ivory, Align align = Align::Left,

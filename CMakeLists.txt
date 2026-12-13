@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(SnakecraftCpp
-    VERSION 2.0.0
+    VERSION 2.1.0
     DESCRIPTION "Three-dimensional Snake survival with a classic arcade mode"
     LANGUAGES CXX
 )
@@ -53,6 +53,9 @@ if(SNAKECRAFT_BUILD_DESKTOP)
             src/Audio.cpp
             src/Expedition.cpp
             src/Island.cpp
+            src/Starfall.cpp
+            src/Studio.cpp
+            src/Nova.cpp
             src/Raster.cpp
             src/SurvivalUI.cpp
             src/Graphics.cpp
@@ -118,6 +121,10 @@ if(BUILD_TESTING)
     add_executable(survival_tests tests/test_survival.cpp)
     target_link_libraries(survival_tests PRIVATE snakecraft_core)
     add_test(NAME survival_mechanics COMMAND survival_tests)
+
+    add_executable(starfall_tests tests/test_starfall.cpp)
+    target_link_libraries(starfall_tests PRIVATE snakecraft_core)
+    add_test(NAME starfall_quest COMMAND starfall_tests)
 
     if(TARGET snakecraft_app)
         add_executable(expedition_tests tests/test_expedition.cpp)
