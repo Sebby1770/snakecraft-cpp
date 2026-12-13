@@ -39,6 +39,11 @@ Expedition::Expedition(SDL_Window* window, Canvas& canvas, const std::filesystem
             if (wearing < Outfits.size() && unlocked(wearing)) wearing_ = wearing;
         }
     }
+    for (int i = 0; i < int(records_.size()); ++i)
+        records_[i] = FlightRecord::load(data_, i);
+    if (std::all_of(records_.begin(), records_.end(), [](const auto& record) { return record.seconds > 0; }))
+        owned_ |= 1u << 6;
+    preferences >> showGhost_;
     initAudio();
 }
 
@@ -52,8 +57,9 @@ void Expedition::initAudio()
 
 void Expedition::storePreferences() const
 {
-    std::ofstream(data_ / OptionsFile) << music_ << ' ' << effects_ << ' ' << motion_ << ' ' << zoom_ << ' '
-                                       << best_ << ' ' << owned_ << ' ' << wearing_ << '\n';
+    std::ofstream(data_ / OptionsFile)
+        << music_ << ' ' << effects_ << ' ' << motion_ << ' ' << zoom_ << ' ' << best_ << ' ' << owned_ << ' '
+        << wearing_ << ' ' << showGhost_ << '\n';
 }
 
 void Expedition::unlockOutfits()
@@ -92,6 +98,8 @@ void Expedition::menu(Page next)
     input_ = { };
     input_.glide = keepFlight;
     if (next == Page::Home) {
+        rush_.reset();
+        sound_->setRacing(false);
         game_ = Survival(1770);
         angle_ = 0;
         island_.reset();
@@ -109,6 +117,8 @@ void Expedition::notify(std::string message)
 
 void Expedition::begin(Survival run)
 {
+    rush_.reset();
+    sound_->setRacing(false);
     menu(Page::Play);
     game_ = std::move(run);
     target_ = 0;
@@ -125,6 +135,34 @@ void Expedition::begin(Survival run)
 void Expedition::activate(Action action)
 {
     switch (action) {
+    case Action::Courses: {
+        int index = rush_ ? rush_->course : 0;
+        menu(Page::Courses);
+        focus_ = index;
+        coursePreview(index);
+        break;
+    }
+    case Action::RunA:
+    case Action::RunB:
+    case Action::RunC:
+        startRace(int(action) - int(Action::RunA));
+        break;
+    case Action::NextCourse:
+        startRace((rush_->course + 1) % int(RushCourses.size()));
+        break;
+    case Action::Ghost:
+        showGhost_ = !showGhost_;
+        storePreferences();
+        sound_->play(Cue::Select);
+        break;
+    case Action::Dash:
+        ready_ = false;
+        input_.dash = true;
+        break;
+    case Action::Jump:
+        ready_ = false;
+        input_.jump = true;
+        break;
     case Action::Growth:
         menu(Page::Growth);
         break;
@@ -194,7 +232,10 @@ void Expedition::activate(Action action)
         begin(Survival(seed_ ? *seed_ : std::random_device { }()));
         break;
     case Action::Retry:
-        begin(Survival(game_.seed));
+        if (rush_)
+            startRace(rush_->course);
+        else
+            begin(Survival(game_.seed));
         break;
     case Action::Load:
         if (auto run = Survival::load(data_ / Slot)) {
@@ -323,7 +364,16 @@ void Expedition::key(SDL_Keycode k, bool down)
             if (k == SDLK_TAB) return activate(Action::Atlas);
             if (k == SDLK_F5) return activate(Action::Save);
         }
-        if (page_ == Page::Play) {
+        if (page_ == Page::Play && (k == SDLK_LSHIFT || k == SDLK_RSHIFT)) return activate(Action::Dash);
+        if (rush_) {
+            if (k == SDLK_F5 || k == SDLK_F9 || k == SDLK_e || k == SDLK_b || k == SDLK_c || k == SDLK_x)
+                return;
+            if (k == SDLK_g) return activate(Action::Ghost);
+            if (k == SDLK_r && page_ != Page::Courses) return activate(Action::Retry);
+            if (k == SDLK_ESCAPE && page_ == Page::Courses) return activate(Action::Home);
+            if (k == SDLK_ESCAPE && page_ == Page::Finish) return activate(Action::Courses);
+        }
+        if (page_ == Page::Play && !rush_) {
             if (k == SDLK_u) return activate(Action::Growth);
             if (k == SDLK_t) return activate(Action::Market);
             if (k == SDLK_TAB) return activate(Action::Atlas);
@@ -502,6 +552,12 @@ void Expedition::event(const SDL_Event& e)
 void Expedition::cue(Event e)
 {
     switch (e) {
+    case Event::Dash:
+        sound_->play(Cue::Dash);
+        break;
+    case Event::Frenzy:
+        sound_->play(Cue::Frenzy);
+        break;
     case Event::Pulse:
         sound_->play(Cue::Pulse);
         break;
@@ -590,7 +646,7 @@ void Expedition::advance(double seconds)
     auto dt = float(seconds);
     clock_ += dt;
     if (page_ == Page::Home || page_ == Page::Play || page_ == Page::Wardrobe || page_ == Page::Growth
-        || page_ == Page::Market)
+        || page_ == Page::Market || page_ == Page::Courses || page_ == Page::Finish)
         time_ += dt;
     if (page_ == Page::Play && !orbit_) offset_ *= std::exp(-dt * 7);
     if (page_ != Page::Play || ready_) return;
@@ -606,14 +662,18 @@ void Expedition::advance(double seconds)
             simulationTime = std::max(dt, std::min(5.f * dt, safeTime));
         }
     }
-    game_.step(simulationTime, controls);
+    if (rush_)
+        raceStep(dt, controls);
+    else
+        game_.step(simulationTime, controls);
     if (rest_ && !canRest()) rest_ = false;
-    input_.pulse = input_.craft = input_.build = input_.jump = false;
+    input_.dash = input_.pulse = input_.craft = input_.build = input_.jump = false;
     float change = std::remainder(game_.yaw - angle_, 2 * Pi);
     angle_ = std::remainder(angle_ + change * (1 - std::exp(-dt * 11.f)), 2 * Pi);
     sound_->setNight(Island::nightLevel(game_.phase()));
     for (auto e : game_.events)
         cue(e);
+    if (rush_) return;
     if (game_.status != Status::Playing) {
         if (game_.score > best_) {
             best_ = game_.score;

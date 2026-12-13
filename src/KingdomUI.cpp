@@ -306,16 +306,14 @@ void Expedition::kingdomHud()
     int town = townAt(game_.head());
     int goal = r.form == Form::Hatchling ? EvolveXP : AscendXP;
     bool evolve = canEvolve(r) || canAscend(r);
-    glass({ 26, 215, 288, 92 });
-    coin(53, 241);
-    c_.text(to_string(r.coins), 74, 241, 26, Gold, Left, 51);
-    c_.text(r.ascended ? "Ascended" : to_string(r.xp) + " / " + to_string(goal) + " XP", 294, 241, 24, Aqua,
-        Right, 158);
-    c_.box({ 42, 258, 254, 5 }, Ink, 1);
-    c_.fill({ 42, 258, int(clamp01(float(r.xp) / goal) * 254), 5 }, evolve ? Gold : form.light);
-    hotkey(42, 283, "U", evolve ? (canEvolve(r) ? "Evolve!" : "Ascend!") : "Upgrades");
-    c_.text(form.name, 294, 283, 23, form.light, Right, 100);
-    buttons_.push_back({ { 26, 215, 288, 92 }, Action::Growth });
+    glass({ 24, 188, 282, 76 });
+    hotkey(40, 211, "U", evolve ? (canEvolve(r) ? "Evolve!" : "Ascend!") : "Upgrades");
+    c_.text(form.name, 286, 211, 24, form.light, Right, 110);
+    c_.box({ 41, 236, 131, 10 }, Ink, 2);
+    c_.fill({ 42, 237, int(clamp01(float(r.xp) / goal) * 129), 8 }, evolve ? Gold : form.light);
+    c_.text(r.ascended ? "Ascended" : to_string(r.xp) + " / " + to_string(goal) + " XP", 286, 241, 22,
+        evolve ? Gold : Aqua, Right, 108);
+    buttons_.push_back({ { 24, 188, 282, 76 }, Action::Growth });
 
     // The route can be changed on the full map. The market prompt takes
     // priority while the snake is in town, without discarding a chosen pin.

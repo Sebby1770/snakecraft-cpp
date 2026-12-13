@@ -7,7 +7,22 @@
 
 namespace snakecraft::wild {
 
-enum class Page { Home, Play, Paused, Wardrobe, Photo, Growth, Market, Atlas, Help, Options, End, Classic };
+enum class Page {
+    Home,
+    Play,
+    Paused,
+    Wardrobe,
+    Photo,
+    Growth,
+    Market,
+    Atlas,
+    Help,
+    Options,
+    End,
+    Courses,
+    Finish,
+    Classic
+};
 
 class Expedition {
 public:
@@ -19,10 +34,19 @@ public:
     bool running() const { return active_ && (!classic_ || classic_->running()); }
     Page page() const { return page_; }
     bool ready() const { return ready_; }
+    const SkyRush* race() const { return rush_ ? &*rush_ : nullptr; }
     const Survival& game() const { return game_; }
 
 private:
     enum class Action {
+        Courses,
+        RunA,
+        RunB,
+        RunC,
+        NextCourse,
+        Dash,
+        Ghost,
+        Jump,
         Growth,
         Market,
         Atlas,
@@ -86,6 +110,16 @@ private:
     void button(Action action, SDL_Rect rect, const std::string& label, Sprite icon = Sprite::Count,
         const std::string& value = "");
     void home();
+    void coursePreview(int index);
+    void startRace(int index);
+    void raceStep(float dt, Input input);
+    void raceHud();
+    void courseMenu();
+    void raceDialog();
+    void actions();
+    void badge(int x, int y, int medal);
+    const FlightRecord* ghost() const;
+    void crest(int x, int y, Color c);
     void wardrobe();
     static SDL_Rect swatch(std::size_t i);
     void photo();
@@ -125,6 +159,12 @@ private:
     World icons_;
     Island island_;
     Survival game_;
+    std::optional<SkyRush> rush_;
+    std::array<FlightRecord, RushCourses.size()> records_;
+    FlightRecord lap_;
+    bool newBest_ = false, showGhost_ = true;
+    float splitUntil_ = 0;
+    std::string split_;
     std::unique_ptr<Audio> sound_;
     std::unique_ptr<Adventure> classic_;
     Page page_ = Page::Home, parent_ = Page::Home;

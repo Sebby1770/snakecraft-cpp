@@ -89,6 +89,24 @@ void headpiece(Raster& r, Vec3 head, float yaw, const Outfit& suit)
             r.orb(origin + (Up + f) * .052f, { .064f, .067f, .065f }, Gold, 8, 5, .73f);
         }
         break;
+    case Trim::Aurora:
+        for (int sign : { -1, 1 }) {
+            for (int j = 0; j < 4; ++j) {
+                auto joint = local(.61f * sign, .30f - .08f * j, -.23f);
+                auto end = local(sign * (1.07f - .047f * j), .97f - .19f * j, -.64f - .075f * j);
+                auto ridge = (joint + end) * .5f;
+                r.pole(joint, ridge, .058f, .123f, j % 2 ? 0x916aff : 0x22fff1, 5, .85f);
+                r.pole(ridge, end, .124f, .006f, j % 2 ? 0xe3baff : 0xa7ffff, 5, 1);
+                r.sparkle(end, Aqua, .28f, 130, true);
+            }
+        }
+        for (int i = 0; i < 7; ++i) {
+            Vec3 p = local(.176f * (i - 3), .647f - .019f * std::abs(i - 3), .34f - .04f * std::abs(i - 3));
+            float size = i == 3 ? .113f : .055f;
+            r.orb(p, { size, .144f, size }, i == 3 ? 0xff90ff : Gold, 6, 3, .95f);
+            r.sparkle(p, 0xffb4ff, .25f, 120);
+        }
+        break;
     case Trim::Fins:
         for (int side : { -1, 1 }) {
             Vec3 anchor = local(side * .59f, .15f, -.21f);

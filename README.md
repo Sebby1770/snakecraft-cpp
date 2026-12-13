@@ -1,10 +1,12 @@
-# Snakecraft · Kingdoms
+# Snakecraft · Aurora
 
-Guide a growing snake through a 3D island of royal towers, cherry groves and icy rooftops. Help the snake towns, evolve your hatchling and challenge the King Cobra. Survive three nights to win, then keep exploring in endless survival.
+Glide between the rooftops of Crownspire, follow a trail of fruit through cherry groves and race under the northern lights. Watch the northern sky after dark for the flying whale.
 
 ![Under the aurora, a green snake and Nova look at a fallen star](docs/survival-title.png)
 
-The desktop game opens in **3D Survival**. Select **Classic 2D** for the pixel-art adventure. The terminal edition also plays Classic.
+- **3D Survival** · Help three snake towns, evolve your hatchling and take on the King Cobra. Survive three nights to win, then keep exploring in endless play.
+- **Sky Rush** · Race through 44 gates across three courses. Beat your own ghost and unlock the Aurora outfit.
+- **Classic 2D** · Mine, build and rewind in a pixel-art adventure. Classic also runs in the terminal.
 
 ## Play on macOS
 
@@ -30,6 +32,24 @@ cmake --build build --parallel
 
 Keep the adjacent `assets` directory with the Linux executable. The desktop edition includes its own font, a synthesized stereo soundtrack and sound effects. If there is no audio device, play continues silently.
 
+## Race in Sky Rush
+
+Select **Sky Rush** and choose a course. Hold **W** to sprint. Steer with **A / D** and brake with **S**. Follow the arrow to the next glowing ring. You can finish every course on the ground.
+
+![The first gates of Sunlit Run lead across a wildflower meadow toward Crownspire](docs/sky-rush.png)
+
+Every gate restores your stamina. Jump with **Space** just before a ring, then hold to glide through the centre gem for a **Perfect** and a short speed boost. Tap **Shift** to dash on the straights. Press **R** for an immediate retry.
+
+| Course | Gates | Gold | Silver | Bronze |
+| --- | ---: | ---: | ---: | ---: |
+| Sunlit Run | 10 | 14s | 19s | 30s |
+| Petal Drift | 14 | 18s | 25s | 39s |
+| Aurora Circuit | 20 | 26s | 36s | 55s |
+
+![An illuminated ring above the rooftops on Aurora Circuit](docs/aurora-circuit.png)
+
+After your first finish, race a ghost of your best run. A negative split means you're ahead at that gate. Press **G** to show or hide the ghost. Finish each course once, at any speed, to unlock **Aurora** in the Wardrobe.
+
 ## Your first night
 
 Choose **New Survival** and **hold E**. Stay on the straight path for about five seconds. You’ll gather two wood, a crystal, two apples and a fallen star. When you reach Crownspire, press **T** and then **Enter** to help Queen Saffron repair the gates. You now have enough XP to press **U** and pick your first evolution. Press **Esc** to leave the menu and **C** to craft a shield.
@@ -37,6 +57,8 @@ Choose **New Survival** and **hold E**. Stay on the straight path for about five
 ![The follow camera looks over a striped snake toward apples and crystal outcrops](docs/survival-3d.png)
 
 - **Forage during the day.** Steer with **A** and **D**. Apples help you grow and restore food and health. Golden apples give a bigger boost. If food runs out, you start losing health.
+- **Start a fruit frenzy.** Eat four apples with less than six seconds between bites. For the next eight seconds your snake gathers fruit within 5.5 metres, even in the air. Each pickup during the frenzy awards double coins and points.
+- **Dash through trouble.** Tap **Shift** for a burst of speed and brief protection. Rocks still deflect you. Brake to stop a dash early and watch the blue bar for the 2.2-second recharge.
 - **Watch your tail.** You can jump over rocks, wolves and your own body. Sprinting and jumping use stamina. Slow down to recover. A shield absorbs one impact.
 - **Make camp at dusk.** Each cycle has 47 seconds of daylight and 28 seconds of night. Gather two more wood, find open ground and press **B** to spend them on a 50-second fire. Hold **S** to stop in its glow. The safety timer tells you how long the fire will protect you. Hold **X** to rest at five times normal speed. Time returns to normal at dawn, when protection expires or when food gets low.
 - **Scan the island.** The minimap rotates with the camera. Large red and pink dots with dark rims mark enemies. Smaller dots mark fruit, trees and crystals. Hold **Z** to check behind you. More wolves hunt each night.
@@ -101,12 +123,15 @@ Open **Wardrobe** on the title or pause screen. Use **A / D** or click a swatch 
 | Stardust | Hatch Nova |
 | Sun King | Survive three nights |
 | Royal Cobra | Defeat the King Cobra |
+| Aurora | Finish all three Sky Rush courses |
+
+![Preview of Aurora’s turquoise scales, purple scarf and winged tiara](docs/aurora-outfit.png)
 
 ### Take a photo
 
 Press **H** during play to freeze the scene, even in midair. Drag or use the arrow keys to orbit. Use the wheel or **+ / −** to zoom and **Tab** to hide the controls. Press **Enter** for a clean 1440 × 810 PNG in `~/Pictures/Snakecraft`. Press **H** or **Esc** to resume.
 
-![A photo of the Stardust snake and Nova at camp under the northern lights](docs/survival-night.png)
+![Sprout by the campfire beneath the northern lights](docs/survival-night.png)
 
 ### Survival controls
 
@@ -117,6 +142,7 @@ Press **H** during play to freeze the scene, even in midair. Drag or use the arr
 | W or Up | Hold to sprint |
 | S or Down | Hold to brake to a stop |
 | Space | Tap to jump or hold to glide |
+| Shift | Dash |
 | K | Pulse to hit and stun nearby enemies |
 | T | Open or close the market while on the ground in town |
 | U | Buy upgrades, evolve or ascend |
@@ -134,7 +160,7 @@ Press **H** during play to freeze the scene, even in midair. Drag or use the arr
 | F or F11 | Toggle fullscreen |
 | Q | Quit |
 
-You can click the upgrade, map, market, pulse, crafting, camera and pause controls. The game pauses when the window loses focus. Settings include reduced motion, camera distance and separate switches for music and sound effects.
+You can click the upgrade, map, market, jump, dash, pulse, crafting, camera and pause controls. The game pauses when the window loses focus. Settings include reduced motion, camera distance and separate switches for music and sound effects.
 
 ## Classic 2D
 
@@ -185,7 +211,9 @@ Both editions support `--seed 1770` for repeatable runs on the same build.
 
 ## Saves and preferences
 
-**Survival** uses a manual save slot at `~/.snakecraft/survival.txt`. Press **F5** before quitting, then choose **Continue** when you return. Loading starts with the clock stopped until you move. The save includes your snake, supplies, campfires, stars, enemies, town visits, quests, coins, XP, upgrades and evolution. These carry into endless play. Starting a new run resets them. Kingdoms loads 2.0 and 2.1 saves, crediting past fruit at the regular apple rate because those saves only recorded the total. Saving again writes the 3.0 format, which older versions cannot read. The best score, outfit unlocks and settings live in `~/.snakecraft/survival-settings.txt`.
+**Survival** uses a manual save slot at `~/.snakecraft/survival.txt`. Press **F5** before quitting, then choose **Continue** when you return. Loading starts with the clock stopped until you move. The save includes your snake, supplies, campfires, stars, enemies, town visits, quests, coins, XP, upgrades and evolution. These carry into endless play. Starting a new run resets them. Aurora loads Survival saves from 2.0, 2.1 and 3.0. Older runs that only recorded the fruit total receive credit at the regular apple rate. Saving again writes the 4.0 format, including the dash, fruit chain and frenzy timers. Copy your old save before using **F5** if you plan to play that run in an earlier release. The best score, outfit unlocks and settings live in `~/.snakecraft/survival-settings.txt`.
+
+**Sky Rush** saves your personal best, gate times and up to ten minutes of ghost positions locally in `~/.snakecraft/sky-rush-1.txt`, `sky-rush-2.txt` and `sky-rush-3.txt`. Racing leaves your Survival slot alone. **F5** and **F9** are disabled during races.
 
 The desktop and terminal versions of **Classic** share one manual save slot at `~/.snakecraft/savegame.txt` and a leaderboard at `~/.snakecraft/highscores.txt`. The desktop edition remembers preferences in `~/.snakecraft/settings.txt`. Saving replaces the previous slot. Select **Continue** on the title screen to resume. The rewind history stays in memory only.
 
@@ -197,9 +225,9 @@ Version 1 Classic saves load with defaults for fields the previous format omitte
 ctest --test-dir build --output-on-failure
 ```
 
-One test steers through all three settlements, completes the gate quest, evolves, upgrades Pulse, defeats the King Cobra and ascends using earned XP. Another hatches Nova and checks that she collects distant fruit. The simulation tests cover terrain, movement, jumping, hunger, crafting, wolf encounters, victory, endless play and save recovery. Desktop tests use SDL’s dummy video and audio drivers and temporary data to check menus, camera controls, gameplay, focus loss, outfit selection, reloading and the pixels of exported photos. Classic has its own simulation and desktop tests.
+One test steers through all three settlements, completes the gate quest, evolves, upgrades Pulse, defeats the King Cobra and ascends using earned XP. Another hatches Nova and checks that she collects distant fruit. The simulation tests cover terrain, movement, jumping, hunger, crafting, wolf encounters, victory, endless play and save recovery. Desktop tests use SDL’s dummy video and audio drivers and temporary data to check menus, camera controls, gameplay, focus loss, outfit selection, reloading and the pixels of exported photos. Sky Rush tests drive all three courses, check medals, reload personal bests, toggle the ghost and unlock the Aurora outfit. Tests also cover dash collisions, fruit chains, save migration and damaged replay files. Classic has its own simulation and desktop tests.
 
-Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Other scenes include `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
+Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Other scenes include `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
 
 ```sh
 SDL_VIDEODRIVER=dummy ./build/Snakecraft.app/Contents/MacOS/Snakecraft --scene title --screenshot build/title.png
@@ -207,4 +235,4 @@ SDL_VIDEODRIVER=dummy ./build/Snakecraft.app/Contents/MacOS/Snakecraft --scene t
 
 ## Artwork and licenses
 
-The [island](src/Island.cpp), [towns and their residents](src/Settlements.cpp), [enemies](src/Creatures.cpp) and [evolutions](src/Evolution.cpp) are built from meshes and drawn with a [software renderer](src/Raster.cpp). The [Classic title illustration](docs/title-art.md) was generated for Snakecraft. The logo, [sprite artwork](src/Sprites.hpp), terrain, effects and [music](src/Audio.cpp) are drawn or synthesized by the game. The bundled [Jersey 10](https://github.com/google/fonts/tree/main/ofl/jersey10) font by Sarah Cadigan-Fried is distributed under the [SIL Open Font License](assets/OFL.txt). The game code is [MIT licensed](LICENSE).
+The [island](src/Island.cpp), [towns and their residents](src/Settlements.cpp), [enemies](src/Creatures.cpp) and [evolutions](src/Evolution.cpp) are built from meshes and drawn with a [software renderer](src/Raster.cpp). The renderer smooths edges and lights the snake’s scales, with soft shadows under trees and light spilling from the [gates](src/FlightFX.cpp). Look for [sunshowers and rainbows](src/Weather.cpp) in the afternoon. The [Classic title illustration](docs/title-art.md) was generated for Snakecraft. The logo, [sprite artwork](src/Sprites.hpp), terrain, effects and [music](src/Audio.cpp) are drawn or synthesized by the game. The bundled [Jersey 10](https://github.com/google/fonts/tree/main/ofl/jersey10) font by Sarah Cadigan-Fried is distributed under the [SIL Open Font License](assets/OFL.txt). The game code is [MIT licensed](LICENSE).
