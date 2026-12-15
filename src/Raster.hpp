@@ -58,6 +58,8 @@ private:
     struct LightSample {
         float intensity, bloom;
     };
+    static constexpr int ShadowSize = 256;
+    std::vector<float> shadows_;
     std::vector<LightSample> ambient_;
     std::vector<Uint32> resolved_;
     Canvas& canvas_;

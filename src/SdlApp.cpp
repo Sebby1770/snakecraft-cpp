@@ -85,8 +85,20 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
             app.advance(1. / 30.);
     };
     app.advance(1.);
-    if (opts.scene == "courses" || opts.scene == "rush" || opts.scene == "petal" || opts.scene == "aurora") {
-        select(1);
+    if (opts.scene == "story" || opts.scene == "book" || opts.scene == "journey") {
+        select(0);
+        if (opts.scene != "book") {
+            select(0);
+            if (opts.scene == "journey") {
+                for (int i = 0; i < 5; ++i)
+                    key(SDLK_RETURN);
+                key(SDLK_w);
+            }
+            run(18);
+        }
+    } else if (opts.scene == "courses" || opts.scene == "rush" || opts.scene == "petal"
+        || opts.scene == "aurora") {
+        select(2);
         if (opts.scene != "courses") {
             select(opts.scene == "petal" ? 1 : opts.scene == "aurora" ? 2 : 0);
             key(SDLK_w);
@@ -95,21 +107,21 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
             run(5);
         }
     } else if (opts.scene == "dash") {
-        select(0);
+        select(1);
         key(SDLK_e);
         run(51);
         key(SDLK_LSHIFT);
         run(5);
     } else if (opts.scene == "wardrobe" || opts.scene == "outfit") {
-        select(2);
+        select(3);
         key(opts.scene == "outfit" ? SDLK_LEFT : SDLK_RIGHT);
     } else if (opts.scene == "guide" || opts.scene == "settings")
-        select(opts.scene == "guide" ? 3 : 4);
+        select(opts.scene == "guide" ? 4 : 5);
     else if (opts.scene == "classic" || opts.scene == "scores") {
-        select(5);
+        select(6);
         if (opts.scene == "scores") select(2);
     } else if (opts.scene != "title") {
-        select(0);
+        select(1);
         if (opts.scene == "capital" || opts.scene == "market" || opts.scene == "evolution"
             || opts.scene == "atlas") {
             key(SDLK_e);

@@ -121,6 +121,7 @@ public:
 
 private:
     friend struct SkyRush;
+    friend struct Whalesong;
     void populate();
     void updateRealm(float dt, bool pulse);
     void castPulse();
@@ -133,7 +134,7 @@ private:
     void placeStars();
     void collectStar();
     void simulate(float dt, Input input);
-    void move(float dt, Input input);
+    void move(float dt, Input input, float skyHeight = 0);
     void gather();
     void build();
     void encounter(float dt);

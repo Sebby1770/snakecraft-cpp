@@ -99,7 +99,7 @@ void play(Expedition& app, SDL_Renderer* renderer, const fs::path& data)
     };
 
     page(Page::Home, "Expected Survival home screen");
-    int row = 1; // Sky Rush follows New Survival.
+    int row = 2; // Sky Rush follows New Survival.
     for (auto target : { Page::Wardrobe, Page::Help, Page::Options, Page::Classic }) {
         ++row;
         for (int i = 0; i < row; ++i)
@@ -120,6 +120,7 @@ void play(Expedition& app, SDL_Renderer* renderer, const fs::path& data)
             require(view(app, renderer, portrait) == lagoon, "Equipped outfit should appear on the title");
             press(SDLK_DOWN);
             press(SDLK_DOWN);
+            press(SDLK_DOWN);
             press(SDLK_RETURN);
             page(Page::Wardrobe, "Reopen wardrobe");
             press(SDLK_d);
@@ -129,6 +130,7 @@ void play(Expedition& app, SDL_Renderer* renderer, const fs::path& data)
         press(SDLK_ESCAPE);
         page(Page::Home, "Escape should return to Survival");
     }
+    press(SDLK_DOWN);
     press(SDLK_RETURN);
     page(Page::Play, "New Survival should launch the island");
     frames(30);

@@ -40,7 +40,8 @@ float square(float x)
 }
 
 Raster::Raster(Canvas& canvas)
-    : ambient_(GridWidth * GridHeight)
+    : shadows_(ShadowSize * ShadowSize)
+    , ambient_(GridWidth * GridHeight)
     , resolved_(Width * Height)
     , canvas_(canvas)
     , frame_(canvas.streaming(Width, Height))
@@ -55,22 +56,24 @@ void Raster::begin(Vec3 from, Vec3 look, float fov, float night, float sunfall)
     eye = from;
     aim = normalized(look - from);
     side = normalized(cross(aim, Up));
+    if (length(side) < .5f) side = { 1, 0, 0 };
     up = cross(side, aim);
     focus_ = Height * .5f / std::tan(fov * Pi / 360.f);
     darkness = night;
     dusk = sunfall;
-    sun_ = normalized({ -.62f, .86f - .46f * dusk, .34f });
+    // Project long, oblique shadows at sundown.
+    sun_ = normalized({ .47f, .96f - .38f * dusk, -.71f });
     // Soft camera-side fill keeps faces readable while orbiting.
     key_ = normalized(up * .72f - side * .71f - aim * .52f);
-    mist_ = channels(mix(mix(0xa4defa, 0xffaa9b, dusk), 0x494583, night));
-    horizon = mix(mix(0xfff9d9, 0xffb57e, dusk), 0x8853a8, night);
-    Color sky = mix(mix(0x318ee5, 0x746ac2, dusk), 0x101539, night);
-    Color mid = mix(mix(0x7ce4f5, 0xfc92a3, dusk), 0x233778, night);
-    const float skyline = Height * .5f + focus_ * aim.y / up.y;
+    mist_ = channels(mix(mix(0x8ce2f4, 0xff9279, dusk), 0x423c9e, night));
+    horizon = mix(mix(0xfff3bc, 0xffd36f, dusk), 0x9b4bb5, night);
+    Color sky = mix(mix(0x0857cf, 0x4935a2, dusk), 0x050932, night);
+    Color mid = mix(mix(0x44d2ff, 0xff737f, dusk), 0x1b256e, night);
+    const float skyline = Height * .5f + focus_ * aim.y / std::max(up.y, .01f);
     for (int y = 0; y < Height; ++y) {
-        float high = clamp01((skyline - y) / (.44f * Height));
+        float high = clamp01((skyline - y) / (.36f * Height));
         auto c =
-            high < .32f ? mix(horizon, mid, std::sqrt(high / .32f)) : mix(mid, sky, (high - .32f) / .68f);
+            high < .26f ? mix(horizon, mid, std::sqrt(high / .26f)) : mix(mid, sky, (high - .26f) / .74f);
         std::fill_n(pixels_.data() + y * Width, Width, rgba(c));
     }
     std::fill(depth_.begin(), depth_.end(), 0.f);
@@ -82,7 +85,7 @@ void Raster::begin(Vec3 from, Vec3 look, float fov, float night, float sunfall)
 void Raster::aurora(float seconds)
 {
     // Two curtains of light rise at different speeds, fixed in world space.
-    const float skyline = Height * .5f + focus_ * aim.y / up.y;
+    const float skyline = Height * .5f + focus_ * aim.y / std::max(up.y, .01f);
     if (darkness <= .32f || skyline < 1) return;
     const float strength = clamp01((darkness - .32f) * 2.16f);
     const float yaw = std::atan2(aim.x, -aim.z);
@@ -95,15 +98,16 @@ void Raster::aurora(float seconds)
             float length = focus_ * (.197f + .056f * std::cos(2 * t));
             float flame =
                 .79f + .13f * std::sin(theta * 157 + seconds * .63f) + .08f * std::sin(theta * 269 - seconds);
-            Color light = mix(k ? 0x5073ff : 0x2effbc, k ? 0xe348ff : 0x1e9fff,
+            Color light = mix(k ? 0x6163ff : 0x15ff92, k ? 0xec2eff : 0x00ccff,
                 .5f + .48f * std::sin(theta * 5 + seconds * .23f));
             Vec3 core = channels(light);
             Vec3 tip = channels(k ? 0x582dce : 0x8259ff);
-            float gain = strength * flame * (k ? .34f : .8f);
+            float gain = strength * flame * (k ? .51f : .93f);
             for (int y = std::max(0, int(low - length)); y < std::min(Height, int(low + length * .19f));
                 ++y) {
                 float h = (low - y) / length;
                 float weight = gain * square(clamp01(1 - std::max(h, -6 * h)));
+                weight += gain * .18f * clamp01(1 - std::abs(h) * 36);
                 auto& pixel = pixels_[x + y * Width];
                 auto hue = core + (tip - core) * clamp01(h * 1.85f);
                 auto src = channels(pixel);
@@ -151,12 +155,12 @@ Vec3 Raster::lightSurface(Color base, Vec3 n, Vec3 p, float emission, float dept
 
     // Cool hemispheric skylight, warm direct sun and local bounce from fires.
     const auto albedo = channels(base);
-    Vec3 factor { .34f + .28f * sky + .62f * diffuse, .42f + .26f * sky + .48f * diffuse,
-        .62f + .16f * sky + .28f * diffuse };
-    factor.x *= (1 + .15f * dusk) * (1 - .71f * darkness);
-    factor.y *= (1 - .15f * dusk) * (1 - .58f * darkness);
-    factor.z *= (1 - .23f * dusk) * (1 - .31f * darkness);
-    Vec3 shine { 3 + 4 * darkness, 4 + 7 * darkness, 9 + 14 * darkness };
+    Vec3 factor { .34f + .21f * sky + .8f * diffuse, .36f + .31f * sky + .52f * diffuse,
+        .54f + .32f * sky + .19f * diffuse };
+    factor.x *= (1 + .28f * dusk * diffuse) * (1 - .73f * darkness);
+    factor.y *= (1 - .16f * dusk) * (1 - .57f * darkness);
+    factor.z *= (1 - .26f * dusk * diffuse) * (1 - .17f * darkness);
+    Vec3 shine { 2 + 3 * darkness, 5 + 6 * darkness, 15 + 13 * darkness };
     if (polished && emission < .98f) {
         // Smooth ellipsoids and the snake's curved spine take a broad key
         // highlight and a thin reflected edge, even in a moonlit portrait.
@@ -165,12 +169,14 @@ Vec3 Raster::lightSurface(Color base, Vec3 n, Vec3 p, float emission, float dept
         float key = clamp01(dot(n, key_));
         float highlight = clamp01(dot(n, normalized(key_ + view)));
         float specular = square(square(square(highlight)));
-        float fill = .45f + .55f * clamp01((emission - .3f) / .35f);
-        Vec3 studio { .46f + .21f * sky + .6f * key, .49f + .19f * sky + .53f * key,
-            .64f + .17f * sky + .3f * key };
-        factor += (studio - factor) * (fill * (.89f - .44f * darkness * (1 - fill)));
+        float fill = .44f + .56f * clamp01((emission - .075f) / .46f);
+        Vec3 studio { .46f + .23f * sky + .68f * key, .43f + .29f * sky + .53f * key,
+            .58f + .21f * sky + .32f * key };
+        factor += (studio - factor) * (fill * (.91f - .37f * darkness * (1 - fill)));
         shine += Vec3 { 1, .95f, .74f } * (11 * specular + 35 * square(square(specular)));
-        shine += Vec3 { .56f, .91f, 1 } * (rim * (7 + 66 * sky));
+        Vec3 bounce = Vec3 { 1, .88f, .44f } + Vec3 { -.79f, .016f, .56f } * darkness;
+        shine += Vec3 { .42f, .92f, 1 } * (rim * (12 + 81 * sky));
+        shine += bounce * (diffuse * (9 + 107 * rim));
         fire *= .32f;
         emission *= .12f;
     }
@@ -179,9 +185,10 @@ Vec3 Raster::lightSurface(Color base, Vec3 n, Vec3 p, float emission, float dept
     Vec3 surface { albedo.x * factor.x, albedo.y * factor.y, albedo.z * factor.z };
     surface += shine;
     surface += (albedo - surface) * emission;
-    float t = std::max(0.f, depth - 8);
-    float haze = t / (t + 36.f - 10 * darkness);
-    return surface + (mist_ - surface) * (haze * (1 - .87f * emission));
+    float t = std::max(0.f, depth - 6);
+    float haze = t * (t + 17.f) / (t * (t + 17.f) + 905.f - 221 * darkness);
+    float low = clamp01(.86f - .065f * p.y);
+    return surface + (mist_ - surface) * (haze * (.52f + .35f * low) * (1 - .93f * emission));
 }
 
 void Raster::face(Vec3 a, Vec3 b, Vec3 c, Color color, float emission)
@@ -267,7 +274,7 @@ template <class Span> void scan(Vec3 a, Vec3 b, Vec3 c, Span draw)
 
 void Raster::triangle(Vec3 a, Vec3 b, Vec3 c, Color color, int opacity)
 {
-    const auto pixel = rgba(color);
+    const auto pixel = 0xff000000 | color;
     scan(a, b, c, [&](int y, int lo, int hi, float z, float dz) {
         int row = y * Width;
         if (opacity == 255) {
@@ -358,9 +365,12 @@ void Raster::orb(Vec3 p, Vec3 size, Color color, int sides, int rings, float emi
     if (!visible(p, radius)) return;
     // Avoid sub-pixel tessellation on distant details.
     float depth = dot(p - eye, aim);
-    if (depth > 0 && radius * focus_ < depth * 3.f) {
-        sides = std::min(sides, 6);
+    if (depth > 0 && radius * focus_ < depth * 5.f) {
+        sides = std::min(sides, 5);
         rings = std::min(rings, 3);
+    } else if (depth > 0 && radius * focus_ < depth * 10.f) {
+        sides = std::min(sides, 8);
+        rings = std::min(rings, 4);
     }
     sides = std::clamp(sides, 3, MaxSides);
     auto& dirs = circle[sides];
@@ -406,9 +416,11 @@ void Raster::orb(Vec3 p, Vec3 size, Color color, int sides, int rings, float emi
 
 void Raster::pole(Vec3 a, Vec3 b, float ra, float rb, Color color, int sides, float emission)
 {
+    Vec3 span = b - a;
+    if (!visible((a + b) * .5f, .5f * length(span) + std::max(ra, rb))) return;
     sides = std::clamp(sides, 3, MaxSides);
     auto& dirs = circle[sides];
-    Vec3 axis = normalized(b - a);
+    Vec3 axis = normalized(span);
     Vec3 x = normalized(cross(axis, std::abs(axis.y) > .9f ? Vec3 { 0, 0, 1 } : Up));
     Vec3 z = cross(axis, x), lo { }, hi { };
     const bool base = ra > 0 && dot(axis, eye - a) < 0;
@@ -466,6 +478,59 @@ Uint32 smoothStep(const Uint32* pixel)
 
 void Raster::resolve()
 {
+    // Project visible surfaces onto a world-aligned grid perpendicular to
+    // the sunlight. Each column remembers the highest light blocker. Snapping
+    // to whole texels keeps this shadow field stable through camera turns.
+    constexpr float scale = 6.f;
+    const float sx = sun_.x / sun_.y, sz = sun_.z / sun_.y;
+    const float ox = ShadowSize * .5f - std::floor((eye.x + 11 * aim.x) * scale);
+    const float oz = ShadowSize * .5f - std::floor((eye.z + 11 * aim.z) * scale);
+    auto projectSun = [&](Vec3 v) {
+        return Vec3 { scale * (v.x - v.y * sx), v.y, scale * (v.z - v.y * sz) };
+    };
+    Vec3 origin = projectSun(eye) + Vec3 { ox, 0, oz };
+    Vec3 across = projectSun(side) * (3 / focus_), down = projectSun(-up) * (3 / focus_);
+    Vec3 first = projectSun(aim) - across * (GridWidth * .5f - .5f) - down * (GridHeight * .5f - .5f);
+    auto lightCoord = [&](int x, int y, float inv) { return origin + (first + across * x + down * y) / inv; };
+    std::fill(shadows_.begin(), shadows_.end(), -100.f);
+    for (int y = 0; y < GridHeight; ++y) {
+        for (int x = 0; x < GridWidth; ++x) {
+            float z = depth_[(3 * y + 1) * Width + 3 * x + 1];
+            if (z < .027f) continue;
+            auto p = lightCoord(x, y, z);
+            if (p.x < 0 || p.z < 0 || p.x >= ShadowSize || p.z >= ShadowSize) continue;
+            auto& blocker = shadows_[int(p.z) * ShadowSize + int(p.x)];
+            blocker = std::max(blocker, p.y);
+        }
+    }
+
+    // Scattered sunlight passes through gaps between the trees. Sample along
+    // radial sightlines towards the brightest distant light on a coarse grid.
+    Vec3 source { };
+    for (const auto& light : glows_)
+        if (light.radius > 20 && dot(light.p - eye, aim) > 55) source = project(light.p) / 3.f;
+    float edge = std::min({ source.x, source.y, GridWidth - source.x, GridHeight - source.y });
+    float sunGain = source.z > 0 ? clamp01((edge + 28) * .025f) * (1.f + .29f * dusk - .65f * darkness) : 0;
+    auto scatter = [&](int x, int y, float depth) {
+        float dx = x - source.x, dy = y - source.y;
+        float d2 = dx * dx + dy * dy;
+        if (d2 > 54000.f || sunGain == 0) return 0.f;
+        float distanceGain = square(clamp01(1 - d2 / 54000.f));
+        float glow = 66.f / (1.f + d2 * .0013f);
+        float light = 0;
+        for (int i = 0; i < 12; ++i) {
+            float u = .12f + .066f * i;
+            int sx = std::clamp(int((x - u * dx) * 3), 0, Width - 1);
+            int sy = std::clamp(int((y - u * dy) * 3), 0, Height - 1);
+            float block = depth_[sy * Width + sx];
+            light += clamp01(2.44f - block * 78.f);
+        }
+        float sun = square(light / 12);
+        // Keep the moon's markings visible under the glow.
+        float lunar = 1.f - darkness * (1.f - clamp01((d2 - 245) / 340));
+        return lunar * sunGain * distanceGain * (glow + 102 * sun) * clamp01(1.19f - depth * 4.2f);
+    };
+
     // Use opposite pairs of reciprocal-depth samples. Planes give zero
     // curvature, while a nearby tree trunk meeting the ground occludes light.
     // Evaluate this low-frequency lighting at one third of frame resolution.
@@ -488,14 +553,31 @@ void Raster::resolve()
                     pair(18, w) + pair(18 * Width, w) + pair(Width * 13 + 13, w) + pair(Width * 13 - 13, w);
                 int margin = std::min({ x, y, GridWidth - 1 - x, GridHeight - 1 - y });
                 float weight = clamp01((margin - 6) * .15f) * clamp01((center - .025f) * 36);
-                occlusion = (contact * .052f + ambient * .048f) * weight;
+                occlusion = (contact * .063f + ambient * .059f) * weight;
+                Vec3 p = lightCoord(x, y, center);
+                if (p.y < 4.6f && p.x >= 2 && p.z >= 2 && p.x < ShadowSize - 2 && p.z < ShadowSize - 2) {
+                    // Bilinear sampling softens contacts at the texel boundaries.
+                    int ax = int(p.x - .5f), az = int(p.z - .5f);
+                    float fx = p.x - ax - .5f, fz = p.z - az - .5f;
+                    const auto* block = &shadows_[az * ShadowSize + ax];
+                    auto tap = [&](int i) { return clamp01((block[i] - p.y - .26f) * 1.07f); };
+                    auto ray = [&](int i) {
+                        float a = tap(i) * (1 - fx) + tap(i + 1) * fx;
+                        float b = tap(i + ShadowSize) * (1 - fx) + tap(i + ShadowSize + 1) * fx;
+                        return a + (b - a) * fz;
+                    };
+                    float shadow =
+                        ray(0) * .4f + (ray(1) + ray(-1) + ray(ShadowSize) + ray(-ShadowSize)) * .15f;
+                    float fade = clamp01((center - .036f) * 22) * clamp01((4.6f - p.y) * .45f);
+                    occlusion += shadow * fade * (.30f - .21f * darkness) * weight;
+                }
             }
             float d2 =
                 square((x - GridWidth * .5f) / GridWidth) + square((y - GridHeight * .5f) / GridHeight);
             float vignette = d2 * d2 * .66f;
             auto rgb = channels(pixels_[i]);
-            float energy = std::max(0.f, (rgb.x + rgb.y - 419.f) * .39f);
-            ambient_[y * GridWidth + x] = { 1.023f - occlusion - vignette, energy };
+            float energy = std::max(0.f, (rgb.x + rgb.y - 432.f) * .35f) + scatter(x, y, center);
+            ambient_[y * GridWidth + x] = { 1.045f - std::min(.48f, occlusion) - vignette, energy };
         }
     }
     // Filter the light grid independently of fine surface geometry.
@@ -530,7 +612,12 @@ void Raster::resolve()
         auto* src = pixels_.data() + offset;
         auto* dst = resolved_.data() + offset;
         auto grade = [&](Uint32 pixel, int x) {
-            return 0xff000000 | rgb(channels(pixel) * values[x] + Vec3 { 1, .81f, .55f } * blooms[x]);
+            auto source = channels(pixel);
+            float shade = 1.f - values[x];
+            Vec3 tint { source.x * 1.22f, source.y, source.z * .62f - 22.f };
+            return 0xff000000
+                | rgb(source - tint * shade
+                    + Vec3 { 1 - darkness * .45f, .77f, .39f + darkness * .61f } * blooms[x]);
         };
         if (y == 0 || y == Height - 1) {
             for (int x = 0; x < Width; ++x)

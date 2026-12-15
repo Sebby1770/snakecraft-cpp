@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(SnakecraftCpp
-    VERSION 4.0.0
-    DESCRIPTION "3D Snake survival and Sky Rush racing with a classic arcade mode"
+    VERSION 5.0.0
+    DESCRIPTION "Whalesong, a 3D Snake story with Survival, Sky Rush and Classic modes"
     LANGUAGES CXX
 )
 
@@ -14,6 +14,7 @@ add_library(snakecraft_core
     src/Game.cpp
     src/Survival.cpp
     src/Kingdom.cpp
+    src/Whalesong.cpp
     src/SkyRush.cpp
     src/FlightRecord.cpp
     src/Progress.cpp
@@ -56,6 +57,9 @@ if(SNAKECRAFT_BUILD_DESKTOP)
         add_library(snakecraft_desktop STATIC
             src/Audio.cpp
             src/Expedition.cpp
+            src/StoryUI.cpp
+            src/Skywhale.cpp
+            src/StoryWorld.cpp
             src/KingdomUI.cpp
             src/Island.cpp
             src/Weather.cpp
@@ -137,6 +141,10 @@ if(BUILD_TESTING)
     target_link_libraries(starfall_tests PRIVATE snakecraft_core)
     add_test(NAME starfall_quest COMMAND starfall_tests)
 
+    add_executable(whalesong_tests tests/test_whalesong.cpp)
+    target_link_libraries(whalesong_tests PRIVATE snakecraft_core)
+    add_test(NAME whalesong COMMAND whalesong_tests)
+
     add_executable(skyrush_tests tests/test_skyrush.cpp)
     target_link_libraries(skyrush_tests PRIVATE snakecraft_core)
     add_test(NAME sky_rush COMMAND skyrush_tests)
@@ -150,6 +158,9 @@ if(BUILD_TESTING)
     add_test(NAME kingdom_progress COMMAND kingdom_tests)
 
     if(TARGET snakecraft_app)
+        add_executable(story_ui_tests tests/test_story_ui.cpp)
+        target_link_libraries(story_ui_tests PRIVATE snakecraft_desktop)
+        add_test(NAME story_ui COMMAND story_ui_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
         add_executable(rush_ui_tests tests/test_rush_ui.cpp)
         target_link_libraries(rush_ui_tests PRIVATE snakecraft_desktop)
         add_test(NAME rush_ui COMMAND rush_ui_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -163,7 +174,7 @@ if(BUILD_TESTING)
         target_link_libraries(adventure_tests PRIVATE snakecraft_desktop)
         add_test(NAME desktop_adventure COMMAND adventure_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
         add_test(NAME desktop_capture COMMAND snakecraft_app --screenshot "${CMAKE_CURRENT_BINARY_DIR}/frame.png")
-        set_tests_properties(rush_ui realm_ui survival_3d desktop_adventure desktop_capture PROPERTIES
+        set_tests_properties(story_ui rush_ui realm_ui survival_3d desktop_adventure desktop_capture PROPERTIES
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     endif()
 endif()

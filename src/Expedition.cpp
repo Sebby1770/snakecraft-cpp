@@ -44,6 +44,7 @@ Expedition::Expedition(SDL_Window* window, Canvas& canvas, const std::filesystem
     if (std::all_of(records_.begin(), records_.end(), [](const auto& record) { return record.seconds > 0; }))
         owned_ |= 1u << 6;
     preferences >> showGhost_;
+    book_ = Songbook::load(data_);
     initAudio();
 }
 
@@ -51,6 +52,7 @@ void Expedition::initAudio()
 {
     sound_ = std::make_unique<Audio>();
     sound_->setWilderness(true);
+    sound_->setStory(page_ == Page::Home);
     sound_->setMusic(music_);
     sound_->setEffects(effects_);
 }
@@ -106,7 +108,10 @@ void Expedition::menu(Page next)
         sound_->setNight(0);
     }
     page_ = next;
-    sound_->setPaused(page_ != Page::Play && page_ != Page::Home);
+    sound_->setStory(
+        next == Page::Story || next == Page::Chapters || next == Page::Intermission || next == Page::Home);
+    sound_->setPaused(
+        page_ != Page::Play && page_ != Page::Home && page_ != Page::Chapters && page_ != Page::Story);
 }
 
 void Expedition::notify(std::string message)
@@ -135,6 +140,27 @@ void Expedition::begin(Survival run)
 void Expedition::activate(Action action)
 {
     switch (action) {
+    case Action::Book:
+    case Action::Mail:
+    case Action::Chapter1:
+    case Action::Chapter2:
+    case Action::Chapter3:
+    case Action::Chapter4:
+    case Action::Chapter5:
+    case Action::StoryNext:
+    case Action::StoryBack:
+    case Action::Hear:
+    case Action::Note1:
+    case Action::Note2:
+    case Action::Note3:
+    case Action::Note4:
+    case Action::ShowNotes:
+    case Action::LowPath:
+    case Action::HighPath:
+    case Action::StoryRetry:
+    case Action::StoryResume:
+    case Action::StoryPause:
+        return storyAction(action);
     case Action::Courses: {
         int index = rush_ ? rush_->course : 0;
         menu(Page::Courses);
@@ -325,6 +351,9 @@ void Expedition::activate(Action action)
 
 void Expedition::key(SDL_Keycode k, bool down)
 {
+    if (page_ == Page::Story || page_ == Page::Intermission || page_ == Page::Chapters) {
+        if (k != SDLK_q && k != SDLK_F11 && k != SDLK_f && k != SDLK_m) return storyInput(k, down);
+    }
     if (down) {
         if (k == SDLK_q) {
             active_ = false;
@@ -374,6 +403,14 @@ void Expedition::key(SDL_Keycode k, bool down)
             if (k == SDLK_ESCAPE && page_ == Page::Finish) return activate(Action::Courses);
         }
         if (page_ == Page::Play && !rush_) {
+            if (k == SDLK_l && book_.endings) {
+                book_.companion = !book_.companion;
+                saveBook();
+                notify(bookError_         ? "Could not save preference"
+                        : book_.companion ? "Nori joined you"
+                                          : "Nori flew home");
+                return;
+            }
             if (k == SDLK_u) return activate(Action::Growth);
             if (k == SDLK_t) return activate(Action::Market);
             if (k == SDLK_TAB) return activate(Action::Atlas);
@@ -492,6 +529,8 @@ void Expedition::event(const SDL_Event& e)
             classic_->event(e);
         return;
     }
+    if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && page_ == Page::Story)
+        return menu(Page::Intermission);
     if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && page_ == Page::Play) {
         if (!ready_) menu(Page::Paused);
         orbit_ = rear_ = false;
@@ -645,6 +684,15 @@ void Expedition::advance(double seconds)
     if (classic_) return classic_->advance(seconds);
     auto dt = float(seconds);
     clock_ += dt;
+    if (page_ == Page::Intermission) return;
+    if (page_ == Page::Chapters) {
+        time_ += dt;
+        return;
+    }
+    if (page_ == Page::Story) {
+        time_ += dt;
+        return storyStep(dt);
+    }
     if (page_ == Page::Home || page_ == Page::Play || page_ == Page::Wardrobe || page_ == Page::Growth
         || page_ == Page::Market || page_ == Page::Courses || page_ == Page::Finish)
         time_ += dt;

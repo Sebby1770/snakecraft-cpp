@@ -2,6 +2,7 @@
 
 #include "Adventure.hpp"
 #include "Island.hpp"
+#include "Whalesong.hpp"
 #include <array>
 #include <memory>
 
@@ -9,6 +10,9 @@ namespace snakecraft::wild {
 
 enum class Page {
     Home,
+    Chapters,
+    Story,
+    Intermission,
     Play,
     Paused,
     Wardrobe,
@@ -33,12 +37,33 @@ public:
     void render();
     bool running() const { return active_ && (!classic_ || classic_->running()); }
     Page page() const { return page_; }
+    const Whalesong& story() const { return tale_; }
     bool ready() const { return ready_; }
     const SkyRush* race() const { return rush_ ? &*rush_ : nullptr; }
     const Survival& game() const { return game_; }
 
 private:
     enum class Action {
+        Book,
+        Mail,
+        Chapter1,
+        Chapter2,
+        Chapter3,
+        Chapter4,
+        Chapter5,
+        StoryNext,
+        StoryBack,
+        Hear,
+        Note1,
+        Note2,
+        Note3,
+        Note4,
+        ShowNotes,
+        LowPath,
+        HighPath,
+        StoryRetry,
+        StoryResume,
+        StoryPause,
         Courses,
         RunA,
         RunB,
@@ -110,6 +135,19 @@ private:
     void button(Action action, SDL_Rect rect, const std::string& label, Sprite icon = Sprite::Count,
         const std::string& value = "");
     void home();
+    void book();
+    bool reading_ = false;
+    void letters();
+    void startStory(int chapter);
+    void storyAction(Action a);
+    void storyInput(SDL_Keycode k, bool down);
+    void storyStep(float dt);
+    void storyScene();
+    void storyHud();
+    void storyMusic();
+    void storyTalk();
+    void saveBook();
+    bool withNori() const { return !rush_ && book_.endings && book_.companion; }
     void coursePreview(int index);
     void startRace(int index);
     void raceStep(float dt, Input input);
@@ -159,6 +197,9 @@ private:
     World icons_;
     Island island_;
     Survival game_;
+    Whalesong tale_;
+    Songbook book_;
+    bool bookError_ = false;
     std::optional<SkyRush> rush_;
     std::array<FlightRecord, RushCourses.size()> records_;
     FlightRecord lap_;
