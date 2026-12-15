@@ -4,7 +4,9 @@
 #include "FlightFX.hpp"
 #include "Nova.hpp"
 #include "Settlements.hpp"
+#include "Skywhale.hpp"
 #include "Weather.hpp"
+#include "Whalesong.hpp"
 
 #include <algorithm>
 #include <array>
@@ -208,9 +210,13 @@ void Island::sky()
         Vec3 base = r.eye + forward(i * 2.4f + .002f * time_) * 103 + Up * (11 + rnd() * 26);
         Color white = mix(0xfff9e1, 0x3d4770, r.darkness);
         if (!r.visible(base, 17) || preview_ || dot(normalized(r.eye - base), toward) > .977f) continue;
-        for (int j = -2; j <= 2; j++)
-            r.orb(base + r.side * (j * 4.f) + Up * (2.f - std::abs(j)),
-                { 6.f, 1.9f + .87f * (2 - std::abs(j)), 5.f }, white, 7, 4, .78f);
+        float size = .65f + .29f * (i % 4);
+        for (int j = -3; j <= 3; ++j) {
+            float h = size * (1.5f + (.38f + .32f * std::sin(22.f * i + j)) * (3 - std::abs(j)));
+            Vec3 center = base + (r.side * (j * 3.94f) + Up * (.64f * std::sin(i + j) + h * .43f)) * size;
+            r.orb(center, { 6.f * size, h, 4.f }, mix(white, 0xffb596, .27f * r.dusk), 9, 5, .59f);
+        }
+        r.orb(base - r.side * (16.f * size) - Up * 2.2f, { 5.5f * size, .7f, 2.f }, white, 7, 4, .65f);
     }
     // Suspended islands carry windmills above the mountains. The rotating
     // sails and the waterfalls are visible landmarks while gliding.
@@ -752,7 +758,8 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
         Vec3 top = normalized(cross(lateral, direction));
         if (length(top) < .1f) top = Up;
         lateral = normalized(cross(direction, top));
-        if (dot(top, Up) < -.05f) {
+        const bool inverted = dot(top, Up) < -.05f;
+        if (inverted) {
             lateral = -lateral;
             top = -top;
         }
@@ -765,6 +772,12 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
             ring[k] = center + radius * normal[k];
         }
         if (i > 0) {
+            // A vertical bend can flip the local up vector. Realign the old
+            // ring before joining it, or every face goes through the neck.
+            if (inverted) {
+                std::rotate(prev.begin(), prev.begin() + sides / 2, prev.end());
+                std::rotate(lastNormal.begin(), lastNormal.begin() + sides / 2, lastNormal.end());
+            }
             for (int k = 0; k < sides; ++k) {
                 const int j = (k + 1) % sides;
                 int arc = std::min(k, sides - k - 1);
@@ -999,13 +1012,14 @@ void Island::showcase()
         r.disc(point, .46f, .44f, 0x182a25, 68);
     snake(body, -2.37f + .067f * std::sin(time_), false, false);
     starGem(r, { -.15f, 2.67f + .06f * sway, 11.9f }, .46f, time_);
-    drawNova(r, { .205f + .035f * sway, 3.83f + .05f * std::sin(2.3f * time_), 11.24f }, 2.53f, .76f, time_);
+    skywhale(r, { .12f + .055f * sway, 3.78f + .088f * std::sin(2.3f * time_), 10.74f }, 2.62f, .52f, time_,
+        true, .68f);
     crystal(onGround(3.3f, 12.1f), .73f);
 }
 
 void Island::draw(const Survival& game, float time, float yaw, float zoom, bool preview, std::size_t outfit,
     const PhotoLens* lens, int market, Form previewForm, bool ascended, const SkyRush* rush,
-    const FlightRecord* ghost)
+    const FlightRecord* ghost, bool nori, const Whalesong* story)
 {
     suit_ = Outfits.at(outfit);
     form_ = preview ? previewForm : game.realm.form;
@@ -1018,7 +1032,10 @@ void Island::draw(const Survival& game, float time, float yaw, float zoom, bool 
     auto f = forward(lens ? lens->yaw : yaw);
     Vec3 p = game.head();
     p.y = ground(p.x, p.z) + .61f + (p.y - ground(p.x, p.z) - .48f) * .28f;
-    if (preview) {
+    if (story && story->flying()) {
+        p = game.head();
+        r.begin(p - f * 9.f + Up * 4.55f, p + f * 5.5f - Up * 1.1f, 66, night, dusk);
+    } else if (preview) {
         r.begin({ -.17f + .07f * std::sin(time * .3f), 3.34f, 16.55f }, { 0, 2.46f, 10.2f }, 46, night, dusk);
     } else if (market >= 0) {
         auto merchant = Towns[market].at(Lots[9].x, Lots[9].z);
@@ -1129,7 +1146,9 @@ void Island::draw(const Survival& game, float time, float yaw, float zoom, bool 
         for (const auto& enemy : game.realm.enemies)
             drawEnemy(r, enemy, time);
         drawPulse(r, game.realm);
-        if (rush)
+        if (story)
+            journey(game, *story);
+        else if (rush)
             drawCourse(r, *rush, ghost, game.head(), time);
         else
             for (std::size_t i = 0; i < game.stars.size(); ++i)
@@ -1143,7 +1162,13 @@ void Island::draw(const Survival& game, float time, float yaw, float zoom, bool 
             return;
         }
         drawWake(r, game, time, rush && rush->boost > 0);
-        if (game.gliding()) wings(r, game.body[1], game.yaw, time, suit_.spots);
+        if (game.gliding() || (story && story->flying())) wings(r, game.body[1], game.yaw, time, suit_.spots);
+        if (nori || story) {
+            Vec3 pet = game.head()
+                - right(game.yaw) * ((game.gliding() || (story && story->flying())) ? 3.2f : 2.14f)
+                + Up * (1.56f + .16f * std::sin(time * 2)) - forward(game.yaw) * 1.04f;
+            skywhale(r, pet, game.yaw + .45f + .25f * std::sin(time), .43f, time, true, .33f);
+        }
         if (game.hasCompanion()) {
             Vec3 pet = game.head() + right(game.yaw) * (game.gliding() ? 2.75f : 1.62f)
                 + Up * (1.57f + .19f * std::sin(3 * time))
@@ -1153,7 +1178,7 @@ void Island::draw(const Survival& game, float time, float yaw, float zoom, bool 
         }
         snake(game.body, game.yaw, game.shield, game.hurt > 0 && std::sin(time * 24) > 0);
     }
-    if (!preview && !rush && market < 0) drawWeather(r, game, time);
+    if (!preview && !rush && !story && market < 0) drawWeather(r, game, time);
     particles();
     r.finish();
 }

@@ -81,7 +81,7 @@ void Expedition::capturePhoto()
         file = pictures_ / ("Snakecraft-" + std::to_string(++stamp) + ".png");
     if (!ec && c_.savePhoto(file, [&] {
             island_.draw(game_, motion_ ? time_ : 0, 0, 1, false, wearing_, &lens_, -1, Form::Hatchling,
-                false, race(), ghost());
+                false, race(), ghost(), withNori());
         })) {
         sound_->play(Cue::Photo);
         notify(pictures_.filename() == "Snakecraft" ? "Saved in Pictures / Snakecraft" : "Photo saved");

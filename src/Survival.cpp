@@ -315,7 +315,7 @@ void Survival::continueEndless()
     messageTime = 0;
 }
 
-void Survival::move(float dt, Input input)
+void Survival::move(float dt, Input input, float skyHeight)
 {
     dashCooldown = std::max(0.f, dashCooldown - dt);
     dashRemaining = std::max(0.f, dashRemaining - dt);
@@ -325,7 +325,7 @@ void Survival::move(float dt, Input input)
         events.push_back(Event::Dash);
     }
     if (input.brake) dashRemaining = 0;
-    if (input.jump && !airborne()) {
+    if (input.jump && skyHeight == 0 && !airborne()) {
         if (stamina >= JumpCost) {
             verticalSpeed_ = 9.6f;
             stamina -= JumpCost;
@@ -352,7 +352,10 @@ void Survival::move(float dt, Input input)
     speed += std::clamp(goal - speed, -24.f * dt, 15.f * dt);
     yaw = std::remainder(yaw + input.turn * 2.65f * dt, 2 * Pi);
 
-    if (gliding())
+    if (skyHeight > 0) {
+        lift_ += std::clamp(skyHeight - lift_, -4.f * dt, 4.f * dt);
+        verticalSpeed_ = 0;
+    } else if (gliding())
         glideRemaining_ = stamina > 0 ? std::max(0.f, glideRemaining_ - dt) : 0.f;
     else {
         verticalSpeed_ -= gravity;
@@ -382,7 +385,7 @@ void Survival::move(float dt, Input input)
         next = -inward * Shore;
         deflect(inward, "Shoreline! Turn inland");
     }
-    if (int village = townAt(next); village >= 0) {
+    if (int village = townAt(next); skyHeight == 0 && village >= 0) {
         for (const auto& lot : Lots) {
             const Vec3 center { Towns[village].x + lot.x, 0, Towns[village].z + lot.z };
             const auto delta = next - center;
@@ -393,7 +396,7 @@ void Survival::move(float dt, Input input)
         }
     }
     for (const auto& n : nodes) {
-        if (fruit(n.kind)) continue;
+        if (skyHeight > 0 || fruit(n.kind)) continue;
         if (n.kind != Kind::Tree && lift_ > n.size) continue;
         const float gap = n.radius + HeadRadius;
         const Vec3 delta = next - flat(n.pos);

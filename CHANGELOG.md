@@ -2,6 +2,17 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [5.0.0] - 2026-12-15
+
+### Whalesong
+
+- Follow Nori through five playable chapters with synthesized whale calls, a four-bell melody game, two flight paths and two endings.
+- Retrieve five optional letters from Nori’s mother. Earn gold stars for unaided performances. Both endings unlock Nori as a companion in Survival.
+- Added animated skywhales, a new score, cinematic camera angles, a lantern festival, frozen bells, storm eyes and a flight above the island.
+- Rebuilt the three settlements with distinct skylines, heraldry, animated residents and market stalls. Added directional shadows, shafts of sunlight and moonlight, atmospheric haze and richer skies.
+- Store chapter unlocks and collectibles in a separate local file. The existing Survival, Sky Rush and Classic save formats stay intact.
+- Added campaign simulation and desktop tests for both routes, control assistance, music, checkpoints, focus loss and save isolation.
+
 ## [4.0.0] - 2026-12-14
 
 ### Aurora

@@ -9,10 +9,11 @@ namespace {
 struct Palette {
     Color wall, stone, timber, roof, tiles, trim, banner, glass, scales, belly;
 };
-constexpr Palette Paints[] { { 0xffe09e, 0xaf8874, 0x702f37, 0x075757, 0x09b692, 0xffc646, 0xd11d48, 0xffeb84,
-                                 0xffac1c, 0xfff0aa },
-    { 0xffebce, 0xab5860, 0x9e293c, 0x87284e, 0xff653c, 0xffae49, 0xf32a6a, 0xffbf6e, 0xff86bc, 0xffe3de },
-    { 0xb2dbf8, 0x788bad, 0x423d89, 0x333b96, 0x458bf5, 0xe2ffff, 0x9e46dc, 0x78fcff, 0x3bc8fa, 0xdbfcff } };
+constexpr Palette Paints[] {
+    { 0xffe4a3, 0xbc765b, 0x632544, 0x123555, 0x00ac9d, 0xffbd38, 0xc5054d, 0xffed8f, 0xffaa0f, 0xffe8af },
+    { 0xffebd4, 0xbd6174, 0x84253f, 0x771048, 0xfe4d81, 0xffb459, 0xd61857, 0xff9c4e, 0xff85b0, 0xffedda },
+    { 0xc3e6ff, 0x697ebc, 0x382863, 0x142875, 0x349eff, 0xacfaff, 0x6034c8, 0x6effff, 0x34b6f1, 0xcdffff }
+};
 
 // Most buildings face the square, rather than one of the compass axes.
 struct Frame {
@@ -59,12 +60,16 @@ struct TownView {
         Vec3 a = f.at(-w * .5f, 0, d * .5f), b = f.at(w * .5f, 0, d * .5f);
         Vec3 c = f.at(w * .5f, 0, -d * .5f), e = f.at(-w * .5f, 0, -d * .5f);
         auto up = Up * h;
-        quad(a, b, b + up, a + up, tint, glow);
-        quad(b, c, c + up, b + up, tint, glow);
-        quad(c, e, e + up, c + up, tint, glow);
-        quad(e, a, a + up, e + up, tint, glow);
-        quad(a + up, b + up, c + up, e + up, tint, glow);
-        quad(a, b, c, e, tint, glow);
+        // These are closed solids. Skip the three or more concealed faces
+        // before rasterizing the building or counter in front of the lens.
+        Vec3 eye = r.eye - f.base;
+        float x = dot(eye, cross(Up, f.front)), z = dot(eye, f.front);
+        if (z > d * .5f) quad(a, b, b + up, a + up, tint, glow);
+        if (x > w * .5f) quad(b, c, c + up, b + up, tint, glow);
+        if (z < -d * .5f) quad(c, e, e + up, c + up, tint, glow);
+        if (x < -w * .5f) quad(e, a, a + up, e + up, tint, glow);
+        if (eye.y > h) quad(a + up, b + up, c + up, e + up, tint, glow);
+        if (eye.y < 0) quad(a, b, c, e, tint, glow);
     }
     void column(Vec3 a, float h, float radius, Color color, float glow = .18f, int sides = 8) const
     {
@@ -87,22 +92,79 @@ struct TownView {
                 hem(a, 0), hem(b, 0), hem(b, -.56f), hem(a, -.56f), i == 1 ? paint.trim : paint.banner, .42f);
         }
     }
+    // A painted fluke, blossom or snow crystal. The same coat of arms is
+    // stitched into each town's banners, merchant's sign and civic buildings.
+    void emblem(Frame f, float size) const
+    {
+        auto at = [&](float x, float y) { return f.at(size * x, size * y); };
+        if (id == 0) {
+            for (float s : { -1.f, 1.f }) {
+                Vec3 end = at(.98f * s, .74f), base = at(.38f * s, -.14f);
+                quad(at(0, -.38f), base, end, at(.36f * s, .56f), Gold, .93f);
+                r.face(at(0, -.38f), at(.36f * s, .56f), at(0, .27f), Gold, .93f);
+                r.face(base, end, at(.84f * s, .08f), Ivory, .9f);
+            }
+            quad(at(-.24f, 0), at(.24f, 0), at(.11f, -.78f), at(-.16f, -.66f), Gold, .93f);
+        } else {
+            int n = id == 1 ? 5 : 6;
+            for (int i = 0; i < n; ++i) {
+                float a = i * 2 * Pi / n;
+                auto ray = [&](float t, float offset = 0) {
+                    return at(t * std::sin(a) + offset * std::cos(a), t * std::cos(a) - offset * std::sin(a));
+                };
+                float w = id == 1 ? .33f : .16f;
+                quad(ray(0), ray(.64f, w), ray(1), ray(.64f, -w), id == 1 ? 0xffdadd : paint.glass, .96f);
+                if (id == 2)
+                    for (float s : { -1.f, 1.f })
+                        r.face(ray(.22f), ray(.46f), ray(.69f, .31f * s), Ivory, .93f);
+            }
+        }
+    }
+
+    // The bell swings from its crown. Lean all the rings and the clapper
+    // about the same pivot, keeping the rim level with the mouth.
+    void bell(Vec3 p, float size) const
+    {
+        float swing = completed ? .18f * std::sin(2.6f * time + p.x) : 0;
+        Vec3 down = normalized({ swing, -1, 0 }) * size;
+        auto turn = [&](float top, float bottom, float a, float b, Color color) {
+            r.pole(p + down * top, p + down * bottom, a * size, b * size, color, 10, .45f);
+        };
+        turn(0, .25f, .12f, .34f, 0xcf6818);
+        turn(.24f, .72f, .34f, .42f, 0xffb11a);
+        turn(.69f, .88f, .42f, .58f, 0xdb7016);
+        turn(.87f, .96f, .59f, .59f, Gold);
+        turn(.95f, .97f, .5f, .48f, paint.timber);
+        auto clapper = p + down * .99f + Vec3 { swing * .74f * size, 0, 0 };
+        r.orb(clapper, Vec3 { .14f, .17f, .14f } * size, Gold, 6, 4, .68f);
+    }
+
     void lantern(Vec3 p, float size) const
     {
-        column(p - Up * (.29f * size), .58f * size, .126f * size, paint.timber, .25f, 6);
-        r.orb(p, Vec3 { .196f, .244f, .196f } * size, paint.glass, 6, 4, 1);
-        r.sparkle(p, paint.glass, .85f * size, int(65 + 132 * r.darkness));
+        auto glow = mix(paint.glass, Ivory, .22f + .18f * std::sin(time * 3 + p.z));
+        column(p - Up * (.29f * size), .58f * size, .128f * size, paint.timber, .25f, 6);
+        if (id == 2) {
+            r.pole(p - Up * (.38f * size), p, 0, .22f * size, 0x24aaff, 6, .86f);
+            r.pole(p, p + Up * (.27f * size), .22f * size, .1f * size, glow, 6, 1);
+        } else {
+            r.orb(p, Vec3 { .205f, .263f, .205f } * size, glow, 8, 5, 1);
+            if (id == 1) {
+                for (float s : { -1.f, 1.f })
+                    column(p + Up * (.14f * s * size), .029f * size, .187f * size, 0xff4537, .98f);
+                r.pole(p - Up * (.25f * size), p + Vec3 { .06f * std::sin(time + p.z), -.54f, 0 } * size,
+                    .017f * size, .064f * size, paint.banner, 5, .65f);
+            }
+        }
+        r.sparkle(p, glow, .93f * size, int(50 + 128 * r.darkness));
     }
     void banner(Frame f, float height) const
     {
-        panel(f, .67f, height, paint.banner, .45f);
-        r.face(f.at(-.335f, 0), f.at(.335f, 0), f.at(0, -.29f), paint.banner, .45f);
-        panel({ f.at(0, height - .082f, .009f), f.front }, .76f, .082f, paint.trim, .65f);
-        float y = height * .46f;
-        float size = std::min(1.f, height);
-        quad(f.at(0, y + .34f * size, .02f), f.at(.213f, y, .02f), f.at(0, y - .34f * size, .02f),
-            f.at(-.213f, y, .02f), paint.trim, .75f);
-        panel({ f.at(0, y - .13f * size, .026f), f.front }, .09f, .26f * size, paint.banner);
+        panel(f, .76f, height, paint.banner, .42f);
+        r.face(f.at(-.38f, 0), f.at(.38f, 0), f.at(0, -.29f), paint.banner, .42f);
+        panel({ f.at(0, height - .055f, .009f), f.front }, .85f, .065f, paint.trim, .65f);
+        for (float s : { -1.f, 1.f })
+            panel({ f.at(s * .335f, 0, .01f), f.front }, .026f, height, paint.trim, .66f);
+        emblem({ f.at(0, height * .52f, .02f), f.front }, std::min(.3f, height * .45f));
     }
     void window(Frame f, float w, float h, bool door = false) const
     {
@@ -126,6 +188,7 @@ struct TownView {
     // eaves, whereas Frostcoil roofs have a layer of snow and hanging icicles.
     void roof(Vec3 base, float radius, float h, int n, float angle) const
     {
+        if (!r.visible(base + Up * (h * .5f), std::hypot(radius * 1.04f, h * .5f + .12f))) return;
         bool detail = near(base);
         int courses = detail ? 4 : 2;
         float slope = id == 1 ? .28f : .08f;
@@ -214,6 +277,101 @@ struct TownView {
         }
     }
 
+    // Fluted gold dome and open lantern floor above Crownspire's main keep.
+    void belfry(Vec3 base, float radius) const
+    {
+        if (!r.visible(base + Up * 3.3f, 4.4f)) return;
+        r.pole(base, base + Up * .24f, radius * 1.23f, radius, paint.roof, 12, .3f);
+        column(base + Up * .11f, .13f, radius * 1.17f, paint.trim, .61f, 12);
+        const Vec3 top = base + Up * 2.26f;
+        for (int i = 0; i < 6; ++i) {
+            auto normal = forward(i * Pi / 3 + Pi / 6);
+            Vec3 p = base + normal * (radius * .85f);
+            column(p, 2.26f, .19f, paint.wall);
+            column(p + Up * .26f, .26f, .28f, paint.stone);
+            r.pole(p + Up * 1.88f, p + Up * 2.26f, .21f, .44f, paint.trim, 7, .52f);
+        }
+        bell(top, 1.58f);
+        column(top, .23f, radius * 1.18f, paint.timber, .34f, 12);
+        column(top + Up * .11f, .12f, radius * 1.24f, paint.trim, .74f, 12);
+        const float profile[] = { 1.06f, .96f, .78f, .42f, .077f };
+        for (int i = 0; i < 12; ++i) {
+            auto arc = [&](int j, int h) {
+                return top + forward(j * Pi / 6) * (radius * profile[h]) + Up * (.21f + .63f * h);
+            };
+            for (int h = 0; h < 4; ++h) {
+                quad(arc(i, h), arc(i + 1, h), arc(i + 1, h + 1), arc(i, h + 1),
+                    i % 2 ? 0xf99e21 : 0xffcf42, .37f);
+                if (near(base))
+                    r.pole(arc(i, h), arc(i, h + 1), .066f, .058f, Ivory, 4, .68f);
+            }
+        }
+        Vec3 peak = top + Up * 2.94f;
+        r.orb(peak, { .29f, .39f, .29f }, Gold, 7, 4, .75f);
+        flag(peak, 1.54f);
+    }
+
+    void blossomBranch(Frame f, float size) const
+    {
+        Vec3 base = f.base;
+        if (!r.visible(base, 2.6f * size)) return;
+        bool detail = near(base);
+        for (int j = 0; j < 3; ++j) {
+            Vec3 tip = f.at((j - 1.f) * .74f * size, (j == 1 ? 1.16f : .68f) * size, .32f * size);
+            r.pole(base, tip, .13f * size, .05f * size, paint.timber, 6);
+            r.orb(tip, Vec3 { .83f, .49f, .59f } * size, j == 0 ? 0xcf2364 : 0xf54990, 7, 4, .4f);
+            if (!detail || !r.visible(tip, 1.06f * size)) continue;
+            for (int k = 0; k < 4; ++k) {
+                float a = k * Pi / 2;
+                auto pos = tip + (forward(a) * .49f + Up * (.17f + .21f * std::sin(k * 5.1f + j))) * size;
+                r.orb(pos, Vec3 { .41f, .32f, .34f } * size, (k + j) % 3 ? 0xff74a7 : 0xffb6cb, 6, 3, .47f);
+            }
+        }
+        if (!detail) return;
+        for (int k = 0; k < 6; ++k) {
+            float t = std::fmod(time * .29f + k * .17f + 1.f, 1.f);
+            auto p = f.at(size * (std::sin(15.f * k + t) + .4f * t), size * (.65f - 3.f * t), .84f * size);
+            float w = .055f * size;
+            Vec3 line = forward(k + 9.f * t) * w;
+            quad(p - line, p - Up * w, p + line, p + Up * w, k % 2 ? 0xffadcf : 0xff507d, .73f);
+        }
+    }
+
+    void iceSpire(Vec3 p, float size) const
+    {
+        if (!r.visible(p + Up * (size * 1.6f), size * 1.99f)) return;
+        // Slender crystal blades support the beacon high above the ice.
+        for (int i = 0; i < 6; ++i) {
+            auto axis = forward(i * Pi / 3);
+            Vec3 root = p + axis * (.53f * size);
+            Vec3 edge = root + (axis * .23f + Up * .28f) * size;
+            Vec3 tip = edge + (axis * .24f + Up * (i % 2 ? .81f : .58f)) * size;
+            r.pole(root, edge, .33f * size, .21f * size, 0x3767d8, 5, .44f);
+            r.pole(edge, tip, .21f * size, 0, i % 2 ? 0x82f5ff : 0x43cffb, 5, .67f);
+            r.sparkle(tip, paint.glass, size * .23f, 141);
+        }
+        r.pole(p, p + Up * (.6f * size), size * .81f, size * .43f, paint.roof, 8, .4f);
+        column(p + Up * (.56f * size), .13f * size, size * .47f, paint.glass, .98f);
+        Vec3 center = p + Up * (1.56f * size);
+        auto orbit = [&](float a) {
+            return center + (forward(a) + Up * (.48f * std::sin(a + time * .81f))) * (.79f * size);
+        };
+        Vec3 last = orbit(0);
+        for (int j = 1; j <= 20; ++j) {
+            auto v = orbit(j * Pi * .1f);
+            r.pole(last, v, .024f * size, .024f * size, Ivory, 4, .85f);
+            last = v;
+        }
+        if (completed) {
+            beacon(p + Up * (.69f * size), 1.66f * size);
+        } else {
+            // Keep the beacon unlit until the keeper has been given ore.
+            Vec3 root = p + Up * (.69f * size);
+            r.pole(root, center, 0, .41f * size, 0x392667, 6, .18f);
+            r.pole(center, center + Up * (.77f * size), .41f * size, 0, 0x526eb8, 6, .28f);
+        }
+    }
+
     void tower(Vec3 base, float w, float h, bool main) const
     {
         const bool detail = near(base);
@@ -248,10 +406,25 @@ struct TownView {
         }
         Vec3 tip = base + Up * h;
         float cap = w * (id == 2 ? 2.18f : 1.7f);
+        if (id == 0 && main) {
+            belfry(tip, w);
+            return;
+        }
+        if (id == 2 && main) {
+            iceSpire(tip, w * 1.19f);
+            return;
+        }
         if (id == 1) {
             for (int k = 0; k < (main ? 3 : 2); ++k) {
                 float d = 1.f - .19f * k;
                 roof(tip, w * 1.67f * d, 1.64f * d, 4, Pi / 4);
+                if (detail && main) {
+                    for (float s : { -1.f, 1.f }) {
+                        auto pos = tip + Vec3 { s, 0.f, 1.f } * (w * 1.03f * d);
+                        column(pos - Up * .38f, .46f, .023f, paint.timber);
+                        lantern(pos - Up * .57f, .96f);
+                    }
+                }
                 if (k < (main ? 2 : 1)) {
                     column(tip, .98f, w * .79f * d, paint.timber);
                     column(tip + Up * .62f, .26f, w * .81f * d, paint.glass, .88f);
@@ -259,15 +432,19 @@ struct TownView {
                 tip += Up * (1.12f * d);
             }
             tip += Up * .31f;
+            if (main) {
+                blossomBranch({ tip - Up * .18f, { 0, 0, 1 } }, 1.67f);
+                return;
+            }
         } else {
             roof(tip, w * 1.31f, cap, 8, 0);
             tip += Up * cap;
         }
         r.orb(tip, { .145f, .21f, .145f }, paint.trim, 6, 4, .79f);
         if (completed && id == 2 && w > 1)
-            beacon(tip, main ? 2.1f : .84f);
-        else if (main || id == 0)
-            flag(tip, main ? 1.26f : .83f);
+            beacon(tip, .84f);
+        else if (id == 0)
+            flag(tip, .83f);
         else
             r.sparkle(tip, paint.glass, .47f, 158, true);
     }
@@ -276,10 +453,13 @@ struct TownView {
     {
         auto p = lot(index);
         float w = Lots[index].radius;
-        if (!r.visible(p + Up * 3, 5) || obstructs(p, w + .24f, 6)) return;
+        float height = index == 6 ? 13.f : index >= 4 ? 9.f : 6.f;
+        if (!r.visible(p + Up * (height * .5f), height * .5f + 1.4f)
+            || obstructs(p, w + .24f, height))
+            return;
         r.disc(p, w * 1.38f, w * 1.38f, Ink, 87);
         if (index == 6) {
-            tower(p, w, id == 1 ? 4.25f : 6.75f, true);
+            tower(p, w, id == 0 ? 4.71f : id == 1 ? 4.25f : 6.75f, true);
             for (int s : { -1, 1 }) {
                 Vec3 q = p + Vec3 { s * 1.54f, 0, .91f };
                 tower(q, .79f, id == 1 ? 3.4f : 4.5f, false);
@@ -301,13 +481,19 @@ struct TownView {
         box({ p - Up * .7f, f.front }, half * 2 + .12f, 1.12f, half * 2 + .12f, paint.stone);
         box({ p + Up * (h - .21f), f.front }, half * 2 + .12f, .21f, half * 2 + .12f, paint.timber);
         roof(p + Up * h, w * 1.55f, id == 1 ? 1.46f : 2.08f, 4, angle + Pi * .25f);
-        if (!near(p)) return;
+        if (id == 1)
+            blossomBranch({ f.at(.27f, h + .96f, 0), f.front }, .95f);
+        if (!near(p) && !showcase) return;
         for (int i = 0; i < 4; ++i) {
             Vec3 norm = forward(angle + i * Pi * .5f);
             Frame wall { p + norm * (half + .01f), norm };
             auto q = wall.at(half, .29f);
             column(q, h - .28f, .107f, paint.timber, .21f, 6);
             if (dot(norm, r.eye - p) < 0) continue;
+            if (showcase) {
+                window({ wall.at(0, .74f), norm }, .64f, .81f);
+                continue;
+            }
             for (int k = 0; k < 6; ++k) {
                 float dx = (k - 2.5f) * half * .32f;
                 panel({ wall.at(dx, .19f, .062f), norm }, half * .29f, .18f,
@@ -338,6 +524,7 @@ struct TownView {
                     window({ wall.at(0, 2.26f), norm }, .52f, .65f);
             }
         }
+        if (showcase) return;
         Vec3 chimney = f.at(-.82f, h + .29f, -.59f);
         box({ chimney, f.front }, .39f, 1.81f, .42f, paint.stone);
         box({ chimney + Up * 1.74f, f.front }, .53f, .21f, .54f, paint.timber);
@@ -362,8 +549,24 @@ struct TownView {
             column(p - Up * .5f, 1, .58f, paint.stone);
             column(top - Up * .55f, .62f, .59f, paint.timber);
             column(top - Up * .52f, .14f, .61f, paint.trim, .44f);
-            roof(top, .96f, 1.3f, 8, 0);
-            flag(top + Up * 1.24f, .78f);
+            r.disc(p, .83f, .83f, Ink, 100);
+            if (id == 1) {
+                roof(top, 1.36f, 1.19f, 4, Pi / 4);
+                blossomBranch({ top + Up * .77f, front }, .97f);
+            } else if (id == 2) {
+                roof(top, 1.12f, 1.15f, 8, 0);
+                for (int i = -1; i <= 1; ++i) {
+                    auto base = top + Vec3 { i * .37f, .31f, 0 };
+                    auto edge = base + Vec3 { i * .13f, i ? .53f : .88f, 0 };
+                    r.pole(base, edge, .14f, .26f, 0x4877ff, 5, .48f);
+                    r.pole(edge, edge + Vec3 { i * .18f, i ? .53f : 1.18f, 0 }, .26f, 0, paint.glass, 5, .92f);
+                    r.sparkle(edge, Aqua, .56f, 169);
+                }
+            } else {
+                roof(top, 1.f, 1.22f, 8, 0);
+                column(top + Up * 1.06f, .24f, .19f, paint.trim, .67f);
+                flag(top + Up * 1.24f, .78f);
+            }
             for (float sign : { -1.f, 1.f }) {
                 banner({ p + front * sign * .48f + Up * 1.22f, front * sign }, 1.68f);
             }
@@ -376,8 +579,12 @@ struct TownView {
         for (float s : { -1.f, 1.f }) {
             Vec3 q = start + Vec3 { s * 2.25f, 2.76f, 0 };
             r.pole(q + Vec3 { .54f * s, -.19f, 0 }, q + Vec3 { -1.1f, 1, 0 }, .19f, .26f, paint.timber, 6);
-            column(q + Up * .29f, .67f, .025f, paint.timber);
-            lantern(q, 1.16f);
+            if (id == 0) {
+                bell(q + Vec3 { .12f * s, .93f, .39f }, .84f);
+            } else {
+                column(q + Up * .29f, .67f, .025f, paint.timber);
+                lantern(q, 1.16f);
+            }
         }
         if (completed) {
             Vec3 crest = start + Up * 4.07f;
@@ -402,7 +609,14 @@ struct TownView {
         for (int i = -4; i <= 4; ++i) {
             Vec3 left = cord(.44f * i - .22f), right = cord(.44f * i + .22f);
             r.pole(left, right, .024f, .024f, paint.timber, 4);
-            r.face(left, right, (left + right) * .5f - Up * .43f, (i % 2) ? paint.banner : paint.trim, .51f);
+            auto mid = (left + right) * .5f;
+            if (id == 1 && i % 2 == 0) {
+                lantern(mid - Up * .17f, .86f);
+            } else if (id == 2) {
+                r.pole(mid, mid - Up * (i % 2 ? .31f : .56f), .126f, 0, paint.trim, 5, .8f);
+            } else {
+                r.face(left, right, mid - Up * .43f, (i % 2) ? paint.banner : paint.trim, .51f);
+            }
         }
     }
 
@@ -434,17 +648,106 @@ struct TownView {
         r.sparkle(jewel, paint.trim, .62f, 146);
     }
 
+    void headwear(Frame f, float size, int role) const
+    {
+        auto at = [&](float x, float y, float z = 0) { return f.at(size * x, size * y, size * z); };
+        float yaw = std::atan2(f.front.x, -f.front.z);
+        bool detail = distance(f.base, r.eye) <= 13.f;
+        auto oval = [&](Vec3 p, Vec3 shape, Color color, int n = 10, float glow = .43f) {
+            if (!detail) n = 6;
+            r.orb(p, shape * size, color, n, n / 2, glow, yaw);
+        };
+        if (role == 0 && id == 0) {
+            // Saffron's enamel crown has alternating tall and short points.
+            oval(at(0, .12f), { .332f, .22f, .31f }, 0xb50d49, 14);
+            column(f.base, .134f, .398f, 0xec8b0d, .58f, 14);
+            column(at(0, .018f), .032f, .413f, Gold, .87f, 14);
+            for (int j = 0; j < 8; ++j) {
+                auto radial = forward(yaw + j * Pi * .25f);
+                auto root = f.base + radial * .287f + Up * .115f;
+                auto tip = root + radial * .072f + Up * (j % 2 ? .162f : .285f);
+                r.pole(root, tip, .13f, .028f, Gold, 5, .64f);
+                oval(tip, { .048f, .055f, .048f }, Ivory, 6, .92f);
+            }
+            oval(at(0, .15f, .38f), { .137f, .154f, .052f }, Gold, 10, .69f);
+            oval(at(0, .15f, .41f), { .105f, .127f, .066f }, 0xd5033e, 8, .56f);
+            r.sparkle(at(-.03f, .202f, .48f), Ivory, .117f, 205, true);
+            for (float s : { -1.f, 1.f }) {
+                auto drop = at(s * .555f, -.433f, .059f + .057f * std::sin(time * 2 + s));
+                oval(drop, { .067f, .082f, .067f }, Gold, 6, .75f);
+                oval(drop - Up * .122f, { .074f, .109f, .074f }, 0x0befbf, 7, .74f);
+            }
+        } else if (role == 1 || (role == 0 && id == 1)) {
+            oval(f.base, { .71f, .055f, .67f }, 0xf9b83e, 16);
+            oval(at(0, .084f), { .414f, .236f, .402f }, 0xffd36d, 14);
+            column(at(0, .033f), .107f * size, .411f * size, role ? paint.banner : 0x008967);
+            for (int j = 0; j < (role ? 1 : 3); ++j) {
+                Frame flower { at(.23f - .25f * j, .151f - .019f * j, j == 1 ? .41f : .36f), f.front };
+                float scale = (j ? .665f : 1.f) * size;
+                for (int k = 0; k < 5; ++k) {
+                    float a = k * 2 * Pi / 5 + j;
+                    auto petal = flower.at(.105f * std::sin(a) * scale, .105f * std::cos(a) * scale);
+                    r.orb(petal, Vec3 { .095f, .095f, .076f } * scale,
+                        j == 1 ? Ivory : j == 2 ? 0xe96798 : 0xff4571, 7, 4, .52f, yaw);
+                }
+                r.orb(flower.at(0, 0, .073f * scale), Vec3 { .078f, .078f, .073f } * scale, Gold, 7, 4, .83f);
+            }
+            if (role == 0) {
+                auto stem = at(-.22f, .25f);
+                auto leaf = at(-.4f + .035f * std::sin(time * 3), .496f, -.09f);
+                r.pole(stem, leaf, .021f, .011f, 0x1d7958, 5);
+                quad(stem, at(-.52f, .33f), leaf, at(-.27f, .406f), 0x4ea90c, .57f);
+                r.face(at(-.31f, .338f), at(-.19f, .45f), at(-.07f, .38f), Lime, .43f);
+            }
+        } else if (role == 0) {
+            // Skadi's hood and ear warmers are trimmed with glacial plumage.
+            oval(at(0, .023f, -.12f), { .535f, .303f, .442f }, 0x3c247e, 14);
+            oval(at(0, -.053f, -.025f), { .553f, .122f, .467f }, 0xede9ff, 14);
+            for (float s : { -1.f, 1.f }) {
+                auto ear = at(s * .54f, -.335f, -.011f);
+                oval(ear, { .163f, .228f, .208f }, 0x613fb5, 12);
+                oval(ear + f.front * .066f, { .138f, .186f, .183f }, Ivory, 10);
+                for (int k = 0; k < 3; ++k) {
+                    auto root = at(s * (.335f + .071f * k), .05f - .054f * k, .054f);
+                    auto tip = at(s * (.47f + .141f * k), .425f - .153f * k, -.15f);
+                    r.pole(root, tip, .102f, 0, k % 2 ? Aqua : 0xb9faff, 5, .76f);
+                }
+            }
+            oval(at(0, .031f, .431f), { .152f, .151f, .064f }, paint.timber, 12);
+            emblem({ at(0, .031f, .5f), f.front }, .122f);
+        } else {
+            oval(f.base, { .437f, .228f, .391f }, paint.banner, 12);
+            oval(at(0, -.046f, .197f), { .464f, .063f, .43f }, paint.roof);
+            column(at(0, .159f), .16f * size, .033f * size, paint.trim, .43f, 5);
+            auto center = at(0, .296f);
+            auto dir = forward(time * 7.f);
+            for (float s : { -1.f, 1.f })
+                r.pole(center, center + dir * (.37f * size * s), .024f, .061f, paint.trim, 4, .61f);
+        }
+    }
+
     void citizen(Frame f, int role) const
     {
         if (!r.visible(f.base + Up, 1.55f)) return;
         bool host = role == 0, detailed = distance(f.base, r.eye) < 15;
         float t = time + role * 1.79f;
         float size = host ? 1.f : .79f;
+        float attention = clamp01(1.f - distance(f.base, player) * .13f);
+        // Turn toward a nearby visitor without swivelling through the stall.
+        if (role != 2) {
+            auto offset = player - f.base;
+            offset.y = 0;
+            float turn = dot(cross(Up, f.front), normalized(offset));
+            float angle = (host ? .47f : 1.f) * attention * turn + .067f * std::sin(t * 1.6f);
+            f.front = normalized(f.front + cross(Up, f.front) * angle);
+        }
         float yaw = std::atan2(f.front.x, -f.front.z);
         Vec3 side = cross(Up, f.front) * size;
         auto scales = role == 2 ? 0xb383ff : role == 1 ? 0x5ad397 : paint.scales;
         auto belly = host ? paint.belly : 0xffedb9;
-        Vec3 head = f.at(.089f * std::sin(t * 2), size * (1.6f + .051f * std::sin(t * 2.45f)), .15f);
+        float greet = attention * clamp01((std::sin(t * 1.31f) - .72f) * 3.6f);
+        Vec3 head = f.at(.065f * std::sin(t * 2), size * (1.6f + .041f * std::sin(t * 2.45f) - .1f * greet),
+            .15f + greet * .066f);
         auto oval = [&](Vec3 p, Vec3 shape, Color color, int n = 10, float emission = .39f) {
             if (!detailed) n = 6;
             r.orb(p, shape * size, color, n, n / 2, emission, yaw);
@@ -471,7 +774,27 @@ struct TownView {
         r.pole(anchor + f.front * .12f, head + f.front * .12f, .242f * size, .216f * size, belly, 9, .42f);
         auto neck = head - Up * (.49f * size);
         oval(neck, { .379f, .14f, .352f }, paint.banner);
-        oval(neck + f.front * (.34f * size), { .091f, .122f, .07f }, paint.trim, 8, .7f);
+        auto clasp = neck + f.front * (.34f * size) - Up * .043f;
+        oval(clasp, { .12f, .128f, .07f }, paint.trim, 8, .7f);
+        if (host) {
+            Color gem = id == 0 ? 0x07dbb4 : id == 1 ? 0xf62d51 : 0x517aff;
+            oval(clasp + f.front * .044f, { .079f, .096f, .064f }, gem, 7, .68f);
+            for (float s : { -1.f, 1.f }) {
+                auto collar = neck + side * (.225f * s);
+                auto hem = f.at(.46f * s, .55f, -.22f);
+                quad(collar + f.front * .077f, hem + f.front * .215f, hem - f.front * .33f,
+                    collar - f.front * .21f, paint.banner, .58f);
+                r.pole(collar + f.front * .077f, hem + f.front * .215f, .029f, .021f, paint.trim, 5, .57f);
+            }
+        } else if (role == 2 && detailed) {
+            // A postal satchel, with one letter poking out.
+            Frame bag { f.at(.253f, .578f, .23f), f.front };
+            r.pole(neck - side * .21f, bag.at(0, .18f), .042f, .051f, 0x8a4526, 6);
+            box(bag, .41f, .291f, .24f, 0x954626);
+            box({ bag.at(0, .25f), bag.front }, .318f, .14f, .037f, Ivory, .48f);
+            r.face(bag.at(-.205f, .29f, .13f), bag.at(.205f, .29f, .13f),
+                bag.at(0, .115f, .15f), Gold, .59f);
+        }
         auto local = [&](float x, float y, float z) {
             return head + side * x + (Up * y + f.front * z) * size;
         };
@@ -480,40 +803,102 @@ struct TownView {
         oval(local(0, -.06f, .35f), { .474f, .24f, .41f }, scales, 16);
         float blink = .09f + .91f * clamp01(std::abs(std::fmod(t, 4.1f) - 1.86f) * 10);
         for (float s : { -1.f, 1.f }) {
-            oval(local(s * .302f, .12f, .382f), { .167f, .197f * blink, .146f }, Ivory, 14, .62f);
-            oval(local(s * .303f, .119f, .441f), { .128f, .163f * blink, .129f }, 0x291431, 14);
-            if (blink > .54f)
-                oval(local(s * .303f + .029f, .18f, .555f), { .047f, .049f, .041f }, Ivory, 8, 1);
+            // Keep the pupils together as they follow the visitor.
+            Color iris = id == 0 ? 0x187877 : id == 1 ? 0x863572 : 0x3247b7;
+            auto eye = local(s * .302f, .12f, .387f);
+            float look = .013f * std::sin(t * 1.9f);
+            auto pupil = local(s * .289f + look, .119f, .469f);
+            oval(eye, { .174f, .204f * blink, .155f }, Ivory, 14, .63f);
+            oval(pupil, { .143f, .179f * blink, .132f }, iris, 12, .42f);
+            oval(pupil + (Up * (.017f * blink) + f.front * .024f) * size,
+                { .126f, .154f * blink, .125f }, 0x100921, 14, .31f);
+            if (blink > .53f) {
+                oval(pupil + (f.front * .143f + Up * .071f) * size - side * .036f,
+                    { .045f, .049f, .039f }, Ivory, 8, 1);
+                if (detailed)
+                    oval(pupil + (f.front * .141f - Up * .021f) * size + side * .06f,
+                        { .024f, .024f, .026f }, 0xe2f8ff, 7, 1);
+            }
             if (detailed) {
                 oval(local(.404f * s, -.107f, .464f), { .093f, .049f, .091f }, 0xff8190);
                 oval(local(.14f * s, .023f, .704f), { .027f, .033f, .034f }, 0x50203c, 8);
             }
         }
-        oval(local(0, -.194f, .674f), { .15f, .083f, .063f }, 0x4b1a34);
-        oval(local(0, -.233f, .701f), { .091f, .045f, .037f }, 0xff7484);
-        Vec3 hat = local(0, .396f, -.06f);
-        if (host && id == 0) {
-            column(hat, .16f, .36f, Gold, .66f, 12);
-            for (int j = 0; j < 7; ++j) {
-                Vec3 point = hat + forward(yaw + j * 2 * Pi / 7) * .27f;
-                r.pole(point + Up * .129f, point + Up * .37f, .13f, 0, Gold, 5, .62f);
-                oval(point + Up * .365f, { .053f, .068f, .053f }, Ivory, 6, .82f);
+        float smile = .072f + .018f * std::sin(5 * t) + .021f * greet;
+        oval(local(0, -.194f, .67f), { .167f, smile, .069f }, 0x40152f);
+        oval(local(0, -.203f - smile * .36f, .703f), { .093f, smile * .54f, .042f }, 0xff6179);
+        headwear({ local(0, .396f, -.06f), f.front }, size, role);
+    }
+
+    void shopSign(Frame f) const
+    {
+        // Painted timber cartouche on the valance with a gilt wing on either side.
+        auto center = f.at(0, 2.707f, 1.065f);
+        for (float s : { -1.f, 1.f }) {
+            r.pole(f.at(0, 2.72f, 1.071f), f.at(s * .87f, 2.72f, 1.071f), .026f, .026f, paint.trim, 6, .61f);
+            for (int j = 0; j < 3; ++j) {
+                float rise = 2.545f + j * .085f;
+                float w = .41f + .123f * j;
+                quad(f.at(.16f * s, rise, 1.12f), f.at(w * s, rise, 1.12f),
+                    f.at((w + .073f) * s, rise + .069f, 1.12f), f.at(.16f * s, rise + .069f, 1.12f),
+                    j % 2 ? Ivory : Gold, .72f);
             }
-            oval(hat + f.front * .361f + Up * .12f, { .097f, .118f, .052f }, 0xff2649, 8, .71f);
-        } else if ((host && id == 1) || role == 1) {
-            oval(hat, { .68f, .06f, .57f }, 0xfed365, 16);
-            oval(hat + Up * .064f, { .367f, .232f, .357f }, 0xd18b33, 14);
-            column(hat + Up * .039f, .094f, .357f * size, paint.banner);
-            for (int k = 0; k < 5; ++k) {
-                auto flower = hat + f.front * .334f + side * (.132f + .079f * std::sin(k * 1.257f))
-                    + Up * (.109f + .079f * std::cos(k * 1.257f));
-                oval(flower, { .065f, .065f, .06f }, 0xff829d, 7, .52f);
-            }
-        } else {
-            oval(hat, { .429f, .247f, .374f }, paint.banner, 14);
-            oval(hat - Up * .031f, { .491f, .12f, .426f }, Ivory, 14);
-            oval(hat + Up * (.271f * size), { .123f, .123f, .123f }, Ivory, 10);
         }
+        r.pole(center, center + f.front * .074f, .299f, .277f, paint.trim, 12, .65f);
+        r.pole(center + f.front * .073f, center + f.front * .092f, .248f, .233f, paint.roof, 12, .62f);
+        emblem({ center + f.front * .103f, f.front }, .201f);
+    }
+
+    void provisions(Frame f, float s) const
+    {
+        // Decanters of healing tonic and the local trade goods.
+        Vec3 bottle = f.at(s * 1.01f, .997f, .505f);
+        auto elixir = s < 0 ? 0x27d8af : 0xf3347c;
+        bool detail = distance(f.base, r.eye) < 13.f;
+        if (!detail) {
+            r.orb(bottle, { .136f, .158f, .136f }, elixir, 6, 4, .62f);
+            column(bottle + Up * .11f, .16f, .068f, Gold, .66f, 5);
+            Color goods = s > 0 ? 0xe62f45 : id == 0 ? Gold : id == 1 ? Lime : Aqua;
+            for (float x : { .56f, .81f })
+                r.orb(f.at(s * x, .97f, .73f), { .14f, .16f, .15f }, goods, 6, 4, .69f);
+            return;
+        }
+        r.orb(bottle, { .136f, .158f, .136f }, elixir, 14, 7, .62f);
+        column(bottle + Up * .105f, .129f, .068f, elixir, .49f);
+        column(bottle + Up * .203f, .044f, .083f, Gold, .69f);
+        column(bottle + Up * .246f, .059f, .054f, 0x914927);
+        r.orb(bottle + f.front * .124f - Up * .019f, { .051f, .054f, .038f }, Ivory, 7, 4, .85f);
+        r.sparkle(bottle + Up * .072f + f.front * .128f, Ivory, .106f, 183, true);
+        Vec3 dish = f.at(s * .682f, .826f, .771f);
+        r.pole(dish, dish + Up * .079f, .216f, .299f, paint.timber, 10, .32f);
+        column(dish + Up * .064f, .035f, .298f, paint.trim, .58f, 10);
+        for (int j = 0; j < 4; ++j) {
+            Vec3 q = f.at(s * (.57f + (j % 2) * .218f), 1.016f, .653f + (j / 2) * .215f);
+            if (s < 0 && id == 2) {
+                auto tip = q + Up * (.17f + .145f * std::sin(float(j * 2)));
+                r.pole(q - Up * .109f, tip, .109f, .081f, 0x397ec8, 5, .46f);
+                r.pole(tip, tip + Up * .155f, .081f, 0, 0x5dffff, 5, .75f);
+                r.sparkle(tip, Aqua, .22f, 160, true);
+            } else if (s < 0 && id == 0) {
+                for (int k = 0; k < 2 + ((j + 2) % 4); ++k)
+                    column(q + Up * (k * .047f - .097f), .043f, .104f, Gold, .57f, 10);
+            } else {
+                Color tint = s > 0 ? 0xef183e : 0x7aca3c;
+                r.orb(q, { .127f, .121f, .122f }, j % 2 ? tint : mix(tint, Gold, .25f), 12, 6, .53f);
+                r.pole(q + Up * .096f, q + Up * .167f, .017f, .012f, 0x453021);
+                r.face(q + Up * .126f, q + Up * .184f + f.front * .07f,
+                    q + Up * .163f + Vec3 { .109f, 0, 0 }, 0x6dd148, .54f);
+            }
+        }
+    }
+
+    void letter(Frame f) const
+    {
+        // Lantern Post envelopes are fastened with a drop of violet wax.
+        box(f, .31f, .203f, .026f, 0xffce83, .64f);
+        r.face(f.at(-.154f, .202f, .015f), f.at(.154f, .202f, .015f),
+            f.at(0, .071f, .027f), Ivory, .95f);
+        r.orb(f.at(0, .084f, .031f), { .044f, .046f, .034f }, 0x833bc2, 8, 5, .59f);
     }
 
     void market() const
@@ -524,6 +909,9 @@ struct TownView {
         r.disc(p, 1.52f, 1.24f, Ink, 93);
         box({ f.at(0, -.18f, .68f), f.front }, 2.28f, .908f, .56f, paint.timber);
         box({ f.at(0, .72f, .68f), f.front }, 2.41f, .105f, .69f, paint.trim, .32f);
+        box({ f.at(0, .821f, .69f), f.front }, .81f, .016f, .707f, paint.banner, .51f);
+        for (float s : { -1.f, 1.f })
+            box({ f.at(.333f * s, .837f, .69f), f.front }, .036f, .007f, .707f, Gold, .71f);
         for (int k = -4; k <= 4; ++k) {
             panel({ f.at(.251f * k, -.24f, .974f), f.front }, .239f, .94f,
                 mix(paint.timber, paint.wall, k % 2 ? .11f : .22f));
@@ -533,25 +921,15 @@ struct TownView {
             panel({ f.at(.94f * s, -.21f, .984f), f.front }, .09f, .94f, paint.timber);
             r.orb(f.at(.94f * s, .58f, 1), { .042f, .042f, .042f }, paint.trim, 6, 4, .72f);
             column(f.at(s * 1.07f, -.38f), 3.42f, .086f, paint.timber);
-            lantern(f.at(s * 1.09f, 2.09f, .65f), .79f);
-            column(f.at(s * 1.09f, 2.27f, .65f), .54f, .019f, paint.timber);
-            for (int j = 0; j < 4; ++j) {
-                Vec3 q = f.at(s * (.63f + (j % 2) * .206f), .924f, .61f + (j / 2) * .195f);
-                if (s < 0 && id == 2) {
-                    auto tip = q + Up * (.25f + .15f * std::sin(float(j)));
-                    r.pole(q - Up * .109f, tip, .11f, .081f, 0x397ec8, 5, .46f);
-                    r.pole(tip, tip + Up * .16f, .081f, 0, 0x5dffff, 5, .75f);
-                    r.sparkle(tip, Aqua, .22f, 160, true);
-                } else if (s < 0 && id == 0) {
-                    for (int k = 0; k <= j; ++k)
-                        column(q + Up * (k * .047f - .1f), .043f, .103f, Gold, .59f, 10);
-                } else {
-                    r.orb(q, { .116f, .12f, .12f }, s > 0 ? 0xe7323a : 0x7aca3c, 8, 5, .54f);
-                    r.pole(q + Up * .095f, q + Up * .163f, .018f, .012f, 0x453021);
-                    r.face(q + Up * .13f, q + Up * .185f + f.front * .07f,
-                        q + Up * .163f + Vec3 { .109f, 0, 0 }, 0x6dd148, .54f);
-                }
+            auto lamp = f.at(s * 1.09f + .062f * std::sin(2.7f * time + s), 2.089f, .65f);
+            lantern(lamp, .79f);
+            r.pole(lamp + Up * .202f, f.at(s * 1.09f, 2.81f, .65f), .019f, .019f, paint.timber, 6);
+            if (id == 1 && s < 0 && near(p)) {
+                auto note = lamp - Up * .648f + f.front * .022f;
+                r.pole(lamp - Up * .267f, note + Up * .195f, .012f, .012f, Gold, 5, .62f);
+                letter({ note, f.front });
             }
+            provisions(f, s);
         }
         for (int i = 0; i < 9; ++i) {
             float a = (i - 4.5f) * .309f, b = a + .31f;
@@ -559,10 +937,33 @@ struct TownView {
             for (float s : { -1.f, 1.f })
                 quad(f.at(a, 3.16f), f.at(b, 3.16f), f.at(b, 2.72f, 1.02f * s), f.at(a, 2.72f, 1.02f * s),
                     tint, .39f);
-            panel({ f.at((a + b) * .5f, 2.53f, 1.02f), f.front }, .31f, .194f, tint, .45f);
-            r.face(
-                f.at(a, 2.53f, 1.02f), f.at(b, 2.53f, 1.02f), f.at((a + b) * .5f, 2.43f, 1.02f), tint, .45f);
+            float hem = 2.518f + .016f * std::sin(i + time * 2);
+            panel({ f.at((a + b) * .5f, hem, 1.02f), f.front }, .31f, 2.723f - hem, tint, .45f);
+            auto point = f.at((a + b) * .5f, hem - .098f, 1.032f);
+            auto left = f.at(a, hem, 1.02f), right = f.at(b, hem, 1.02f);
+            r.face(left, right, point, tint, .45f);
+            for (auto corner : { left, right })
+                r.pole(corner, point, .013f, .014f, paint.trim, 4, .59f);
         }
+        if (distance(p, r.eye) < 13.f) {
+            if (id == 0) {
+                auto grip = f.at(.189f, 1.155f, .813f);
+                column(grip - Up * .132f, .141f, .028f, paint.timber, .47f);
+                r.orb(grip, { .044f, .047f, .044f }, Gold, 6, 4, .64f);
+                auto rim = grip - Up * .294f;
+                r.pole(rim, grip - Up * .108f, .128f, .051f, 0xffb11a, 8, .55f);
+                column(rim - Up * .022f, .047f, .143f, Gold, .72f);
+            } else if (id == 1) {
+                letter({ f.at(.149f, .838f, .839f), f.front });
+            } else {
+                auto gem = f.at(.193f, .836f, .763f);
+                column(gem, .039f, .148f, paint.roof);
+                r.pole(gem + Up * .034f, gem + Up * .176f, .068f, .128f, 0x3587eb, 6, .61f);
+                r.pole(gem + Up * .176f, gem + Up * .322f, .128f, 0, 0x92f5ff, 6, .77f);
+                r.sparkle(gem + Up * .285f, Aqua, .22f, 171, true);
+            }
+        }
+        shopSign(f);
         banner({ f.at(0, .27f, .996f), f.front }, .44f);
         if (completed) {
             for (float s : { -1.f, 1.f })

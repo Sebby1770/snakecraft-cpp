@@ -6,13 +6,15 @@
 
 namespace snakecraft::wild {
 
+struct Whalesong;
 class Island {
 public:
     explicit Island(Canvas& canvas);
     void draw(const Survival& game, float time, float yaw, float zoom, bool preview = false,
         std::size_t outfit = 0, const PhotoLens* lens = nullptr, int market = -1,
         Form previewForm = Form::Hatchling, bool ascended = false, const SkyRush* rush = nullptr,
-        const FlightRecord* ghost = nullptr);
+        const FlightRecord* ghost = nullptr, bool nori = false, const Whalesong* story = nullptr);
+    void storyView(const Survival& g, const Whalesong& s, float time, std::size_t outfit, bool cover);
     Vec3 project(Vec3 p) const { return r.project(p); }
     void effect(Event type, Vec3 pos, float time);
     void reset() { bursts_.clear(); }
@@ -33,6 +35,7 @@ private:
         float time;
         Color color;
     };
+    void journey(const Survival& g, const Whalesong& s);
     void landscape();
     void sky();
     void foliage();
