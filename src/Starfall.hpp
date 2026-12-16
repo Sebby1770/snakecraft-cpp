@@ -5,7 +5,7 @@
 
 namespace snakecraft::wild {
 
-enum class Trim { Plain, Fins, Flowers, Horns, Cobra, Crown, Aurora };
+enum class Trim { Plain, Fins, Flowers, Horns, Cobra, Crown, Aurora, Moonfin };
 struct Outfit {
     const char* name;
     const char* goal;
@@ -14,7 +14,7 @@ struct Outfit {
 };
 
 // Order corresponds to the permanent wardrobe unlock bits in the preferences file.
-inline constexpr std::array<Outfit, 7> Outfits { {
+inline constexpr std::array<Outfit, 8> Outfits { {
     { "Sprout", "Your first adventure", 0xa3dc27, 0x7cbd26, 0x419842, 0xc9f23e, 0xffec92, 0xff293a,
         Trim::Plain },
     { "Lagoon", "Dive into the blue", 0x28d6e0, 0x149bd0, 0x1651a1, 0x8ffff1, 0xc5ffed, 0xff7724,
@@ -29,6 +29,8 @@ inline constexpr std::array<Outfit, 7> Outfits { {
         Trim::Cobra },
     { "Aurora", "Finish all three Sky Rush courses", 0x48ebc1, 0x117d9e, 0x4a49b3, 0xf7e8ff, 0xd4fff9,
         0xc960ee, Trim::Aurora },
+    { "Moonfin", "Bring Bellhaven home in Tidebound", 0x715aff, 0x3972ae, 0x26245e, 0x65ffed, 0xe4f8ff,
+        0xff6d80, Trim::Moonfin },
 } };
 
 struct PhotoLens {

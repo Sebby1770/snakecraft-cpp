@@ -2,6 +2,17 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [6.0.0] - 2026-12-16
+
+### Tidebound
+
+- Rescue three hatchlings, recover the bells of a lost town and steer a manta through one of two currents. Each route has its own ending and personal best.
+- Swim in three dimensions through coral gardens, a shipwreck and a sunken city. Moving patterns of sunlight, schools of fish, jellyfish, turtles, manta rays and an original underwater score bring the seas to life.
+- Explore in Free Swim with unlimited air and an underwater photo camera. Nine pearls unlock extra air, stronger sonar and a golden wake.
+- Play Riptide in all three seas. Grow by eating golden apples, build a score multiplier and evade an increasingly fast tiger shark.
+- Finish the story to unlock Moonfin and recruit Tavi in Survival. Tidebound keeps its own progress file alongside existing saves.
+- Added automated tests for the three dives, both endings, Riptide, saves, photo export and controls.
+
 ## [5.0.0] - 2026-12-15
 
 ### Whalesong

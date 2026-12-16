@@ -89,6 +89,25 @@ void headpiece(Raster& r, Vec3 head, float yaw, const Outfit& suit)
             r.orb(origin + (Up + f) * .052f, { .064f, .067f, .065f }, Gold, 8, 5, .73f);
         }
         break;
+    case Trim::Moonfin:
+        for (int sign : { -1, 1 }) {
+            Vec3 root = local(.66f * sign, .18f, -.26f);
+            for (int j = 0; j < 6; ++j) {
+                auto edge = [&](int i) {
+                    return local(sign * (1.04f + .26f * std::sin(.58f * i)), .94f - .21f * i, -.91f + .08f * i);
+                };
+                r.face(root, edge(j), edge(j + 1), j % 2 ? 0x4f91ff : 0x64ffde, .88f);
+                r.pole(root, edge(j), .046f, .023f, 0xffcf6b, 5, .7f);
+                r.sparkle(edge(j), Aqua, .18f, 129);
+            }
+        }
+        for (int i = -6; i <= 6; ++i) {
+            auto p = local(i * .087f, .71f - .005f * i * i, .15f);
+            r.orb(p, {.055f,.054f,.065f}, Gold, 6, 4, .8f);
+        }
+        r.orb(local(0,.82f,.14f), {.14f,.18f,.14f}, 0xd1fffd, 12, 7, 1);
+        r.sparkle(local(0,.92f,.17f), Aqua, .35f, 157, true);
+        break;
     case Trim::Aurora:
         for (int sign : { -1, 1 }) {
             for (int j = 0; j < 4; ++j) {

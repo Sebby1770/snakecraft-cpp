@@ -61,6 +61,7 @@ void play(Expedition& app)
 
     page(Page::Home, "Expected Survival home screen");
     press(SDLK_DOWN);
+    press(SDLK_DOWN);
     press(SDLK_RETURN);
     page(Page::Play, "Enter should start a run");
     key(SDLK_e, SDL_KEYDOWN);

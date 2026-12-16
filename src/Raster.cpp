@@ -51,7 +51,7 @@ Raster::Raster(Canvas& canvas)
 {
 }
 
-void Raster::begin(Vec3 from, Vec3 look, float fov, float night, float sunfall)
+void Raster::setup(Vec3 from, Vec3 look, float fov)
 {
     eye = from;
     aim = normalized(look - from);
@@ -59,12 +59,22 @@ void Raster::begin(Vec3 from, Vec3 look, float fov, float night, float sunfall)
     if (length(side) < .5f) side = { 1, 0, 0 };
     up = cross(side, aim);
     focus_ = Height * .5f / std::tan(fov * Pi / 360.f);
+    std::fill(depth_.begin(), depth_.end(), 0.f);
+    std::fill(shade_.begin(), shade_.end(), 0);
+    glows_.clear();
+    lights_.clear();
+    // Soft camera-side fill keeps faces readable while orbiting.
+    key_ = normalized(up * .72f - side * .71f - aim * .52f);
+}
+
+void Raster::begin(Vec3 from, Vec3 look, float fov, float night, float sunfall)
+{
+    setup(from, look, fov);
+    ocean_ = -1;
     darkness = night;
     dusk = sunfall;
     // Project long, oblique shadows at sundown.
     sun_ = normalized({ .47f, .96f - .38f * dusk, -.71f });
-    // Soft camera-side fill keeps faces readable while orbiting.
-    key_ = normalized(up * .72f - side * .71f - aim * .52f);
     mist_ = channels(mix(mix(0x8ce2f4, 0xff9279, dusk), 0x423c9e, night));
     horizon = mix(mix(0xfff3bc, 0xffd36f, dusk), 0x9b4bb5, night);
     Color sky = mix(mix(0x0857cf, 0x4935a2, dusk), 0x050932, night);
@@ -76,10 +86,119 @@ void Raster::begin(Vec3 from, Vec3 look, float fov, float night, float sunfall)
             high < .26f ? mix(horizon, mid, std::sqrt(high / .26f)) : mix(mid, sky, (high - .26f) / .74f);
         std::fill_n(pixels_.data() + y * Width, Width, rgba(c));
     }
-    std::fill(depth_.begin(), depth_.end(), 0.f);
-    std::fill(shade_.begin(), shade_.end(), 0);
-    glows_.clear();
-    lights_.clear();
+}
+
+namespace {
+struct Water {
+    Color deep, horizon, surface;
+    Vec3 shaft;
+    float darkness;
+};
+constexpr Water waters[] = {
+    { 0x015586, 0x079cb5, 0x78ffe8, { .58f, 1.f, .94f }, .05f },
+    { 0x082565, 0x10549e, 0x43d9fa, { .42f, .82f, 1.f }, .44f },
+    { 0x100d42, 0x282686, 0x7072f7, { .39f, .51f, 1.f }, .78f },
+};
+
+// A seamless field of curved light filaments. Build the Voronoi cells once,
+// then refract their edges with travelling waves rather than marching rays.
+struct Ripples {
+    std::array<float, 256 * 256> foam;
+    std::array<float, 2048> wave;
+    Ripples()
+    {
+        for (int i = 0; i < 2048; ++i)
+            wave[i] = std::sin(i * (2 * Pi / 2048));
+        for (int y = 0; y < 256; ++y) {
+            for (int x = 0; x < 256; ++x) {
+                float first = 1e4f, second = 1e4f;
+                for (int j = y / 32 - 1; j <= y / 32 + 1; ++j) {
+                    for (int i = x / 32 - 1; i <= x / 32 + 1; ++i) {
+                        int seed = (i & 7) + 8 * (j & 7);
+                        float a = 32 * i + 16 + 10 * sin(seed * 99);
+                        float b = 32 * j + 16 + 10 * sin(seed * 145 + 59);
+                        float d = square(a - x) + square(b - y);
+                        second = std::min(second, std::max(first, d));
+                        first = std::min(first, d);
+                    }
+                }
+                float edge = std::sqrt(second) - std::sqrt(first);
+                foam[y * 256 + x] = 1 / (1 + .22f * edge * edge);
+            }
+        }
+    }
+    // One cycle per tile, with eight phase samples per texel.
+    float sin(float phase) const { return wave[int(std::floor(phase * 8)) & 2047]; }
+
+    float sample(float x, float y, float t) const
+    {
+        float u = x + 7 * sin(y * 3 + t) + 3 * sin(x * 5 - y * 2 - t);
+        float v = y + 6 * sin(x * 3 - t) + 3 * sin(y * 6 + x * 2 + t);
+        int i = int(std::floor(u)), j = int(std::floor(v));
+        auto row = [&](int k) {
+            const float* r = &foam[(k & 255) * 256];
+            return (1 - (u - i)) * r[i & 255] + (u - i) * r[(i + 1) & 255];
+        };
+        return (1 - (v - j)) * row(j) + (v - j) * row(j + 1);
+    }
+};
+const Ripples& ripples()
+{
+    static const Ripples table;
+    return table;
+}
+} // namespace
+
+void Raster::beginOcean(Vec3 from, Vec3 look, float fov, int zone, float time)
+{
+    setup(from, look, fov);
+    ocean_ = std::clamp(zone, 0, 2);
+    tide_ = time;
+    const auto& water = waters[ocean_];
+    horizon = water.horizon;
+    mist_ = channels(horizon);
+    darkness = water.darkness;
+    dusk = 0;
+    sun_ = normalized({ .51f, 1, -.61f });
+    // The ceiling is a horizontal plane reflected in a travelling swell.
+    // Fade out high frequencies at grazing angles to avoid distant shimmer.
+    const auto& pattern = ripples();
+    float height = std::max(.8f, 14 - eye.y);
+    for (int y = 0; y < Height; ++y) {
+        Vec3 ray = aim + up * ((Height * .5f - y) / focus_);
+        auto* dst = pixels_.data() + y * Width;
+        Color base = ray.y < 0 ? mix(horizon, water.deep, -ray.y * 2)
+                               : mix(horizon, water.surface, ray.y * 1.45f);
+        float distance = height / std::max(.01f, ray.y);
+        if (distance >= 55 || ray.y <= 0) {
+            std::fill_n(dst, Width, rgba(base));
+            continue;
+        }
+        Vec3 step = side * (distance / focus_);
+        Vec3 origin = eye + ray * distance - step * (Width * .5f);
+        Vec3 hue = channels(base);
+        float gain = clamp01((55 - distance) * .037f) * clamp01(ray.y * 8);
+        for (int x = 0; x < Width; ++x) {
+            Vec3 p = origin + step * x;
+            float glint = pattern.sample(p.x * 11 + 6 * time, p.z * 17, time * 35);
+            float swell = pattern.sin(20 * p.x + 57 * p.z - time * 56 + glint * 83);
+            float fleck = pattern.sin(128 * p.z + 41 * p.x + time * 62 + 43 * swell);
+            float bright = (67 + 53 * fleck) * glint + 31 * swell + 19 * fleck - 13;
+            dst[x] = 0xff000000 | rgb(hue + water.shaft * (bright * gain));
+        }
+    }
+
+    // Drifting plankton, anchored in the world so turns have parallax.
+    for (int i = 0; i < 2200; ++i) {
+        float a = i * 1.722f + time * .35f;
+        Vec3 p { std::fmod(i * 29.753f, 80.f) - 40 + std::sin(a),
+            std::fmod(i * 6.271f + .17f * time, 14.f), std::fmod(i * 13.479f, 80.f) - 40 + std::cos(a) };
+        float d = dot(p - eye, aim);
+        if (d < 1 || d > 22 || !visible(p, .12f)) continue;
+        float glow = clamp01((22 - d) * .09f) * clamp01((d - 1) * .43f) * (.69f + .31f * std::sin(3 * a));
+        sparkle(p, 0x94ffff, .042f, int(170 * glow));
+        if (i % 5 == 0) sparkle(p, 0x6fffff, .29f, int(41 * glow));
+    }
 }
 
 void Raster::aurora(float seconds)
@@ -185,6 +304,16 @@ Vec3 Raster::lightSurface(Color base, Vec3 n, Vec3 p, float emission, float dept
     Vec3 surface { albedo.x * factor.x, albedo.y * factor.y, albedo.z * factor.z };
     surface += shine;
     surface += (albedo - surface) * emission;
+    if (ocean_ >= 0) {
+        // Red light is absorbed first. Distant silhouettes approach the
+        // water colour at their height, but nearby shells retain their hue.
+        float d = std::max(0.f, depth - 5);
+        float fog = square(d) / (square(d) + 210) * (1 - .39f * emission);
+        float high = clamp01((p.y - 5) * .1f);
+        Vec3 water = mist_ + (channels(waters[ocean_].surface) - mist_) * (.35f * high);
+        surface.x *= 1 - .5f * fog;
+        return surface + (water - surface) * fog;
+    }
     float t = std::max(0.f, depth - 6);
     float haze = t * (t + 17.f) / (t * (t + 17.f) + 905.f - 221 * darkness);
     float low = clamp01(.86f - .065f * p.y);
@@ -531,6 +660,25 @@ void Raster::resolve()
         return lunar * sunGain * distanceGain * (glow + 102 * sun) * clamp01(1.19f - depth * 4.2f);
     };
 
+    // Project each view ray onto the plane perpendicular to the sun.
+    // Rays sharing an azimuth there are lit by the same moving surface gaps.
+    const auto* pattern = ocean_ >= 0 ? &ripples() : nullptr;
+    auto shafts = [&](int x, int y, float inv) {
+        Vec3 dir = first + across * x + down * y;
+        float angle = dir.x / std::max(.001f, std::abs(dir.x) + std::abs(dir.z));
+        if (dir.z > 0) angle = 2 - angle;
+        float u = angle * 512 + (eye.x - eye.z) * .95f;
+        float wave = pattern->sin(3 * u + tide_ * 13) + .83f * pattern->sin(5 * u - tide_ * 18);
+        float broad = square(clamp01(.46f + .42f * wave));
+        float detail = pattern->sin(17 * u - tide_ * 22) + pattern->sin(39 * u + tide_ * 31);
+        // Merge narrow beams near the vanishing point when looking upward.
+        float spread = clamp01((square(dir.x) + square(dir.z)) * .09f);
+        float light = broad * (117 + 32 * detail * spread);
+        float height = clamp01(.56f + dir.y * 1.02f);
+        float fog = clamp01(1.22f - 6 * inv);
+        return fog * height * (9 + light * spread + 89 * square(1 - spread)) * (1 - .45f * darkness);
+    };
+
     // Use opposite pairs of reciprocal-depth samples. Planes give zero
     // curvature, while a nearby tree trunk meeting the ground occludes light.
     // Evaluate this low-frequency lighting at one third of frame resolution.
@@ -577,9 +725,23 @@ void Raster::resolve()
             float vignette = d2 * d2 * .66f;
             auto rgb = channels(pixels_[i]);
             float energy = std::max(0.f, (rgb.x + rgb.y - 432.f) * .35f) + scatter(x, y, center);
-            ambient_[y * GridWidth + x] = { 1.045f - std::min(.48f, occlusion) - vignette, energy };
+            float intensity = 1.045f - std::min(.48f, occlusion) - vignette;
+            if (pattern) {
+                energy += shafts(x, y, center);
+                if (center > .033f) {
+                    Vec3 p = lightCoord(x, y, center);
+                    float foam = pattern->sample((p.x - ox) * 2, (p.z - oz) * 2, 33 * tide_);
+                    float gain = clamp01((center - .033f) * 27) * clamp01((5 - p.y) * .29f)
+                        * (1 - .85f * darkness) * (1 - std::min(1.f, 3 * occlusion));
+                    intensity += (.6f * foam - .14f) * gain;
+                    energy += 21 * foam * gain;
+                }
+            }
+            ambient_[y * GridWidth + x] = { intensity, energy };
         }
     }
+    const Vec3 glow = ocean_ >= 0 ? waters[ocean_].shaft
+                                 : Vec3 { 1 - darkness * .45f, .77f, .39f + darkness * .61f };
     // Filter the light grid independently of fine surface geometry.
     std::array<float, Width> values, blooms;
     std::array<LightSample, GridWidth + 2> row;
@@ -615,9 +777,7 @@ void Raster::resolve()
             auto source = channels(pixel);
             float shade = 1.f - values[x];
             Vec3 tint { source.x * 1.22f, source.y, source.z * .62f - 22.f };
-            return 0xff000000
-                | rgb(source - tint * shade
-                    + Vec3 { 1 - darkness * .45f, .77f, .39f + darkness * .61f } * blooms[x]);
+            return 0xff000000 | rgb(source - tint * shade + glow * blooms[x]);
         };
         if (y == 0 || y == Height - 1) {
             for (int x = 0; x < Width; ++x)

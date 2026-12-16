@@ -3,6 +3,7 @@
 #include "Evolution.hpp"
 #include "FlightFX.hpp"
 #include "Nova.hpp"
+#include "SeaLife.hpp"
 #include "Settlements.hpp"
 #include "Skywhale.hpp"
 #include "Weather.hpp"
@@ -1019,7 +1020,7 @@ void Island::showcase()
 
 void Island::draw(const Survival& game, float time, float yaw, float zoom, bool preview, std::size_t outfit,
     const PhotoLens* lens, int market, Form previewForm, bool ascended, const SkyRush* rush,
-    const FlightRecord* ghost, bool nori, const Whalesong* story)
+    const FlightRecord* ghost, bool nori, const Whalesong* story, bool tavi)
 {
     suit_ = Outfits.at(outfit);
     form_ = preview ? previewForm : game.realm.form;
@@ -1168,6 +1169,17 @@ void Island::draw(const Survival& game, float time, float yaw, float zoom, bool 
                 - right(game.yaw) * ((game.gliding() || (story && story->flying())) ? 3.2f : 2.14f)
                 + Up * (1.56f + .16f * std::sin(time * 2)) - forward(game.yaw) * 1.04f;
             skywhale(r, pet, game.yaw + .45f + .25f * std::sin(time), .43f, time, true, .33f);
+        }
+        if (tavi) {
+            Vec3 pet = game.head() + right(game.yaw) * 2.12f + forward(game.yaw) * 1.62f
+                + Up * (1.14f + .22f * std::sin(time * 2.4f));
+            pet.y = std::max(pet.y, ground(pet.x, pet.z) + 1.06f);
+            seaTurtle(r, pet, game.yaw - .46f, .74f, time);
+            for (int i = 0; i < 7; ++i) {
+                float t = std::fmod(time * .66f + i / 7.f, 1.f);
+                auto p = pet - forward(game.yaw) * (1 + t) + Up * (.73f * t);
+                r.sparkle(p, Aqua, .15f * (1 - t), 176, true);
+            }
         }
         if (game.hasCompanion()) {
             Vec3 pet = game.head() + right(game.yaw) * (game.gliding() ? 2.75f : 1.62f)

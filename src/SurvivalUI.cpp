@@ -89,7 +89,7 @@ void Expedition::home()
 {
     backdrop();
     constexpr int mid = 309;
-    int y = saved_ ? 32 : 44;
+    int y = saved_ ? 31 : 38;
     int motion = motion_ ? int(3 * std::sin(1.8f * time_)) : 0;
     y += motion;
     c_.glow(mid, y + 113, 350, 0x387fbb, 96);
@@ -103,20 +103,21 @@ void Expedition::home()
     int sub = y + 278;
     c_.facet({ mid - 183, sub - 26, 366, 52 }, 0xba7439, Gold, 25);
     c_.facet({ mid - 180, sub - 24, 360, 48 }, 0x252046, 0x0a1330, 23);
-    c_.text("W H A L E S O N G", mid, sub - 1, 39, Gold, Mid, 258, 2);
+    c_.text("T I D E B O U N D", mid, sub - 1, 39, Gold, Mid, 258, 2);
     for (int s : { -1, 1 }) {
         int x = mid + s * 145;
         c_.sparkle(x, sub, 9, Gold);
         c_.line(x + 11 * s, sub, mid + 222 * s, sub, Gold);
         c_.facet({ mid + 222 * s - 4, sub - 4, 9, 9 }, Ivory, Gold, 4);
     }
-    int top = saved_ ? 347 : 367;
+    int top = saved_ ? 343 : 358;
     auto choice = [&](Action a, const char* name, Sprite s) {
-        button(a, { mid - 191, top, 382, saved_ ? 45 : 49 }, name, s);
-        top += saved_ ? 51 : 56;
+        button(a, { mid - 191, top, 382, saved_ ? 41 : 44 }, name, s);
+        top += saved_ ? 46 : 50;
     };
     if (saved_) choice(Action::Load, "Continue Survival", Sprite::Head);
-    choice(Action::Book, "Story Mode", Sprite::Scroll);
+    choice(Action::Chart, "Tidebound", Sprite::Golden);
+    choice(Action::Book, "Whalesong", Sprite::Scroll);
     choice(Action::New, "New Survival", Sprite::Wood);
     choice(Action::Courses, "Sky Rush", Sprite::Trophy);
     choice(Action::Wardrobe, "Wardrobe", Sprite::Star);
@@ -388,6 +389,7 @@ void Expedition::render()
         }
         return;
     }
+    if (underwater()) return tideScene();
     if (page_ == Page::Chapters || page_ == Page::Story || page_ == Page::Intermission) return storyScene();
     if (page_ == Page::Courses && focus_ < 3 && rush_->course != focus_) coursePreview(focus_);
     bool preview = page_ == Page::Growth || page_ == Page::Home || page_ == Page::Wardrobe
@@ -398,11 +400,15 @@ void Expedition::render()
         shown = game_.realm.form;
         if (focus_ >= 3 && focus_ < 6) shown = Form(focus_ - 2);
     }
-    island_.draw(game_, motion_ ? time_ : 0, viewYaw(), distances[zoom_], preview,
+    if (page_ == Page::Home || divePhoto_)
+        island_.ocean(dive_, motion_ ? time_ : 0, angle_, wearing_, divePhoto_ ? DiveView::Swim : DiveView::Title,
+            divePhoto_ ? &lens_ : nullptr);
+    else
+        island_.draw(game_, motion_ ? time_ : 0, viewYaw(), distances[zoom_], preview,
         page_ == Page::Wardrobe ? browsing_ : wearing_, page_ == Page::Photo ? &lens_ : nullptr,
         page_ == Page::Market ? townAt(game_.head()) : -1, shown,
         page_ == Page::Growth && game_.realm.ascended && shown == game_.realm.form, race(), ghost(),
-        withNori());
+        withNori(), nullptr, withTavi());
     buttons_.clear();
     if (page_ == Page::Courses)
         courseMenu();
