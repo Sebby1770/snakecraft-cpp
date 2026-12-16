@@ -110,6 +110,7 @@ void play(Player player, const fs::path& dir)
     player.page(Page::Home, "fresh profile");
     player.tap(SDLK_DOWN);
     player.tap(SDLK_DOWN);
+    player.tap(SDLK_DOWN);
     player.tap(SDLK_RETURN);
     player.page(Page::Courses, "select Sky Rush");
     player.tap(SDLK_RETURN);
@@ -186,9 +187,11 @@ void play(Player player, const fs::path& dir)
     player.tap(SDLK_DOWN);
     player.tap(SDLK_DOWN);
     player.tap(SDLK_DOWN);
+    player.tap(SDLK_DOWN);
     player.tap(SDLK_RETURN);
     player.page(Page::Wardrobe, "open wardrobe after racing");
-    player.tap(SDLK_LEFT); // Wrap from Sprout to Aurora.
+    player.tap(SDLK_LEFT); // Wrap from Sprout to Moonfin.
+    player.tap(SDLK_LEFT); // Aurora.
     player.tap(SDLK_RETURN);
     player.page(Page::Home, "finishing every course unlocks the Aurora outfit");
     player.tap(SDLK_F9);

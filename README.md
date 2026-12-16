@@ -1,10 +1,11 @@
-# Snakecraft · Whalesong
+# Snakecraft · Tidebound
 
-A star lands in your washing, sneezes a hole in your scarf and asks for directions. Help Nori, a lost skywhale, find her mother on an island where no one dares ring the bells.
+Tavi went looking for her sisters. By the time she got back, the town had gone. Follow three little turtles from a coral arch to a sunken mailboat and find out how a whole city slipped away.
 
-![Under the aurora, a green snake and Nori look at a fallen star](docs/survival-title.png)
+![Sprout in brass goggles swimming alongside Tavi at Sunlace Reef](docs/survival-title.png)
 
-- **Story Mode** · Lead Nori through five chapters, play back the songs you hear and choose a route for the last flight.
+- **Tidebound** · Play the three-dive story, hunt for pearls at your own pace in Free Swim or race a hungry shark in Riptide.
+- **Whalesong** · Lead Nori, a lost skywhale, through five chapters. Play back the songs you hear and choose a route for the last flight.
 - **3D Survival** · Help three snake towns, evolve your hatchling and take on the King Cobra. Survive three nights to win, then keep exploring in endless play.
 - **Sky Rush** · Race through 44 gates across three courses. Beat your own ghost and unlock the Aurora outfit.
 - **Classic 2D** · Mine, build and rewind in a pixel-art adventure. Classic also runs in the terminal.
@@ -33,9 +34,51 @@ cmake --build build --parallel
 
 Keep the adjacent `assets` directory with the Linux executable. The desktop edition includes its own font, a synthesized stereo soundtrack and sound effects. If there is no audio device, play continues silently.
 
+## Dive into Tidebound
+
+Choose **Tidebound** on the title screen. Select **Sunlace Reef** and press **Enter** to meet Tavi. Use **W / S** to select a sea on the chart. **Tab** switches between the story and Free Swim. **R** switches to Riptide. You can explore and play Riptide in every sea from the start.
+
+![A trail of gold lights leads to the hatchlings in Sunlace Reef](docs/tidebound-reef.png)
+
+| Input | In the water |
+| --- | --- |
+| A / D or left / right | Turn |
+| W / S or up / down | Swim faster or brake to a stop |
+| Space / C | Rise or dive |
+| Shift | Dash past danger |
+| K | Send out a sonar pulse to ring bells and stun nearby hazards |
+| E | Hold to follow the lights in the story or track pearls in Free Swim |
+| Tab | Track the nearest missing pearl or switch back to the story objective |
+| H | Freeze the scene and take a photo |
+| Esc | Pause, retry or return to the chart |
+
+In the story, rise to the surface or pass through streams of bubbles to refill your air. Cyan dots on the map mark the streams. Pink dots mark pearls. Jellyfish drain air on contact, so give them room or stun them with **K**.
+
+1. **Sunlace Reef** · Find Tavi, Fig and Violet. Lead them through the arch.
+2. **The Wreck of the Wren** · Follow five lost bells. Wait for the prompt, then press **K** near each one.
+3. **Bellhaven** · Take the low road through the sand or the high road toward the sun. Every ring gives you a burst of speed. Each route has its own ending and best time.
+
+![The Wren and her crescent sail in the blue of the second sea](docs/tidebound-wreck.png)
+
+Finish either route to unlock the **Moonfin** outfit and bring Tavi into Survival. Press **J** there to call her or send her home. She can join Nori and Nova.
+
+### Free Swim
+
+Dive without an air limit. Find three pearls in each sea. Your third pearl raises your air capacity from 100 to 135, your sixth extends sonar reach from five metres to seven and shortens its recharge, and your ninth adds a golden trail. These upgrades also work in the story.
+
+![Sunlight in the underwater streets of Bellhaven](docs/tidebound-city.png)
+
+### Riptide
+
+Eat golden apples to grow and keep the clock running. Pick up another within 4.5 seconds to build a chain worth up to five times the points. Each apple adds five seconds at first. Every five apples the bonus drops by half a second, down to a minimum of two seconds. The timer tops out at 30 seconds.
+
+![The tiger shark flares red in front of Bellhaven’s moon gate](docs/tidebound-shark.png)
+
+Watch for the shark’s stripes to turn red. Change depth or direction just before it lunges, dash through the charge or stun it at close range with **K**. A bite takes six seconds off the clock and a jellyfish sting takes three. Either breaks your chain. Each sea keeps a separate high score. You steer manually in Riptide.
+
 ## Play Whalesong
 
-Choose **Story Mode** on the main menu and press **Enter** to open the first chapter. The book remembers the furthest chapter you unlocked. Use **W / S** to revisit a chapter. Press **Enter**, **Space** or click to advance conversations.
+Choose **Whalesong** on the main menu and press **Enter** to open the first chapter. The book remembers the furthest chapter you unlocked. Use **W / S** to revisit a chapter. Press **Enter**, **Space** or click to advance conversations.
 
 ![Nori and a snake meet outside Crownspire](docs/whalesong.png)
 
@@ -157,6 +200,7 @@ Open **Wardrobe** on the title or pause screen. Use **A / D** or click a swatch 
 | Sun King | Survive three nights |
 | Royal Cobra | Defeat the King Cobra |
 | Aurora | Finish all three Sky Rush courses |
+| Moonfin | Finish either route through Bellhaven |
 
 ![Preview of Aurora’s turquoise scales, purple scarf and winged tiara](docs/aurora-outfit.png)
 
@@ -184,6 +228,7 @@ Press **H** during play to freeze the scene, even in midair. Drag or use the arr
 | E | Hold to gather wood from trees and ore from blue crystals |
 | B / C | Light a fire with two wood / craft a shield with one ore |
 | X | Hold to rest at a campfire at night |
+| J / L | Toggle Tavi or Nori after finishing their stories |
 | Z / right mouse drag | Look back / look around |
 | V or scroll wheel | Change camera distance |
 | Esc or P | Pause, resume or go back |
@@ -244,9 +289,11 @@ Both editions support `--seed 1770` for repeatable runs on the same build.
 
 ## Saves and preferences
 
-**Story Mode** saves unlocked chapters, letters, gold stars, both endings and your companion preference in `~/.snakecraft/whalesong.txt`. Progress saves at chapter milestones. Returning to a chapter starts its opening scene. Story Mode keeps the Survival slot, achievements and Sky Rush records separate.
+**Tidebound** saves pearls as you find them. Dive completions save chapter unlocks, route times and endings. Riptide saves high scores when time runs out. These records and Tavi’s companion setting live in `~/.snakecraft/tidebound.txt`. Restarting a dive keeps your discoveries.
 
-**Survival** uses a manual save slot at `~/.snakecraft/survival.txt`. Press **F5** before quitting, then choose **Continue** when you return. Loading starts with the clock stopped until you move. The save includes your snake, supplies, campfires, stars, enemies, town visits, quests, coins, XP, upgrades and evolution. These carry into endless play. Starting a new run resets them. Whalesong loads Survival saves from 2.0, 2.1, 3.0 and 4.0. Older runs that only recorded the fruit total receive credit at the regular apple rate. Saving again writes the 4.0 format, including the dash, fruit chain and frenzy timers. Copy your old save before using **F5** if you plan to play that run in an earlier release. The best score, outfit unlocks and settings live in `~/.snakecraft/survival-settings.txt`.
+**Whalesong** saves unlocked chapters, letters, gold stars, both endings and your companion preference in `~/.snakecraft/whalesong.txt`. Progress saves at chapter milestones. Returning to a chapter starts its opening scene. Whalesong keeps the Survival slot, achievements and Sky Rush records separate.
+
+**Survival** uses a manual save slot at `~/.snakecraft/survival.txt`. Press **F5** before quitting, then choose **Continue** when you return. Loading starts with the clock stopped until you move. The save includes your snake, supplies, campfires, stars, enemies, town visits, quests, coins, XP, upgrades and evolution. These carry into endless play. Starting a new run resets them. Tidebound loads Survival saves from 2.0, 2.1, 3.0, 4.0 and 5.0. Older runs that only recorded the fruit total receive credit at the regular apple rate. Saving again writes the 4.0 format, including the dash, fruit chain and frenzy timers. Copy your old save before using **F5** if you plan to play that run in an earlier release. The best score, outfit unlocks and settings live in `~/.snakecraft/survival-settings.txt`.
 
 **Sky Rush** saves your personal best, gate times and up to ten minutes of ghost positions locally in `~/.snakecraft/sky-rush-1.txt`, `sky-rush-2.txt` and `sky-rush-3.txt`. Racing leaves your Survival slot alone. **F5** and **F9** are disabled during races.
 
@@ -260,9 +307,9 @@ Version 1 Classic saves load with defaults for fields the previous format omitte
 ctest --test-dir build --output-on-failure
 ```
 
-The story tests follow both routes, check pause and replay, verify musical input and make sure the campaign preserves an existing Survival save. One test steers through all three settlements, completes the gate quest, evolves, upgrades Pulse, defeats the King Cobra and ascends using earned XP. Another hatches Nova and checks that she collects distant fruit. The simulation tests cover terrain, movement, jumping, hunger, crafting, wolf encounters, victory, endless play and save recovery. Desktop tests use SDL’s dummy video and audio drivers and temporary data to check menus, camera controls, gameplay, focus loss, outfit selection, reloading and the pixels of exported photos. Sky Rush tests drive all three courses, check medals, reload personal bests, toggle the ghost and unlock the Aurora outfit. Tests also cover dash collisions, fruit chains, save migration and damaged replay files. Classic has its own simulation and desktop tests.
+Tidebound tests cover all nine pearls, both endings, air and sonar, Riptide charges and scoring, photo export and preservation of Survival and Whalesong saves. The Whalesong tests follow both routes, check pause and replay, verify musical input and make sure the campaign preserves an existing Survival save. One test steers through all three settlements, completes the gate quest, evolves, upgrades Pulse, defeats the King Cobra and ascends using earned XP. Another hatches Nova and checks that she collects distant fruit. The simulation tests cover terrain, movement, jumping, hunger, crafting, wolf encounters, victory, endless play and save recovery. Desktop tests use SDL’s dummy video and audio drivers and temporary data to check menus, camera controls, gameplay, focus loss, outfit selection, reloading and the pixels of exported photos. Sky Rush tests drive all three courses, check medals, reload personal bests, toggle the ghost and unlock the Aurora outfit. Tests also cover dash collisions, fruit chains, save migration and damaged replay files. Classic has its own simulation and desktop tests.
 
-Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Other scenes include `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
+Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
 
 ```sh
 SDL_VIDEODRIVER=dummy ./build/Snakecraft.app/Contents/MacOS/Snakecraft --scene title --screenshot build/title.png
@@ -270,4 +317,4 @@ SDL_VIDEODRIVER=dummy ./build/Snakecraft.app/Contents/MacOS/Snakecraft --scene t
 
 ## Artwork and licenses
 
-The [skywhales](src/Skywhale.cpp), [story scenes](src/StoryWorld.cpp), [island](src/Island.cpp), [towns and their residents](src/Settlements.cpp), [enemies](src/Creatures.cpp) and [evolutions](src/Evolution.cpp) are built from meshes and drawn with a [software renderer](src/Raster.cpp). The renderer smooths edges and lights the snake’s scales, with soft shadows under trees and light spilling from the [gates](src/FlightFX.cpp). Look for [sunshowers and rainbows](src/Weather.cpp) in the afternoon. The [Classic title illustration](docs/title-art.md) was generated for Snakecraft. The logo, [sprite artwork](src/Sprites.hpp), terrain, effects and [music](src/Audio.cpp) are drawn or synthesized by the game. The bundled [Jersey 10](https://github.com/google/fonts/tree/main/ofl/jersey10) font by Sarah Cadigan-Fried is distributed under the [SIL Open Font License](assets/OFL.txt). The game code is [MIT licensed](LICENSE).
+The [reef, shipwreck and underwater city](src/Reef.cpp), [marine life](src/SeaLife.cpp), [skywhales](src/Skywhale.cpp), [story scenes](src/StoryWorld.cpp), [island](src/Island.cpp), [towns and their residents](src/Settlements.cpp), [enemies](src/Creatures.cpp) and [evolutions](src/Evolution.cpp) are built from meshes and drawn with a [software renderer](src/Raster.cpp). The renderer smooths edges and lights the snake’s scales, with soft shadows under trees and light spilling from the [gates](src/FlightFX.cpp). Look for [sunshowers and rainbows](src/Weather.cpp) in the afternoon. The [Classic title illustration](docs/title-art.md) was generated for Snakecraft. The logo, [sprite artwork](src/Sprites.hpp), terrain, effects and [music](src/Audio.cpp) are drawn or synthesized by the game. The bundled [Jersey 10](https://github.com/google/fonts/tree/main/ofl/jersey10) font by Sarah Cadigan-Fried is distributed under the [SIL Open Font License](assets/OFL.txt). The game code is [MIT licensed](LICENSE).

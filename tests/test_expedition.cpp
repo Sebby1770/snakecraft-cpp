@@ -99,7 +99,9 @@ void play(Expedition& app, SDL_Renderer* renderer, const fs::path& data)
     };
 
     page(Page::Home, "Expected Survival home screen");
-    int row = 2; // Sky Rush follows New Survival.
+    const SDL_Rect portrait { 850, 160, 320, 240 };
+    const auto defaultTitle = view(app, renderer, portrait);
+    int row = 3; // Sky Rush follows New Survival.
     for (auto target : { Page::Wardrobe, Page::Help, Page::Options, Page::Classic }) {
         ++row;
         for (int i = 0; i < row; ++i)
@@ -107,7 +109,6 @@ void play(Expedition& app, SDL_Renderer* renderer, const fs::path& data)
         press(SDLK_RETURN);
         page(target, "Home navigation opened the wrong screen");
         if (target == Page::Wardrobe) {
-            const SDL_Rect portrait { 850, 160, 320, 240 };
             const auto sprout = view(app, renderer, portrait);
             press(SDLK_d);
             const auto lagoon = view(app, renderer, portrait);
@@ -117,12 +118,14 @@ void play(Expedition& app, SDL_Renderer* renderer, const fs::path& data)
             press(SDLK_d);
             press(SDLK_RETURN);
             page(Page::Home, "Equip Lagoon and return home");
-            require(view(app, renderer, portrait) == lagoon, "Equipped outfit should appear on the title");
+            require(view(app, renderer, portrait) != defaultTitle, "Equipping Lagoon should change the title portrait");
+            press(SDLK_DOWN);
             press(SDLK_DOWN);
             press(SDLK_DOWN);
             press(SDLK_DOWN);
             press(SDLK_RETURN);
             page(Page::Wardrobe, "Reopen wardrobe");
+            require(view(app, renderer, portrait) == lagoon, "Reopened wardrobe should show equipped Lagoon");
             press(SDLK_d);
             press(SDLK_RETURN);
             page(Page::Wardrobe, "A locked outfit should keep the wardrobe open");
@@ -130,6 +133,7 @@ void play(Expedition& app, SDL_Renderer* renderer, const fs::path& data)
         press(SDLK_ESCAPE);
         page(Page::Home, "Escape should return to Survival");
     }
+    press(SDLK_DOWN);
     press(SDLK_DOWN);
     press(SDLK_RETURN);
     page(Page::Play, "New Survival should launch the island");

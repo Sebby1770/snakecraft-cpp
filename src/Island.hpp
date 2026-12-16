@@ -7,13 +7,17 @@
 namespace snakecraft::wild {
 
 struct Whalesong;
+struct Dive;
+enum class DiveView { Title, Chart, Arcade, Intro, Swim, End };
 class Island {
 public:
     explicit Island(Canvas& canvas);
     void draw(const Survival& game, float time, float yaw, float zoom, bool preview = false,
         std::size_t outfit = 0, const PhotoLens* lens = nullptr, int market = -1,
         Form previewForm = Form::Hatchling, bool ascended = false, const SkyRush* rush = nullptr,
-        const FlightRecord* ghost = nullptr, bool nori = false, const Whalesong* story = nullptr);
+        const FlightRecord* ghost = nullptr, bool nori = false, const Whalesong* story = nullptr, bool tavi = false);
+    void ocean(const Dive& dive, float time, float yaw, std::size_t outfit, DiveView view,
+        const PhotoLens* lens = nullptr);
     void storyView(const Survival& g, const Whalesong& s, float time, std::size_t outfit, bool cover);
     Vec3 project(Vec3 p) const { return r.project(p); }
     void effect(Event type, Vec3 pos, float time);

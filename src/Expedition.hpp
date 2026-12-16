@@ -3,6 +3,7 @@
 #include "Adventure.hpp"
 #include "Island.hpp"
 #include "Whalesong.hpp"
+#include "Tidebound.hpp"
 #include <array>
 #include <memory>
 
@@ -10,6 +11,11 @@ namespace snakecraft::wild {
 
 enum class Page {
     Home,
+    Chart,
+    Prologue,
+    Diving,
+    DivePause,
+    Debrief,
     Chapters,
     Story,
     Intermission,
@@ -38,12 +44,27 @@ public:
     bool running() const { return active_ && (!classic_ || classic_->running()); }
     Page page() const { return page_; }
     const Whalesong& story() const { return tale_; }
+    const Dive& dive() const { return dive_; }
     bool ready() const { return ready_; }
     const SkyRush* race() const { return rush_ ? &*rush_ : nullptr; }
     const Survival& game() const { return game_; }
 
 private:
     enum class Action {
+        Chart,
+        Reef,
+        Wreck,
+        City,
+        FreeSwim,
+        Riptide,
+        Plunge,
+        HighTide,
+        DeepTide,
+        DivePause,
+        DiveResume,
+        DiveNext,
+        DiveRetry,
+        Seek,
         Book,
         Mail,
         Chapter1,
@@ -135,6 +156,22 @@ private:
     void button(Action action, SDL_Rect rect, const std::string& label, Sprite icon = Sprite::Count,
         const std::string& value = "");
     void home();
+    bool underwater() const { return page_ >= Page::Chart && page_ <= Page::Debrief; }
+    void tideAction(Action action);
+    void tideInput(SDL_Keycode k, bool down);
+    void tideStep(float dt);
+    void tideScene();
+    void chart();
+    void diveHud();
+    void seaDialog();
+    void saveTides();
+    bool withTavi() const { return !rush_ && tides_.endings && tides_.companion; }
+    Dive dive_;
+    TideLog tides_;
+    Swim swim_;
+    enum class Voyage { Story, Explore, Riptide };
+    Voyage voyage_ = Voyage::Story;
+    bool divePhoto_ = false, tideRecord_ = false, tideError_ = false;
     void book();
     bool reading_ = false;
     void letters();

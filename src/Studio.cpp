@@ -15,7 +15,7 @@ void Expedition::backdrop()
 
 SDL_Rect Expedition::swatch(std::size_t i)
 {
-    return { 312 + int(i) * 62 - 31 * (int(Outfits.size()) - 1) - 27, 363, 54, 54 };
+    return { 312 + int(i) * 56 - 28 * (int(Outfits.size()) - 1) - 27, 363, 54, 54 };
 }
 
 void Expedition::wardrobe()
@@ -80,8 +80,12 @@ void Expedition::capturePhoto()
     while (!ec && std::filesystem::exists(file, ec))
         file = pictures_ / ("Snakecraft-" + std::to_string(++stamp) + ".png");
     if (!ec && c_.savePhoto(file, [&] {
+            if (divePhoto_) {
+                island_.ocean(dive_, motion_ ? time_ : 0, angle_, wearing_, DiveView::Swim, &lens_);
+                return;
+            }
             island_.draw(game_, motion_ ? time_ : 0, 0, 1, false, wearing_, &lens_, -1, Form::Hatchling,
-                false, race(), ghost(), withNori());
+                false, race(), ghost(), withNori(), nullptr, withTavi());
         })) {
         sound_->play(Cue::Photo);
         notify(pictures_.filename() == "Snakecraft" ? "Saved in Pictures / Snakecraft" : "Photo saved");

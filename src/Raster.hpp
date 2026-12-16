@@ -22,6 +22,7 @@ class Raster {
 public:
     explicit Raster(Canvas& canvas);
     void begin(Vec3 from, Vec3 look, float fov, float night, float sunfall);
+    void beginOcean(Vec3 from, Vec3 look, float fov, int zone, float time);
     void aurora(float seconds);
     void finish();
     void light(Vec3 p) { lights_.push_back(p); }
@@ -47,6 +48,7 @@ private:
         int brightness;
         bool star;
     };
+    void setup(Vec3 from, Vec3 look, float fov);
     Vec3 camera(Vec3 p) const;
     Vec3 screen(Vec3 p) const;
     Vec3 lightSurface(Color base, Vec3 normal, Vec3 center, float emission, float depth, bool polished) const;
@@ -65,6 +67,8 @@ private:
     Canvas& canvas_;
     Texture frame_;
     float focus_ = 0;
+    int ocean_ = -1;
+    float tide_ = 0;
     Vec3 sun_, key_, mist_;
     std::vector<Uint32> pixels_;
     std::vector<float> depth_;
