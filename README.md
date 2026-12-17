@@ -1,9 +1,10 @@
-# Snakecraft · Tidebound
+# Snakecraft · Skyhold
 
-Tavi went looking for her sisters. By the time she got back, the town had gone. Follow three little turtles from a coral arch to a sunken mailboat and find out how a whole city slipped away.
+Postmaster Reed found a letter in the chimney. Inside were eight tiny keys, one for each neighbour lost in the storm. Spread your wings and bring them home.
 
-![Sprout in brass goggles swimming alongside Tavi at Sunlace Reef](docs/survival-title.png)
+![A winged snake and a dragon above the rooftops of Skyhold](docs/survival-title.png)
 
+- **Skyhold** · Fly between ten islands, rebuild a town and break the dragon’s iron crown. Defend your home against endless waves in Dawn Patrol.
 - **Tidebound** · Play the three-dive story, hunt for pearls at your own pace in Free Swim or race a hungry shark in Riptide.
 - **Whalesong** · Lead Nori, a lost skywhale, through five chapters. Play back the songs you hear and choose a route for the last flight.
 - **3D Survival** · Help three snake towns, evolve your hatchling and take on the King Cobra. Survive three nights to win, then keep exploring in endless play.
@@ -34,7 +35,53 @@ cmake --build build --parallel
 
 Keep the adjacent `assets` directory with the Linux executable. The desktop edition includes its own font, a synthesized stereo soundtrack and sound effects. If there is no audio device, play continues silently.
 
+## Fly through Skyhold
+
+Choose **Skyhold** → **Start journey** and read Reed’s letter. Hold **E** to fly to Blossom Reach. Follow the five rings to rescue Juniper. Each ring gives you ten seconds to reach the next one and recharges your dash. You can also open the map and tackle the eight rescues in any order.
+
+![Flying towards the floating islands above a sea of clouds](docs/skyhold-flight.png)
+
+| Input | In flight |
+| --- | --- |
+| A / D or left / right | Turn |
+| W / S or up / down | Speed up or brake to a hover |
+| Space / C | Climb or dive |
+| E | Hold to steer and change altitude towards your target |
+| Shift | Dash through danger |
+| K | Hold to fire at the nearest enemy in range |
+| X | Raise a shield to reflect incoming shots |
+| Tab | Open the map. Select an island with the arrows, then press Enter to track it or Space to travel to a safe island |
+| T | Switch between the selected island’s chest and your route |
+| B | Open the town. Press Enter to build or upgrade, or R to rest and restore all hearts |
+| H | Freeze the scene for a photo |
+| F5 | Save progress |
+| Esc or P | Pause or go back |
+
+### Bring the town back to life
+
+Fly through rings, catch stars and drive off raiders. Each rescue adds two segments to your snake and earns six wood and three crystals. That’s enough to build the **Forge** after your first rescue. It makes every firebolt hit harder.
+
+![The building menu overlooking Skyhold and its construction sites](docs/skyhold-town.png)
+
+Each of the six buildings has two levels. The **Windmill** speeds up flight, the **Orchard** restores hearts and the **Observatory** extends your range. Build the **Lighthouse** to recharge your shield faster or the **Dragon roost** to hatch an ally who fires alongside you. For extra supplies, fly through crates or find the chest on each island.
+
+### Break the crown
+
+Once all eight neighbours are home, set a course for **Tempest Keep**. The dragon’s fire spreads wider as the fight progresses. Dash through the gaps or press **X** just before the shots reach you to send them back. Either ending unlocks **Stormheart**. Select the keep on the map to play the duel again.
+
+![The dragon of Tempest Keep in flight](docs/skyhold-dragon.png)
+
+Choose **Dawn Patrol** from the Skyhold menu to defend the town. After each wave, choose stronger shots, extra hearts or shorter cooldowns. Every fifth wave brings a dragon. Your high score carries over to the next run.
+
+### Race the mail
+
+Open **Sky Post** in Skyhold and choose Orchard Run, Lantern Loop or Midnight Express. Each route alternates between picking up blue letters and delivering them to red postboxes. Take the green rings for a speed boost and an instant dash recharge. Fly around purple storm clouds or shield with **X** to avoid a two-second penalty. Every delivery route has a time limit, three medals and a personal best. Building upgrades stay out of the races.
+
+![Flying past a lightning storm on Midnight Express](docs/skyhold-post.png)
+
 ## Dive into Tidebound
+
+Tavi went looking for her sisters. By the time she got back, the town had gone. Follow three little turtles from a coral arch to a sunken mailboat and find out how a whole city slipped away.
 
 Choose **Tidebound** on the title screen. Select **Sunlace Reef** and press **Enter** to meet Tavi. Use **W / S** to select a sea on the chart. **Tab** switches between the story and Free Swim. **R** switches to Riptide. You can explore and play Riptide in every sea from the start.
 
@@ -128,7 +175,7 @@ After your first finish, race a ghost of your best run. A negative split means y
 
 ## Your first night
 
-Choose **New Survival** and **hold E**. Stay on the straight path for about five seconds. You’ll gather two wood, a crystal, two apples and a fallen star. When you reach Crownspire, press **T** and then **Enter** to help Queen Saffron repair the gates. You now have enough XP to press **U** and pick your first evolution. Press **Esc** to leave the menu and **C** to craft a shield.
+Choose **Survival** and **hold E**. Stay on the straight path for about five seconds. You’ll gather two wood, a crystal, two apples and a fallen star. When you reach Crownspire, press **T** and then **Enter** to help Queen Saffron repair the gates. You now have enough XP to press **U** and pick your first evolution. Press **Esc** to leave the menu and **C** to craft a shield.
 
 ![The follow camera looks over a striped snake toward apples and crystal outcrops](docs/survival-3d.png)
 
@@ -201,6 +248,7 @@ Open **Wardrobe** on the title or pause screen. Use **A / D** or click a swatch 
 | Royal Cobra | Defeat the King Cobra |
 | Aurora | Finish all three Sky Rush courses |
 | Moonfin | Finish either route through Bellhaven |
+| Stormheart | Save the dragon of Tempest Keep in Skyhold |
 
 ![Preview of Aurora’s turquoise scales, purple scarf and winged tiara](docs/aurora-outfit.png)
 
@@ -289,11 +337,13 @@ Both editions support `--seed 1770` for repeatable runs on the same build.
 
 ## Saves and preferences
 
+**Skyhold** automatically records rescues, trial progress, materials, buildings, chests, endings and the Dawn Patrol high score in `~/.snakecraft/skyhold.txt`. Your next journey starts at home. Patrol boosts last for one run. Sky Post keeps your fastest times in `~/.snakecraft/skypost.txt`.
+
 **Tidebound** saves pearls as you find them. Dive completions save chapter unlocks, route times and endings. Riptide saves high scores when time runs out. These records and Tavi’s companion setting live in `~/.snakecraft/tidebound.txt`. Restarting a dive keeps your discoveries.
 
 **Whalesong** saves unlocked chapters, letters, gold stars, both endings and your companion preference in `~/.snakecraft/whalesong.txt`. Progress saves at chapter milestones. Returning to a chapter starts its opening scene. Whalesong keeps the Survival slot, achievements and Sky Rush records separate.
 
-**Survival** uses a manual save slot at `~/.snakecraft/survival.txt`. Press **F5** before quitting, then choose **Continue** when you return. Loading starts with the clock stopped until you move. The save includes your snake, supplies, campfires, stars, enemies, town visits, quests, coins, XP, upgrades and evolution. These carry into endless play. Starting a new run resets them. Tidebound loads Survival saves from 2.0, 2.1, 3.0, 4.0 and 5.0. Older runs that only recorded the fruit total receive credit at the regular apple rate. Saving again writes the 4.0 format, including the dash, fruit chain and frenzy timers. Copy your old save before using **F5** if you plan to play that run in an earlier release. The best score, outfit unlocks and settings live in `~/.snakecraft/survival-settings.txt`.
+**Survival** uses a manual save slot at `~/.snakecraft/survival.txt`. Press **F5** before quitting, then choose **Continue Survival** when you return. Loading starts with the clock stopped until you move. The save includes your snake, supplies, campfires, stars, enemies, town visits, quests, coins, XP, upgrades and evolution. These carry into endless play. Starting a new run resets them. Skyhold loads Survival saves from 2.0, 2.1, 3.0, 4.0, 5.0 and 6.0. Older runs that only recorded the fruit total receive credit at the regular apple rate. Saving again writes the 4.0 format, including the dash, fruit chain and frenzy timers. Copy your old save before using **F5** if you plan to play that run in an earlier release. The best score, outfit unlocks and settings live in `~/.snakecraft/survival-settings.txt`.
 
 **Sky Rush** saves your personal best, gate times and up to ten minutes of ghost positions locally in `~/.snakecraft/sky-rush-1.txt`, `sky-rush-2.txt` and `sky-rush-3.txt`. Racing leaves your Survival slot alone. **F5** and **F9** are disabled during races.
 
@@ -307,9 +357,11 @@ Version 1 Classic saves load with defaults for fields the previous format omitte
 ctest --test-dir build --output-on-failure
 ```
 
+Skyhold tests cover flight, all six buildings, treasure tracking, rescues in different orders, both endings, Dawn Patrol and damaged saves.
+
 Tidebound tests cover all nine pearls, both endings, air and sonar, Riptide charges and scoring, photo export and preservation of Survival and Whalesong saves. The Whalesong tests follow both routes, check pause and replay, verify musical input and make sure the campaign preserves an existing Survival save. One test steers through all three settlements, completes the gate quest, evolves, upgrades Pulse, defeats the King Cobra and ascends using earned XP. Another hatches Nova and checks that she collects distant fruit. The simulation tests cover terrain, movement, jumping, hunger, crafting, wolf encounters, victory, endless play and save recovery. Desktop tests use SDL’s dummy video and audio drivers and temporary data to check menus, camera controls, gameplay, focus loss, outfit selection, reloading and the pixels of exported photos. Sky Rush tests drive all three courses, check medals, reload personal bests, toggle the ghost and unlock the Aurora outfit. Tests also cover dash collisions, fruit chains, save migration and damaged replay files. Classic has its own simulation and desktop tests.
 
-Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
+Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Skyhold scenes include `sky`, `flight`, `isles`, `town`, `dragon`, `sky-photo`, `patrol`, `post` and `mail`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
 
 ```sh
 SDL_VIDEODRIVER=dummy ./build/Snakecraft.app/Contents/MacOS/Snakecraft --scene title --screenshot build/title.png
@@ -317,4 +369,4 @@ SDL_VIDEODRIVER=dummy ./build/Snakecraft.app/Contents/MacOS/Snakecraft --scene t
 
 ## Artwork and licenses
 
-The [reef, shipwreck and underwater city](src/Reef.cpp), [marine life](src/SeaLife.cpp), [skywhales](src/Skywhale.cpp), [story scenes](src/StoryWorld.cpp), [island](src/Island.cpp), [towns and their residents](src/Settlements.cpp), [enemies](src/Creatures.cpp) and [evolutions](src/Evolution.cpp) are built from meshes and drawn with a [software renderer](src/Raster.cpp). The renderer smooths edges and lights the snake’s scales, with soft shadows under trees and light spilling from the [gates](src/FlightFX.cpp). Look for [sunshowers and rainbows](src/Weather.cpp) in the afternoon. The [Classic title illustration](docs/title-art.md) was generated for Snakecraft. The logo, [sprite artwork](src/Sprites.hpp), terrain, effects and [music](src/Audio.cpp) are drawn or synthesized by the game. The bundled [Jersey 10](https://github.com/google/fonts/tree/main/ofl/jersey10) font by Sarah Cadigan-Fried is distributed under the [SIL Open Font License](assets/OFL.txt). The game code is [MIT licensed](LICENSE).
+The [floating islands](src/Archipelago.cpp), [Skyhold buildings](src/SkyTown.cpp), [dragons and raiders](src/SkyBeasts.cpp), [reef, shipwreck and underwater city](src/Reef.cpp), [marine life](src/SeaLife.cpp), [skywhales](src/Skywhale.cpp), [story scenes](src/StoryWorld.cpp), [island](src/Island.cpp), [towns and their residents](src/Settlements.cpp), [enemies](src/Creatures.cpp) and [evolutions](src/Evolution.cpp) are built from meshes and drawn with a [software renderer](src/Raster.cpp). The renderer smooths edges and lights the snake’s scales, with soft shadows under trees and light spilling from the [gates](src/FlightFX.cpp). Look for [sunshowers and rainbows](src/Weather.cpp) in the afternoon. The [Classic title illustration](docs/title-art.md) was generated for Snakecraft. The logo, [sprite artwork](src/Sprites.hpp), terrain, effects and [music](src/Audio.cpp) are drawn or synthesized by the game. The bundled [Jersey 10](https://github.com/google/fonts/tree/main/ofl/jersey10) font by Sarah Cadigan-Fried is distributed under the [SIL Open Font License](assets/OFL.txt). The game code is [MIT licensed](LICENSE).

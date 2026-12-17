@@ -100,8 +100,9 @@ void play(Expedition& app, SDL_Renderer* renderer, const fs::path& data)
 
     page(Page::Home, "Expected Survival home screen");
     const SDL_Rect portrait { 850, 160, 320, 240 };
-    const auto defaultTitle = view(app, renderer, portrait);
-    int row = 3; // Sky Rush follows New Survival.
+    const SDL_Rect titleSnake { 815, 442, 193, 167 }; // The dragon occupies the upper part of the new title.
+    const auto defaultTitle = view(app, renderer, titleSnake);
+    int row = 4; // Sky Rush follows New Survival.
     for (auto target : { Page::Wardrobe, Page::Help, Page::Options, Page::Classic }) {
         ++row;
         for (int i = 0; i < row; ++i)
@@ -118,7 +119,8 @@ void play(Expedition& app, SDL_Renderer* renderer, const fs::path& data)
             press(SDLK_d);
             press(SDLK_RETURN);
             page(Page::Home, "Equip Lagoon and return home");
-            require(view(app, renderer, portrait) != defaultTitle, "Equipping Lagoon should change the title portrait");
+            require(view(app, renderer, titleSnake) != defaultTitle, "Equipping Lagoon should change the title portrait");
+            press(SDLK_DOWN);
             press(SDLK_DOWN);
             press(SDLK_DOWN);
             press(SDLK_DOWN);
@@ -133,6 +135,7 @@ void play(Expedition& app, SDL_Renderer* renderer, const fs::path& data)
         press(SDLK_ESCAPE);
         page(Page::Home, "Escape should return to Survival");
     }
+    press(SDLK_DOWN);
     press(SDLK_DOWN);
     press(SDLK_DOWN);
     press(SDLK_RETURN);

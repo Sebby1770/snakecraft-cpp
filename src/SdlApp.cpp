@@ -76,6 +76,7 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
     };
     auto select = [&](int index) {
         app.render();
+        if (app.page() == wild::Page::Home) ++index; // Skyhold precedes the older modes.
         for (int i = 0; i < index; ++i)
             key(SDLK_DOWN);
         key(SDLK_RETURN);
@@ -85,7 +86,68 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
             app.advance(1. / 30.);
     };
     app.advance(1.);
-    if (opts.scene == "shark") {
+    if (opts.scene == "post" || opts.scene == "mail") {
+        app.render();
+        key(SDLK_RETURN);
+        select(2);
+        if(opts.scene=="mail") {
+            select(2);
+            key(SDLK_e);
+            run(45);
+        }
+    } else if (opts.scene == "sky" || opts.scene == "flight" || opts.scene == "patrol" || opts.scene == "town"
+        || opts.scene == "isles" || opts.scene == "sky-photo" || opts.scene == "dragon") {
+        app.render();
+        key(SDLK_RETURN);
+        if (opts.scene != "sky") {
+            select(opts.scene=="patrol" ? 1 : 0);
+            if (opts.scene!="patrol") select(0);
+            key(SDLK_e);
+            if (opts.scene=="patrol") {
+                run(26);
+                key(SDLK_k);
+                run(4);
+            } else if (opts.scene=="town" || opts.scene=="dragon") {
+                for (int rescue=0;rescue<8;++rescue) {
+                    key(SDLK_e);
+                    key(SDLK_w);
+                    key(SDLK_k);
+                    for(int j=0; j<900 && app.page()==wild::Page::Flight; ++j) {
+                        if(j%155==0) key(SDLK_x);
+                        run(1);
+                    }
+                    if(app.skyhold().state!=wild::SkyState::Saved)
+                        throw std::runtime_error("Skyhold capture failed to rescue crew");
+                    select(0);
+                }
+                if(opts.scene=="town"){
+                    key(SDLK_b);
+                    app.render();
+                    for(int i=0;i<6;++i){
+                        key(SDLK_RETURN);
+                        key(SDLK_DOWN);
+                    }
+                    key(SDLK_r);
+                    run(90);
+                }else{
+                    key(SDLK_e);
+                    key(SDLK_w);
+                    for(int j=0; j<500 && !app.skyhold().isBoss();++j)run(1);
+                    if(!app.skyhold().isBoss()) throw std::runtime_error("Dragon not found");
+                    key(SDLK_k);
+                    run(90);
+                }
+            } else {
+                run(62);
+                if (opts.scene=="isles") key(SDLK_TAB);
+                if (opts.scene=="sky-photo") {
+                    key(SDLK_h);
+                    for(int i=0;i<26;++i) key(SDLK_LEFT);
+                    key(SDLK_TAB);
+                }
+            }
+        }
+    } else if (opts.scene == "shark") {
         select(0);
         key(SDLK_r);
         key(SDLK_DOWN);
@@ -138,8 +200,9 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
         run(5);
     } else if (opts.scene == "wardrobe" || opts.scene == "outfit") {
         select(4);
-        key(opts.scene == "outfit" ? SDLK_LEFT : SDLK_RIGHT);
-        if (opts.scene == "outfit") key(SDLK_LEFT);
+        if (opts.scene == "outfit") {
+            for (int i=0;i<3;++i) key(SDLK_LEFT);
+        } else key(SDLK_RIGHT);
     } else if (opts.scene == "guide" || opts.scene == "settings")
         select(opts.scene == "guide" ? 5 : 6);
     else if (opts.scene == "classic" || opts.scene == "scores") {
@@ -249,6 +312,14 @@ int main(int argc, char** argv)
         auto photos = !snapshot && home ? fs::path(home) / "Pictures" / "Snakecraft" : data / "photos";
         wild::Expedition app(window.get(), canvas, data, opts.seed, photos);
         if (snapshot) {
+            if (!fs::create_directory(data)) throw std::runtime_error("Cannot create capture directory");
+            struct Cleanup {
+                fs::path path;
+                ~Cleanup() {
+                    std::error_code ec;
+                    fs::remove_all(path, ec);
+                }
+            } cleanup { data };
             capture(renderer.get(), app, opts);
             return 0;
         }

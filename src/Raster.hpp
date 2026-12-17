@@ -22,6 +22,7 @@ class Raster {
 public:
     explicit Raster(Canvas& canvas);
     void begin(Vec3 from, Vec3 look, float fov, float night, float sunfall);
+    void beginSky(Vec3 from, Vec3 look, float fov, float night, float sunfall, float time);
     void beginOcean(Vec3 from, Vec3 look, float fov, int zone, float time);
     void aurora(float seconds);
     void finish();
@@ -67,6 +68,7 @@ private:
     Canvas& canvas_;
     Texture frame_;
     float focus_ = 0;
+    bool sky_ = false;
     int ocean_ = -1;
     float tide_ = 0;
     Vec3 sun_, key_, mist_;
