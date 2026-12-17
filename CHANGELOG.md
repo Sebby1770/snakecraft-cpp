@@ -2,6 +2,17 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [7.0.0] - 2026-12-17
+
+### Skyhold
+
+- Fly between ten floating islands. Rescue eight neighbours in any order, challenge the dragon at Tempest Keep and choose between two endings. Both unlock the Stormheart outfit.
+- Rebuild six districts with wood and crystals. Upgrade your firebolts, hatch a dragon companion and track ten hidden chests.
+- Fight raiders with firebolts, dashes and a shield that reflects incoming shots. In Dawn Patrol, choose a power after each wave and face a dragon every fifth wave.
+- Carry letters on three Sky Post routes. Race for medals, fly through boost rings and dodge lightning storms.
+- Added drifting banks of clouds, sunsets, moonlit skies and an original flight score that changes during combat.
+- Skyhold saves the journey and Dawn Patrol record separately from existing campaigns. Added tests for flight, rescues, construction, combat, endings and save recovery.
+
 ## [6.0.0] - 2026-12-16
 
 ### Tidebound

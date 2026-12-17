@@ -53,6 +53,7 @@ Raster::Raster(Canvas& canvas)
 
 void Raster::setup(Vec3 from, Vec3 look, float fov)
 {
+    sky_ = false;
     eye = from;
     aim = normalized(look - from);
     side = normalized(cross(aim, Up));
@@ -148,6 +149,272 @@ const Ripples& ripples()
     return table;
 }
 } // namespace
+
+namespace {
+struct Puff {
+    Vec3 center;
+    float size;
+};
+
+// Cumulus grows in families. Lower banks tile across the world, while the
+// tall, faraway thunderheads form a broken ring around the islands.
+struct CloudSea {
+    std::vector<Puff> lower, upper;
+    std::array<float, 128 * 128> noise;
+    CloudSea()
+    {
+        Uint32 seed = 4689;
+        auto rand = [&] {
+            seed = 1664525u * seed + 1013904223u;
+            return (seed >> 8) / 16777216.f;
+        };
+        for (auto& n : noise)
+            n = rand() - .5f;
+        auto heap = [&](auto& out, Vec3 p, float size) {
+            out.push_back({ p, size });
+            for (int i = 0; i < 16; ++i) {
+                float u = rand() * 1.4f - .4f;
+                Vec3 dir = forward(i * 2.4f + rand()) * std::sqrt(1 - u * u) + Up * u;
+                float r = (.35f + .57f * rand()) * size;
+                auto q = p + dir * (size - (.28f + .36f * rand()) * r);
+                out.push_back({ q, r });
+                for (int j = 0; j < 4; ++j) {
+                    Vec3 offset = forward(rand() * 2 * Pi) * .79f;
+                    auto d = normalized(dir + offset + Up * (rand() - .4f));
+                    out.push_back({ q + d * (.84f * r), r * (.18f + .24f * rand()) });
+                }
+            }
+        };
+        for (int i = 0; i < 72; ++i) {
+            float angle = i * 2 * Pi / 72;
+            float size = 12 + rand() * 26;
+            Vec3 p = forward(angle) * (320 + 135 * rand());
+            p.y = -size + 27 * rand();
+            heap(upper, p, size);
+            if (std::abs(angle - .37f) > .28f && rand() > .75f) {
+                p.y += 45 + 64 * rand();
+                float rise = p.y;
+                p.y = 0;
+                if (size > 24.f) {
+                    heap(upper, p + Up * (rise * .42f), size * 1.25f);
+                    heap(upper, p + Up * rise, size * .89f);
+                }
+            }
+        }
+        for (int i = 0; i < 12; ++i) {
+            for (int j = 0; j < 12; ++j) {
+                Vec3 p { (i + rand() * .93f) * 32, -71 + 24 * rand(), (j + rand() * .93f) * 32 };
+                float r = std::min(13 + 13 * rand(), (-16 - p.y) * .72f);
+                heap(lower, p, r);
+                lower.push_back({ p - Up * 35.f, 34.f });
+            }
+        }
+        // Keep even the tallest billows safely below a diving camera.
+        for (auto& b : lower)
+            b.center.y = std::min(b.center.y, -16 - b.size);
+    }
+
+    float sample(float x, float z) const
+    {
+        int i = int(std::floor(x)), j = int(std::floor(z));
+        auto row = [&](int k) {
+            const auto* r = &noise[128 * (k & 127)];
+            return (1 - (x - i)) * r[i & 127] + (x - i) * r[(i + 1) & 127];
+        };
+        return (1 - (z - j)) * row(j) + (z - j) * row(j + 1);
+    }
+};
+} // namespace
+
+void Raster::beginSky(Vec3 from, Vec3 look, float fov, float night, float sunfall, float time)
+{
+    setup(from, look, fov);
+    sky_ = true;
+    ocean_ = -1;
+    darkness = night;
+    dusk = sunfall;
+    auto tint = [&](Color noon, Color sunset, Color midnight) {
+        return mix(mix(noon, sunset, dusk), midnight, night);
+    };
+    sun_ = normalized({ .54f, 1.29f - dusk * .53f, -.74f });
+    mist_ = channels(tint(0x94ddfe, 0xff9d91, 0x554cca));
+    horizon = tint(0xb5ebff, 0xffc24d, 0x8457c8);
+    Vec3 zenith = channels(tint(0x144abb, 0x392080, 0x050733));
+    Vec3 mid = channels(tint(0x3fb6fa, 0xc06593, 0x191d69));
+    Vec3 skyLine = channels(horizon);
+    Vec3 sea = channels(tint(0x3081c9, 0x654489, 0x151c57));
+    Vec3 cloud = channels(tint(0xe5f4fe, 0xffc49b, 0x969cec));
+    Vec3 shadow = channels(tint(0x5695de, 0x683994, 0x1e1e5a));
+    Vec3 edge = channels(tint(0xffefbf, 0xffdf79, 0x8cf1ff));
+    Vec3 sun = normalized({ .38f, .204f - .082f * dusk + .068f * night, -1 });
+
+    static const CloudSea clouds;
+    // Rasterise the visible caps directly into a small floating point
+    // buffer. Solve the perspective silhouette once per row. This gives
+    // true parallax even when diving, with no volume marching per pixel.
+    constexpr float cx = GridWidth * .5f - .5f, cy = GridHeight * .5f - .5f;
+    static_assert(Width % 3 == 0 && Height % 3 == 0);
+    float focus = focus_ / 3, scale = 1 / focus;
+    std::fill(ambient_.begin(), ambient_.end(), LightSample { 999.f, 0 });
+    auto puff = [&](Vec3 v, float r) {
+        Vec3 p { dot(v, side), dot(v, up), dot(v, aim) };
+        if (p.z < -r || std::abs(p.x) > p.z * cx * scale + 2 * r || std::abs(p.y) > p.z * cy * scale + 2 * r)
+            return;
+        float l = dot(p, p) - r * r;
+        float h = square(p.z) - square(r);
+        int top = 0, bottom = GridHeight;
+        if (h > .01f) {
+            float b = r * std::sqrt(h + square(p.y));
+            top = int(std::clamp(std::ceil(cy - (p.y * p.z + b) * focus / h), 0.f, float(GridHeight)));
+            bottom =
+                int(std::clamp(std::floor(cy - (p.y * p.z - b) * focus / h) + 1, 0.f, float(GridHeight)));
+        }
+        float k = l - p.x * p.x;
+        float light = dot(v, sun_), ld = dot(side, sun_);
+        for (int y = top; y < bottom; ++y) {
+            float t = (cy - y) * scale;
+            float b = p.z + p.y * t;
+            float a = 1 + t * t;
+            int x0 = 0, x1 = GridWidth;
+            if (k > .01f) {
+                float s = l * (b * b - k * a);
+                if (s <= 0 || b <= 0) continue;
+                float e = std::sqrt(s);
+                x0 = int(std::clamp(std::ceil(cx + (p.x * b - e) * focus / k), 0.f, float(GridWidth)));
+                x1 = int(std::clamp(std::floor(cx + (p.x * b + e) * focus / k) + 1, 0.f, float(GridWidth)));
+            }
+            auto* row = &ambient_[GridWidth * y];
+            float l0 = dot(aim + up * t, sun_);
+            for (int x = x0; x < x1; ++x) {
+                float u = (x - cx) * scale;
+                float w = b + p.x * u;
+                float d = w * w - l * (a + u * u);
+                if (d < 0 || w <= 0) continue;
+                float q = std::sqrt(d);
+                float z = l / (w + q);
+                if (z < row[x].intensity) {
+                    float lighting = (z * (l0 + ld * u) - light) / r;
+                    float rim = square(clamp01(1 - q / r));
+                    row[x] = { z, lighting + .48f * rim };
+                }
+            }
+        }
+    };
+    for (const auto& b : clouds.upper)
+        puff(b.center - Up * (eye.y * .68f), b.size);
+    Vec3 flow { eye.x - time * .91f, eye.y, eye.z + time * .33f };
+    for (const auto& b : clouds.lower) {
+        auto v = b.center - flow;
+        v.x -= 384 * std::floor(v.x / 384 + .5f);
+        v.z -= 384 * std::floor(v.z / 384 + .5f);
+        float dist = length(v);
+        float fade = clamp01((187 - dist) * .035f);
+        if (fade > 0 && b.size > .48f + dist * .006f) {
+            v.y -= (1 - fade) * 41;
+            puff(v, b.size);
+        }
+    }
+
+    std::array<float, 1025> rays;
+    for (int i = 0; i <= 1024; ++i) {
+        float a = i / 256.f;
+        float beam = clouds.sample(13 * a, time * .072f) + .71f * clouds.sample(66 * a, time * .056f)
+            + .31f * clouds.sample(113 * a, time * .037f);
+        rays[i] = clamp01((.3f + beam) * .68f);
+    }
+    rays[1024] = rays[0];
+    auto blend = [](Vec3 a, Vec3 b, float f) { return a + (b - a) * clamp01(f); };
+    for (int y = 0; y < GridHeight; ++y) {
+        Vec3 base = aim + up * ((cy - y) * scale);
+        for (int x = 0; x < GridWidth; ++x) {
+            Vec3 ray = base + side * ((x - cx) * scale);
+            Vec3 dir = normalized(ray);
+            float height = dir.y;
+            float bright = clamp01(dot(dir, sun));
+            float glow = square(square(square(bright)));
+            Vec3 hue = height < 0
+                ? blend(skyLine, sea, -height * 2.6f)
+                : blend(blend(skyLine, mid, std::sqrt(height * 4.9f)), zenith, (height - .16f) * 1.46f);
+            if (height > .12f) {
+                float u = (100 * dir.x / height - time * .34f), v = (100 * dir.z / height - time * .15f);
+                float wind = clouds.sample(.013f * u, .064f * v) + .48f * clouds.sample(.035f * u, .12f * v)
+                    + .2f * clouds.sample(.074f * u, .34f * v);
+                float wisps = clamp01((wind - .17f) * 2.3f) * clamp01((height - .12f) * 4);
+                hue = blend(hue, cloud, wisps * .56f);
+            }
+            auto sample = ambient_[GridWidth * y + x];
+            float z = sample.intensity;
+            if (z < 999.f) {
+                auto p = ray * z;
+                bool high = z > 192;
+                auto uv = high ? p * .37f : p + flow;
+                float a = uv.x + .61f * uv.y, b = uv.z - .84f * uv.y;
+                float noise = clouds.sample(.52f * a, .52f * b) + .44f * clouds.sample(1.23f * a, 1.23f * b);
+                float h = high ? .56f + height * 1.38f : (p.y + eye.y + 57) * .015f;
+                float l = sample.bloom;
+                float intensity = clamp01((high ? .35f : .26f) + .41f * l + .5f * h + .15f * noise);
+                intensity += .095f * clouds.sample(.18f * a, .18f * b);
+                auto col = blend(shadow, cloud, intensity);
+                col = blend(col, edge, (intensity - .78f) * 2.55f);
+                float fog =
+                    high ? .13f + .79f * clamp01(.29f - 5 * height) : clamp01((length(p) - 64) * .0091f);
+                hue = blend(col, hue, fog);
+            }
+            float strength = .24f * glow + .29f * square(square(glow));
+            hue = blend(hue, edge, strength * (1 - .69f * night));
+            float d = length(dir - sun);
+            float radius = .057f + night * .015f;
+            Vec3 local = dir - sun;
+            if (d < .61f) {
+                float angle = local.x / std::max(.001f, std::abs(local.x) + std::abs(local.y));
+                if (local.y > 0) angle = 2 - angle;
+                float index = std::clamp((angle + 1) * 256, 0.f, 1023.99f);
+                int j = int(index);
+                float beam = rays[j] + (rays[j + 1] - rays[j]) * (index - j);
+                float shaft = beam * square(1 - d * 1.64f);
+                hue = blend(hue, edge, shaft * (1 - .68f * night));
+            }
+            Vec3 disk = blend(Vec3 { 255, 255, 240 }, Vec3 { 192, 248, 255 }, night);
+            if (night > .35f && d < radius) {
+                float u = local.x / radius, v = local.y / radius;
+                float s = clouds.sample(3 * u, 3 * v) + .42f * clouds.sample(6 * u, 6 * v)
+                    + .14f * clouds.sample(15 * u, 15 * v);
+                float water = clamp01(4 * s) * clamp01((radius - d) * 144);
+                disk = blend(disk, Vec3 { 101, 139, 225 }, night * (.49f * water + .16f - .14f * v));
+            }
+            hue = blend(hue, disk, (radius - d) * focus);
+            resolved_[y * GridWidth + x] = 0xff000000 | rgb(hue);
+        }
+    }
+    // Expand to full resolution with separable integer linear interpolation.
+    auto third = [](Uint32 a, Uint32 b) {
+        return 0xff000000 | ((((a & 0xff00ff) * 171 + (b & 0xff00ff) * 85 + 0x800080) >> 8) & 0xff00ff)
+            | ((((a & 0xff00) * 171 + (b & 0xff00) * 85 + 0x8000) >> 8) & 0xff00);
+    };
+    for (int y = 0; y < Height; ++y) {
+        int u = y / 3, v = std::clamp(u + y % 3 - 1, 0, GridHeight - 1);
+        auto* row = &pixels_[y * Width];
+        auto last = third(resolved_[u * GridWidth], resolved_[v * GridWidth]);
+        row[0] = row[1] = last;
+        for (int x = 1; x < GridWidth; ++x) {
+            auto c = third(resolved_[u * GridWidth + x], resolved_[v * GridWidth + x]);
+            row[3 * x - 1] = third(last, c);
+            row[3 * x] = third(c, last);
+            row[3 * x + 1] = c;
+            last = c;
+        }
+        row[Width - 1] = last;
+    }
+    sparkle(eye + sun * 380, night > .5f ? 0x51d6ff : 0xffd260, 85, int(61 - 28 * night));
+    if (night > .11f) {
+        for (int i = 0; i < 850; ++i) {
+            auto dir = normalized(forward(i * 2.4f) + Up * (.12f + std::fmod(1.7123f * i, 1.45f)));
+            if (dot(dir, sun) > .995f) continue;
+            sparkle(eye + dir * 430, i % 4 ? 0x98e9ff : Ivory, 2.f + (i % 7) * .53f,
+                int(night * (157 + 68 * std::sin(i + time * 2))), i % 5 == 0);
+        }
+    }
+}
 
 void Raster::beginOcean(Vec3 from, Vec3 look, float fov, int zone, float time)
 {
@@ -314,6 +581,13 @@ Vec3 Raster::lightSurface(Color base, Vec3 n, Vec3 p, float emission, float dept
         surface.x *= 1 - .5f * fog;
         return surface + (water - surface) * fog;
     }
+    if (sky_) {
+        // Keep the silhouettes of other islands readable across the archipelago.
+        float t = std::max(0.f, depth - 9);
+        float veil = t * (t + 25) / (t * (t + 25) + 10500.f);
+        float low = clamp01((12 - p.y) * .037f);
+        return surface + (mist_ - surface) * (veil * (.68f + .22f * low) * (1 - .64f * emission));
+    }
     float t = std::max(0.f, depth - 6);
     float haze = t * (t + 17.f) / (t * (t + 17.f) + 905.f - 221 * darkness);
     float low = clamp01(.86f - .065f * p.y);
@@ -453,12 +727,12 @@ void Raster::disc(Vec3 p, float rx, float rz, Color tint, int opacity)
     rx *= 1.16f;
     rz *= 1.16f;
     Vec3 prev { };
-    p.y = ground(p.x, p.z) + .09f;
+    if (!sky_) p.y = ground(p.x, p.z) + .09f;
     const Vec3 center = project(p);
     Vec3 last;
     for (int i = 0; i <= 12; ++i) {
         Vec3 v = { p.x + rx * dirs.x[i], 0, p.z + rz * dirs.z[i] };
-        v.y = ground(v.x, v.z) + .09f;
+        v.y = sky_ ? p.y : ground(v.x, v.z) + .09f;
         auto next = project(v);
         if (i && center.z > 0 && last.z > 0 && next.z > 0) {
             // Fade towards the edge of the footprint using the projected
@@ -612,8 +886,9 @@ void Raster::resolve()
     // to whole texels keeps this shadow field stable through camera turns.
     constexpr float scale = 6.f;
     const float sx = sun_.x / sun_.y, sz = sun_.z / sun_.y;
-    const float ox = ShadowSize * .5f - std::floor((eye.x + 11 * aim.x) * scale);
-    const float oz = ShadowSize * .5f - std::floor((eye.z + 11 * aim.z) * scale);
+    float altitude = sky_ ? eye.y + aim.y * 11 : 0;
+    const float ox = ShadowSize * .5f - std::floor((eye.x + 11 * aim.x - altitude * sx) * scale);
+    const float oz = ShadowSize * .5f - std::floor((eye.z + 11 * aim.z - altitude * sz) * scale);
     auto projectSun = [&](Vec3 v) {
         return Vec3 { scale * (v.x - v.y * sx), v.y, scale * (v.z - v.y * sz) };
     };
@@ -657,7 +932,8 @@ void Raster::resolve()
         float sun = square(light / 12);
         // Keep the moon's markings visible under the glow.
         float lunar = 1.f - darkness * (1.f - clamp01((d2 - 245) / 340));
-        return lunar * sunGain * distanceGain * (glow + 102 * sun) * clamp01(1.19f - depth * 4.2f);
+        return lunar * sunGain * (sky_ ? .32f : 1.f) * distanceGain * (glow + 102 * sun)
+            * clamp01(1.19f - depth * 4.2f);
     };
 
     // Project each view ray onto the plane perpendicular to the sun.
@@ -703,7 +979,7 @@ void Raster::resolve()
                 float weight = clamp01((margin - 6) * .15f) * clamp01((center - .025f) * 36);
                 occlusion = (contact * .063f + ambient * .059f) * weight;
                 Vec3 p = lightCoord(x, y, center);
-                if (p.y < 4.6f && p.x >= 2 && p.z >= 2 && p.x < ShadowSize - 2 && p.z < ShadowSize - 2) {
+                if ((sky_ || p.y < 4.6f) && p.x >= 2 && p.z >= 2 && p.x < ShadowSize - 2 && p.z < ShadowSize - 2) {
                     // Bilinear sampling softens contacts at the texel boundaries.
                     int ax = int(p.x - .5f), az = int(p.z - .5f);
                     float fx = p.x - ax - .5f, fz = p.z - az - .5f;
@@ -716,7 +992,7 @@ void Raster::resolve()
                     };
                     float shadow =
                         ray(0) * .4f + (ray(1) + ray(-1) + ray(ShadowSize) + ray(-ShadowSize)) * .15f;
-                    float fade = clamp01((center - .036f) * 22) * clamp01((4.6f - p.y) * .45f);
+                    float fade = clamp01((center - .036f) * 22) * (sky_ ? 1.f : clamp01((4.6f - p.y) * .45f));
                     occlusion += shadow * fade * (.30f - .21f * darkness) * weight;
                 }
             }

@@ -8,6 +8,9 @@ namespace snakecraft::wild {
 
 struct Whalesong;
 struct Dive;
+struct Skyhold;
+struct SkyPost;
+enum class SkyView { Title, Harbor, World, Village, Ending };
 enum class DiveView { Title, Chart, Arcade, Intro, Swim, End };
 class Island {
 public:
@@ -18,6 +21,8 @@ public:
         const FlightRecord* ghost = nullptr, bool nori = false, const Whalesong* story = nullptr, bool tavi = false);
     void ocean(const Dive& dive, float time, float yaw, std::size_t outfit, DiveView view,
         const PhotoLens* lens = nullptr);
+    void skyWorld(const Skyhold& sky,float time,float yaw,std::size_t outfit,SkyView view,
+        const PhotoLens* lens=nullptr, int site=-1, const SkyPost* post=nullptr);
     void storyView(const Survival& g, const Whalesong& s, float time, std::size_t outfit, bool cover);
     Vec3 project(Vec3 p) const { return r.project(p); }
     void effect(Event type, Vec3 pos, float time);

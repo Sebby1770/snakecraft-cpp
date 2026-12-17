@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(SnakecraftCpp
-    VERSION 6.0.0
-    DESCRIPTION "Tidebound, a 3D Snake adventure above and below the waves"
+    VERSION 7.0.0
+    DESCRIPTION "Skyhold, a 3D Snake adventure in the floating kingdoms"
     LANGUAGES CXX
 )
 
@@ -17,6 +17,8 @@ add_library(snakecraft_core
     src/Whalesong.cpp
     src/Tidebound.cpp
     src/Riptide.cpp
+    src/Skyhold.cpp
+    src/SkyPost.cpp
     src/SkyRush.cpp
     src/FlightRecord.cpp
     src/Progress.cpp
@@ -59,6 +61,13 @@ if(SNAKECRAFT_BUILD_DESKTOP)
         add_library(snakecraft_desktop STATIC
             src/Audio.cpp
             src/Expedition.cpp
+            src/SkyUI.cpp
+            src/PostArt.cpp
+            src/PostUI.cpp
+            src/SkyWorld.cpp
+            src/SkyBeasts.cpp
+            src/Archipelago.cpp
+            src/SkyTown.cpp
             src/StoryUI.cpp
             src/TideUI.cpp
             src/DiveWorld.cpp
@@ -151,6 +160,14 @@ if(BUILD_TESTING)
     target_link_libraries(riptide_tests PRIVATE snakecraft_core)
     add_test(NAME riptide COMMAND riptide_tests)
 
+    add_executable(skypost_tests tests/test_skypost.cpp)
+    target_link_libraries(skypost_tests PRIVATE snakecraft_core)
+    add_test(NAME skypost COMMAND skypost_tests)
+
+    add_executable(skyhold_tests tests/test_skyhold.cpp)
+    target_link_libraries(skyhold_tests PRIVATE snakecraft_core)
+    add_test(NAME skyhold COMMAND skyhold_tests)
+
     add_executable(tidebound_tests tests/test_tidebound.cpp)
     target_link_libraries(tidebound_tests PRIVATE snakecraft_core)
     add_test(NAME tidebound COMMAND tidebound_tests)
@@ -172,6 +189,9 @@ if(BUILD_TESTING)
     add_test(NAME kingdom_progress COMMAND kingdom_tests)
 
     if(TARGET snakecraft_app)
+        add_executable(sky_ui_tests tests/test_sky_ui.cpp)
+        target_link_libraries(sky_ui_tests PRIVATE snakecraft_desktop)
+        add_test(NAME sky_ui COMMAND sky_ui_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
         add_executable(tide_ui_tests tests/test_tide_ui.cpp)
         target_link_libraries(tide_ui_tests PRIVATE snakecraft_desktop)
         add_test(NAME tide_ui COMMAND tide_ui_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -191,7 +211,7 @@ if(BUILD_TESTING)
         target_link_libraries(adventure_tests PRIVATE snakecraft_desktop)
         add_test(NAME desktop_adventure COMMAND adventure_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
         add_test(NAME desktop_capture COMMAND snakecraft_app --screenshot "${CMAKE_CURRENT_BINARY_DIR}/frame.png")
-        set_tests_properties(tide_ui story_ui rush_ui realm_ui survival_3d desktop_adventure desktop_capture PROPERTIES
+        set_tests_properties(sky_ui tide_ui story_ui rush_ui realm_ui survival_3d desktop_adventure desktop_capture PROPERTIES
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     endif()
 endif()

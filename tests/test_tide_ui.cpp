@@ -157,6 +157,7 @@ struct Player {
     void tour()
     {
         page(Page::Home, "new profile");
+        tap(SDLK_DOWN);
         tap(SDLK_RETURN);
         page(Page::Chart, "open chart");
         tap(SDLK_DOWN);
@@ -194,6 +195,7 @@ struct Player {
     void riptide()
     {
         page(Page::Home, "launch arcade game");
+        tap(SDLK_DOWN);
         tap(SDLK_RETURN);
         page(Page::Chart, "arcade chart");
         auto before = TideLog::load(dir);
@@ -231,6 +233,7 @@ struct Player {
         check(Survival(534).save(slot) && Songbook { 4, 31, 3, true, false, 23 }.save(dir),
             "write unrelated saves");
         auto before = bytes(slot), book = bytes(songs);
+        tap(SDLK_DOWN);
         tap(SDLK_RETURN);
         page(Page::Chart, "dive selection");
         tap(SDLK_RETURN);
@@ -246,10 +249,11 @@ struct Player {
         check(log.endings == 3 && log.companion && log.pearls, "both endings, companion and earlier pearl");
         tap(SDLK_ESCAPE);
         page(Page::Home, "return to title");
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < 5; ++i)
             tap(SDLK_DOWN);
         tap(SDLK_RETURN);
         page(Page::Wardrobe, "open wardrobe");
+        tap(SDLK_LEFT);
         tap(SDLK_LEFT);
         tap(SDLK_RETURN);
         page(Page::Home, "Moonfin can be equipped");

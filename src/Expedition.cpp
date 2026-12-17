@@ -47,6 +47,11 @@ Expedition::Expedition(SDL_Window* window, Canvas& canvas, const std::filesystem
     book_ = Songbook::load(data_);
     tides_ = TideLog::load(data_);
     if (tides_.endings) owned_ |= 1u << 7;
+    if (auto log=SkyLedger::load(data_)) ledger_=*log;
+    else skyCorrupt_=std::filesystem::is_regular_file(data_/"skyhold.txt",ec);
+    if (auto times=PostRecords::load(data_)) times_=*times;
+    else postCorrupt_=std::filesystem::is_regular_file(data_/"skypost.txt",ec);
+    if (ledger_.endings) owned_ |= 1u << 8;
     initAudio();
 }
 
@@ -54,7 +59,7 @@ void Expedition::initAudio()
 {
     sound_ = std::make_unique<Audio>();
     sound_->setWilderness(true);
-    sound_->setOcean(page_ == Page::Home ? 0 : -1);
+    sound_->setSky(page_ == Page::Home ? 0 : -1);
     sound_->setMusic(music_);
     sound_->setEffects(effects_);
 }
@@ -87,8 +92,10 @@ void Expedition::menu(Page next)
     if (next == Page::Wardrobe) browsing_ = wearing_;
     guide_ = false;
     swim_ = {};
+    pilot_ = {};
     if (next == Page::Photo) {
         divePhoto_ = page_ == Page::Diving;
+        skyPhoto_ = page_ == Page::Flight;
         lens_ = PhotoLens { viewYaw() };
         guides_ = true;
     }
@@ -112,13 +119,15 @@ void Expedition::menu(Page next)
         sound_->setNight(0);
     }
     page_ = next;
-    if (next != Page::Photo) divePhoto_ = false;
-    sound_->setOcean(underwater() || divePhoto_ ? dive_.zone : next == Page::Home ? 0 : -1);
+    if (next != Page::Photo) divePhoto_ = skyPhoto_ = false;
+    sound_->setOcean(underwater() || divePhoto_ ? dive_.zone : -1);
+    sound_->setSky(inSky() || skyPhoto_ || next == Page::Home ? 0 : -1);
     sound_->setStory(
         next == Page::Story || next == Page::Chapters || next == Page::Intermission);
     sound_->setPaused(
         page_ != Page::Play && page_ != Page::Home && page_ != Page::Chapters && page_ != Page::Story
-        && page_ != Page::Diving && page_ != Page::Chart && page_ != Page::Prologue && page_ != Page::Debrief);
+        && page_ != Page::Diving && page_ != Page::Chart && page_ != Page::Prologue && page_ != Page::Debrief
+        && (!inSky() || page_ == Page::SkyPause));
 }
 
 void Expedition::notify(std::string message)
@@ -147,6 +156,29 @@ void Expedition::begin(Survival run)
 void Expedition::activate(Action action)
 {
     switch (action) {
+    case Action::PostOffice:
+    case Action::RunPost:
+    case Action::RetryPost:
+    case Action::Harbor:
+    case Action::Campaign:
+    case Action::Patrol:
+    case Action::Depart:
+    case Action::SkyMap:
+    case Action::SkySelect:
+    case Action::SkyWarp:
+    case Action::SkyChest:
+    case Action::Town:
+    case Action::Construct:
+    case Action::SkyResume:
+    case Action::SkyPause:
+    case Action::SkyNext:
+    case Action::SkyRetry:
+    case Action::SkyDawn:
+    case Action::SkyDusk:
+    case Action::Boon:
+    case Action::SkyHome:
+    case Action::SkyRest:
+        return skyAction(action);
     case Action::Chart:
     case Action::Reef:
     case Action::Wreck:
@@ -254,7 +286,7 @@ void Expedition::activate(Action action)
         shutter_ = true;
         break;
     case Action::ReturnGame:
-        menu(divePhoto_ ? Page::Diving : Page::Play);
+        menu(skyPhoto_ ? Page::Flight : divePhoto_ ? Page::Diving : Page::Play);
         break;
     case Action::Wardrobe:
         menu(Page::Wardrobe);
@@ -373,6 +405,8 @@ void Expedition::activate(Action action)
 
 void Expedition::key(SDL_Keycode k, bool down)
 {
+    if (inSky() && k != SDLK_q && k != SDLK_F11 && k != SDLK_f && k != SDLK_m)
+        return skyInput(k,down);
     if (underwater() && k != SDLK_q && k != SDLK_F11 && k != SDLK_f && k != SDLK_m)
         return tideInput(k, down);
     if (page_ == Page::Story || page_ == Page::Intermission || page_ == Page::Chapters) {
@@ -380,6 +414,7 @@ void Expedition::key(SDL_Keycode k, bool down)
     }
     if (down) {
         if (k == SDLK_q) {
+            if (inSky() || skyPhoto_) saveSky();
             active_ = false;
             return;
         }
@@ -465,7 +500,10 @@ void Expedition::key(SDL_Keycode k, bool down)
     if (page_ != Page::Play) {
         if (!down || buttons_.empty()) return;
         int n = int(buttons_.size());
-        if (k == SDLK_DOWN || k == SDLK_s || k == SDLK_TAB || k == SDLK_UP || k == SDLK_w) {
+        if (page_ == Page::Home && (k == SDLK_LEFT || k == SDLK_RIGHT)) {
+            focus_ = (focus_ + n + (k == SDLK_LEFT ? -1 : 1)) % n;
+            sound_->play(Cue::Select);
+        } else if (k == SDLK_DOWN || k == SDLK_s || k == SDLK_TAB || k == SDLK_UP || k == SDLK_w) {
             focus_ = (focus_ + n + ((k == SDLK_UP || k == SDLK_w) ? -1 : 1)) % n;
             sound_->play(Cue::Select);
         } else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE)
@@ -540,6 +578,7 @@ int Expedition::hit(SDL_Point at) const
 {
     for (size_t i = 0; i < buttons_.size(); ++i)
         if (SDL_PointInRect(&at, &buttons_[i].area)) return int(i);
+    if (page_ == Page::SkyMap && !buttons_.empty()) return skyMapHit(at);
     if (page_ == Page::Atlas && !buttons_.empty()) return atlasHit(at);
     return -1;
 }
@@ -547,6 +586,7 @@ int Expedition::hit(SDL_Point at) const
 void Expedition::event(const SDL_Event& e)
 {
     if (e.type == SDL_QUIT) {
+        if (inSky() || skyPhoto_) saveSky();
         active_ = false;
         return;
     }
@@ -559,6 +599,8 @@ void Expedition::event(const SDL_Event& e)
             classic_->event(e);
         return;
     }
+    if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && page_ == Page::Flight)
+        return skyAction(Action::SkyPause);
     if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && page_ == Page::Diving)
         return menu(Page::DivePause);
     if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && page_ == Page::Story)
@@ -716,6 +758,11 @@ void Expedition::advance(double seconds)
     if (classic_) return classic_->advance(seconds);
     auto dt = float(seconds);
     clock_ += dt;
+    if (inSky()) {
+        if (page_ != Page::SkyPause) time_ += dt;
+        if (page_ == Page::Flight) skyStep(dt);
+        return;
+    }
     if (underwater()) {
         if (page_ != Page::DivePause) time_ += dt;
         if (page_ == Page::Diving) tideStep(dt);

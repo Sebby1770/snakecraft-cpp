@@ -4,6 +4,7 @@
 #include "Island.hpp"
 #include "Whalesong.hpp"
 #include "Tidebound.hpp"
+#include "SkyPost.hpp"
 #include <array>
 #include <memory>
 
@@ -11,6 +12,14 @@ namespace snakecraft::wild {
 
 enum class Page {
     Home,
+    Harbor,
+    PostOffice,
+    Dispatch,
+    Flight,
+    SkyPause,
+    SkyMap,
+    Town,
+    SkyResult,
     Chart,
     Prologue,
     Diving,
@@ -45,12 +54,36 @@ public:
     Page page() const { return page_; }
     const Whalesong& story() const { return tale_; }
     const Dive& dive() const { return dive_; }
+    const Skyhold& skyhold() const { return post_ ? post_->flight : sky_; }
+    const SkyPost* post() const { return post_ ? &*post_ : nullptr; }
     bool ready() const { return ready_; }
     const SkyRush* race() const { return rush_ ? &*rush_ : nullptr; }
     const Survival& game() const { return game_; }
 
 private:
     enum class Action {
+        Harbor,
+        PostOffice,
+        RunPost,
+        RetryPost,
+        Campaign,
+        Patrol,
+        Depart,
+        SkyMap,
+        SkySelect,
+        SkyWarp,
+        SkyChest,
+        Town,
+        Construct,
+        SkyResume,
+        SkyPause,
+        SkyNext,
+        SkyRetry,
+        SkyDawn,
+        SkyDusk,
+        Boon,
+        SkyHome,
+        SkyRest,
         Chart,
         Reef,
         Wreck,
@@ -156,6 +189,28 @@ private:
     void button(Action action, SDL_Rect rect, const std::string& label, Sprite icon = Sprite::Count,
         const std::string& value = "");
     void home();
+    bool inSky() const { return page_ >= Page::Harbor && page_ <= Page::SkyResult; }
+    void skyAction(Action a);
+    void skyInput(SDL_Keycode k,bool down);
+    void skyStep(float dt);
+    void skyScene();
+    void skyMap();
+    int skyMapHit(SDL_Point point) const;
+    void skyTown();
+    void skyDialog();
+    void skyHud();
+    void skyHub();
+    void saveSky();
+    void postOffice();
+    void postDialog();
+    void postStep(float dt);
+    std::optional<SkyPost> post_;
+    PostRecords times_;
+    bool postError_ = false, postCorrupt_ = false, personalBest_ = false;
+    SkyLedger ledger_;
+    Skyhold sky_;
+    Pilot pilot_;
+    bool skyHigh_=false, skyPhoto_=false, skyError_=false, skyCorrupt_=false;
     bool underwater() const { return page_ >= Page::Chart && page_ <= Page::Debrief; }
     void tideAction(Action action);
     void tideInput(SDL_Keycode k, bool down);

@@ -28,7 +28,7 @@ void Expedition::wardrobe()
     c_.text(
         std::to_string(std::popcount(owned_)) + " of " + std::to_string(Outfits.size()) + " outfits unlocked",
         center, 185, 31, Ivory, Center);
-    c_.panel({ 75, 253, 474, 291 }, 0x0f223e, 0x496693);
+    c_.panel({ 42, 253, 540, 291 }, 0x0f223e, 0x496693);
     c_.text(suit.name, center, 316, 56, suit.scales, Center, 422, 2);
     for (int i = 0; i < int(Outfits.size()); ++i) {
         auto area = swatch(i);
@@ -80,6 +80,10 @@ void Expedition::capturePhoto()
     while (!ec && std::filesystem::exists(file, ec))
         file = pictures_ / ("Snakecraft-" + std::to_string(++stamp) + ".png");
     if (!ec && c_.savePhoto(file, [&] {
+            if (skyPhoto_) {
+                island_.skyWorld(skyhold(), motion_ ? time_ : 0, angle_, wearing_, SkyView::World, &lens_, -1, post());
+                return;
+            }
             if (divePhoto_) {
                 island_.ocean(dive_, motion_ ? time_ : 0, angle_, wearing_, DiveView::Swim, &lens_);
                 return;
