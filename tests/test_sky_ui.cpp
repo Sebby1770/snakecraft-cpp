@@ -172,6 +172,7 @@ struct Player {
         const auto& s = app.skyhold();
         page(Page::Home, "title");
         tap(SDLK_DOWN); // Skip Continue Survival when an existing save is present.
+        tap(SDLK_DOWN); // Skip Starcoil.
         tap(SDLK_RETURN);
         page(Page::Harbor, "open harbor");
         tap(SDLK_RETURN);
@@ -215,6 +216,7 @@ struct Player {
         auto saved = SkyLedger::load(dir).value();
         page(Page::Home, "title after patrol");
         tap(SDLK_DOWN);
+        tap(SDLK_DOWN);
         tap(SDLK_RETURN);
         page(Page::Harbor, "return to harbor");
         tap(SDLK_DOWN);
@@ -256,6 +258,7 @@ struct Player {
         const auto& s = app.skyhold();
         auto saved = SkyLedger::load(dir).value();
         page(Page::Home, "relaunch game");
+        tap(SDLK_DOWN);
         tap(SDLK_DOWN);
         tap(SDLK_RETURN);
         page(Page::Harbor, "reopen harbor");

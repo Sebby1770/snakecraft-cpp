@@ -5,6 +5,8 @@
 #include "Whalesong.hpp"
 #include "Tidebound.hpp"
 #include "SkyPost.hpp"
+#include "Starcoil.hpp"
+#include "PlanetCode.hpp"
 #include <array>
 #include <memory>
 
@@ -12,6 +14,16 @@ namespace snakecraft::wild {
 
 enum class Page {
     Home,
+    StarHub,
+    Planets,
+    Workshop,
+    Crew,
+    Maker,
+    StarIntro,
+    StarPlay,
+    StarPause,
+    StarResult,
+    StarEnding,
     Harbor,
     PostOffice,
     Dispatch,
@@ -54,6 +66,7 @@ public:
     Page page() const { return page_; }
     const Whalesong& story() const { return tale_; }
     const Dive& dive() const { return dive_; }
+    const Starcoil& star() const { return stars_; }
     const Skyhold& skyhold() const { return post_ ? post_->flight : sky_; }
     const SkyPost* post() const { return post_ ? &*post_ : nullptr; }
     bool ready() const { return ready_; }
@@ -62,6 +75,24 @@ public:
 
 private:
     enum class Action {
+        StarHub,
+        StarDuo,
+        AtlasStars,
+        OpenWorld,
+        StarLaunch,
+        StarResume,
+        StarExit,
+        StarRetry,
+        StarFinish,
+        StartRally,
+        Workshop,
+        Enhance,
+        Crew,
+        Recruit,
+        MakeCourse,
+        RaceCourse,
+        GiveSuns,
+        KeepSuns,
         Harbor,
         PostOffice,
         RunPost,
@@ -189,6 +220,26 @@ private:
     void button(Action action, SDL_Rect rect, const std::string& label, Sprite icon = Sprite::Count,
         const std::string& value = "");
     void home();
+    bool inStars() const { return page_>=Page::StarHub && page_<=Page::StarEnding; }
+    void starAction(Action action);
+    void starInput(SDL_Keycode key, bool down);
+    void starStep(float dt);
+    void makerInput(SDL_Keycode k);
+    void makerScene(float t);
+    void saveCourse();
+    PlanetCode course_;
+    int cursor_=0, nest_=0;
+    bool makerError_=false, makerCorrupt_=false;
+    void starScene();
+    void starMenu();
+    void starDialog();
+    void starHud(int player);
+    void saveStars();
+    StarBook starBook_;
+    Starcoil stars_;
+    std::array<CoilKeys, 2> coilKeys_{};
+    int party_=1, planet_=0;
+    bool starCorrupt_=false, starError_=false, starPhoto_=false, starHigh_=false;
     bool inSky() const { return page_ >= Page::Harbor && page_ <= Page::SkyResult; }
     void skyAction(Action a);
     void skyInput(SDL_Keycode k,bool down);

@@ -8,6 +8,9 @@ namespace snakecraft::wild {
 
 struct Whalesong;
 struct Dive;
+struct Starcoil;
+struct PlanetCode;
+enum class StarView { Cover, Atlas, Play, Crew, Intro, Win, Lanterns, Suns };
 struct Skyhold;
 struct SkyPost;
 enum class SkyView { Title, Harbor, World, Village, Ending };
@@ -21,6 +24,8 @@ public:
         const FlightRecord* ghost = nullptr, bool nori = false, const Whalesong* story = nullptr, bool tavi = false);
     void ocean(const Dive& dive, float time, float yaw, std::size_t outfit, DiveView view,
         const PhotoLens* lens = nullptr);
+    void previewCourse(const PlanetCode& course,int cursor,int nest,float time);
+    void starWorld(const Starcoil& game,float time,std::size_t outfit,StarView view,int index=0,const PhotoLens* lens=nullptr);
     void skyWorld(const Skyhold& sky,float time,float yaw,std::size_t outfit,SkyView view,
         const PhotoLens* lens=nullptr, int site=-1, const SkyPost* post=nullptr);
     void storyView(const Survival& g, const Whalesong& s, float time, std::size_t outfit, bool cover);

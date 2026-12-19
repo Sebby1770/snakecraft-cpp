@@ -89,6 +89,17 @@ void headpiece(Raster& r, Vec3 head, float yaw, const Outfit& suit)
             r.orb(origin + (Up + f) * .052f, { .064f, .067f, .065f }, Gold, 8, 5, .73f);
         }
         break;
+    case Trim::Eclipse:
+        for(int i=0;i<30;++i){
+            auto halo=[&](int k){
+                float a=k*(2*Pi/30);
+                return local(.98f*std::cos(a),.86f+.25f*std::cos(a),.68f*std::sin(a));
+            };
+            r.pole(halo(i),halo(i+1),.043f,.043f,i%2?0xffaa2e:Gold,6,1);
+            if(i%5==0)r.sparkle(halo(i),Aqua,.18f,226,true);
+        }
+        starGem(r,local(0,.94f,.63f),.29f,0);
+        break;
     case Trim::Storm:
         for (int sign : {-1,1}) {
             Vec3 a = local(sign*.47f,.47f,-.24f);

@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(SnakecraftCpp
-    VERSION 7.0.0
-    DESCRIPTION "Skyhold, a 3D Snake adventure in the floating kingdoms"
+    VERSION 8.0.0
+    DESCRIPTION "Starcoil, a 3D Snake adventure for one or two players"
     LANGUAGES CXX
 )
 
@@ -17,6 +17,8 @@ add_library(snakecraft_core
     src/Whalesong.cpp
     src/Tidebound.cpp
     src/Riptide.cpp
+    src/Starcoil.cpp
+    src/PlanetCode.cpp
     src/Skyhold.cpp
     src/SkyPost.cpp
     src/SkyRush.cpp
@@ -61,6 +63,11 @@ if(SNAKECRAFT_BUILD_DESKTOP)
         add_library(snakecraft_desktop STATIC
             src/Audio.cpp
             src/Expedition.cpp
+            src/StarWorld.cpp
+            src/StarUI.cpp
+            src/PlanetMaker.cpp
+            src/StarBeasts.cpp
+            src/Planets.cpp
             src/SkyUI.cpp
             src/PostArt.cpp
             src/PostUI.cpp
@@ -160,6 +167,14 @@ if(BUILD_TESTING)
     target_link_libraries(riptide_tests PRIVATE snakecraft_core)
     add_test(NAME riptide COMMAND riptide_tests)
 
+    add_executable(planet_code_tests tests/test_planet_code.cpp)
+    target_link_libraries(planet_code_tests PRIVATE snakecraft_core)
+    add_test(NAME planet_code COMMAND planet_code_tests)
+
+    add_executable(starcoil_tests tests/test_starcoil.cpp)
+    target_link_libraries(starcoil_tests PRIVATE snakecraft_core)
+    add_test(NAME starcoil COMMAND starcoil_tests)
+
     add_executable(skypost_tests tests/test_skypost.cpp)
     target_link_libraries(skypost_tests PRIVATE snakecraft_core)
     add_test(NAME skypost COMMAND skypost_tests)
@@ -189,6 +204,9 @@ if(BUILD_TESTING)
     add_test(NAME kingdom_progress COMMAND kingdom_tests)
 
     if(TARGET snakecraft_app)
+        add_executable(star_ui_tests tests/test_star_ui.cpp)
+        target_link_libraries(star_ui_tests PRIVATE snakecraft_desktop)
+        add_test(NAME star_ui COMMAND star_ui_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
         add_executable(sky_ui_tests tests/test_sky_ui.cpp)
         target_link_libraries(sky_ui_tests PRIVATE snakecraft_desktop)
         add_test(NAME sky_ui COMMAND sky_ui_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -211,7 +229,7 @@ if(BUILD_TESTING)
         target_link_libraries(adventure_tests PRIVATE snakecraft_desktop)
         add_test(NAME desktop_adventure COMMAND adventure_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
         add_test(NAME desktop_capture COMMAND snakecraft_app --screenshot "${CMAKE_CURRENT_BINARY_DIR}/frame.png")
-        set_tests_properties(sky_ui tide_ui story_ui rush_ui realm_ui survival_3d desktop_adventure desktop_capture PROPERTIES
+        set_tests_properties(star_ui sky_ui tide_ui story_ui rush_ui realm_ui survival_3d desktop_adventure desktop_capture PROPERTIES
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     endif()
 endif()

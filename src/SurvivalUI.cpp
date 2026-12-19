@@ -91,7 +91,7 @@ void Expedition::home()
 {
     backdrop();
     constexpr int mid = 309;
-    int y = saved_ ? 31 : 38;
+    int y = saved_ ? 19 : 32;
     int motion = motion_ ? int(3 * std::sin(1.8f * time_)) : 0;
     y += motion;
     c_.glow(mid, y + 113, 350, 0x387fbb, 96);
@@ -105,25 +105,26 @@ void Expedition::home()
     int sub = y + 278;
     c_.facet({ mid - 183, sub - 26, 366, 52 }, 0xba7439, Gold, 25);
     c_.facet({ mid - 180, sub - 24, 360, 48 }, 0x252046, 0x0a1330, 23);
-    c_.text("S K Y H O L D", mid, sub - 1, 39, Gold, Mid, 258, 2);
+    c_.text("S T A R C O I L", mid, sub - 1, 39, Gold, Mid, 258, 2);
     for (int s : { -1, 1 }) {
         int x = mid + s * 145;
         c_.sparkle(x, sub, 9, Gold);
         c_.line(x + 11 * s, sub, mid + 222 * s, sub, Gold);
         c_.facet({ mid + 222 * s - 4, sub - 4, 9, 9 }, Ivory, Gold, 4);
     }
-    int top = saved_ ? 352 : 379;
+    int top = saved_ ? 334 : 350;
     if (saved_) {
-        button(Action::Load, {mid-229,top,458,47},"Continue Survival",Sprite::Head);
-        top+=57;
+        button(Action::Load, { mid - 229, top, 458, 47 }, "Continue Survival", Sprite::Head);
+        top += 57;
     }
-    button(Action::Harbor, {mid-229,top,458,62}, "Skyhold", Sprite::Star, "Adventure");
-    top+=78;
-    int n=0;
+    button(Action::StarHub, { mid - 229, top, 458, 59 }, "Starcoil", Sprite::Star, "1 - 2 players");
+    top += 72;
+    int n = 0;
     auto choice = [&](Action a, const char* name, Sprite icon) {
-        button(a,{mid-229+(n%2)*236,top+(n/2)*65,222,54},name,icon);
+        button(a, { mid - 229 + (n % 2) * 236, top + (n / 2) * 58, 222, 49 }, name, icon);
         ++n;
     };
+    choice(Action::Harbor, "Skyhold", Sprite::Head);
     choice(Action::Chart, "Tidebound", Sprite::Golden);
     choice(Action::Book, "Whalesong", Sprite::Scroll);
     choice(Action::New, "Survival", Sprite::Wood);
@@ -132,6 +133,7 @@ void Expedition::home()
     choice(Action::Help, "How to Play", Sprite::Scroll);
     choice(Action::Options, "Settings", Sprite::Gear);
     choice(Action::Classic, "Classic 2D", Sprite::Apple);
+    choice(Action::StarDuo, "Co-op", Sprite::Shield);
     c_.text("W / S   Navigate      Enter   Select      Q   Quit", mid, 776, 24, Ivory, Mid, 438, 2);
 }
 
@@ -397,6 +399,7 @@ void Expedition::render()
         }
         return;
     }
+    if (inStars())return starScene();
     if (inSky()) return skyScene();
     if (underwater()) return tideScene();
     if (page_ == Page::Chapters || page_ == Page::Story || page_ == Page::Intermission) return storyScene();
@@ -409,8 +412,12 @@ void Expedition::render()
         shown = game_.realm.form;
         if (focus_ >= 3 && focus_ < 6) shown = Form(focus_ - 2);
     }
-    if (page_ == Page::Home || skyPhoto_)
-        island_.skyWorld(skyhold(), motion_ ? time_ : 0,angle_,wearing_,skyPhoto_?SkyView::World:SkyView::Title,skyPhoto_?&lens_:nullptr,-1,post());
+    if (page_ == Page::Home || starPhoto_)
+        island_.starWorld(stars_, motion_ ? time_ : 0, wearing_,
+            starPhoto_ ? StarView::Play : StarView::Cover, 0, starPhoto_ ? &lens_ : nullptr);
+    else if (skyPhoto_)
+        island_.skyWorld(
+            skyhold(), motion_ ? time_ : 0, angle_, wearing_, SkyView::World, &lens_, -1, post());
     else if (divePhoto_)
         island_.ocean(dive_, motion_ ? time_ : 0, angle_, wearing_, divePhoto_ ? DiveView::Swim : DiveView::Title,
             divePhoto_ ? &lens_ : nullptr);

@@ -112,6 +112,7 @@ void play(Player player, const fs::path& dir)
     player.tap(SDLK_DOWN);
     player.tap(SDLK_DOWN);
     player.tap(SDLK_DOWN);
+    player.tap(SDLK_DOWN);
     player.tap(SDLK_RETURN);
     player.page(Page::Courses, "select Sky Rush");
     player.tap(SDLK_RETURN);
@@ -184,6 +185,7 @@ void play(Player player, const fs::path& dir)
     player.tap(SDLK_ESCAPE);
     player.page(Page::Home, "leave Sky Rush");
     player.tap(SDLK_DOWN);
+    player.tap(SDLK_DOWN);
     check(!app.race() && bytes(slot) == previous, "racing leaves survival slot untouched");
 
     player.tap(SDLK_DOWN);
@@ -192,6 +194,7 @@ void play(Player player, const fs::path& dir)
     player.tap(SDLK_DOWN);
     player.tap(SDLK_RETURN);
     player.page(Page::Wardrobe, "open wardrobe after racing");
+    player.tap(SDLK_LEFT); // Eclipse
     player.tap(SDLK_LEFT); // Stormheart
     player.tap(SDLK_LEFT); // Moonfin
     player.tap(SDLK_LEFT); // Aurora.

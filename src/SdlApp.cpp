@@ -76,7 +76,7 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
     };
     auto select = [&](int index) {
         app.render();
-        if (app.page() == wild::Page::Home) ++index; // Skyhold precedes the older modes.
+        if (app.page() == wild::Page::Home) index += 2; // Starcoil and Skyhold precede the older modes.
         for (int i = 0; i < index; ++i)
             key(SDLK_DOWN);
         key(SDLK_RETURN);
@@ -86,8 +86,70 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
             app.advance(1. / 30.);
     };
     app.advance(1.);
-    if (opts.scene == "post" || opts.scene == "mail") {
+    if (opts.scene == "maker") {
         app.render();
+        key(SDLK_RETURN);
+        select(4);
+        key(SDLK_6);
+        key(SDLK_DOWN);
+        key(SDLK_RIGHT);
+    } else if (opts.scene == "starcoil" || opts.scene == "planet" || opts.scene == "planets"
+        || opts.scene == "duo" || opts.scene == "star-intro" || opts.scene == "restored"
+        || opts.scene == "guardian" || opts.scene == "rally" || opts.scene == "crew"
+        || opts.scene == "workshop") {
+        app.render();
+        key(SDLK_RETURN);
+        if (opts.scene == "crew")
+            select(3);
+        else if (opts.scene == "workshop")
+            select(2);
+        else if (opts.scene == "rally") {
+            key(SDLK_2);
+            select(1);
+            key(SDLK_e);
+            key(SDLK_PERIOD);
+            run(25);
+        } else if (opts.scene != "starcoil") {
+            if (opts.scene == "duo") key(SDLK_2);
+            select(0);
+            if (opts.scene == "planets") {
+                app.render();
+                key(SDLK_DOWN);
+                key(SDLK_DOWN);
+            } else if (opts.scene == "star-intro")
+                select(0);
+            else {
+                select(0);
+                select(0);
+                key(SDLK_e);
+                key(SDLK_w);
+                key(SDLK_SPACE);
+                if (opts.scene == "duo") {
+                    key(SDLK_PERIOD);
+                    key(SDLK_UP);
+                    key(SDLK_SLASH);
+                    run(38);
+                } else if (opts.scene == "restored") {
+                    for (int j = 0; j < 1500 && app.page() == wild::Page::StarPlay; ++j) {
+                        auto& pilot = app.star().snakes[0];
+                        if (app.star().boss() && pilot.progress > .5f && !pilot.tuned && !pilot.cooldown)
+                            key(SDLK_x);
+                        run(1);
+                    }
+                    if (app.star().state != wild::OrbitState::Cleared)
+                        throw std::runtime_error("Could not restore Petalhome");
+                } else if (opts.scene == "guardian") {
+                    for (int i = 0; i < 800 && !app.star().boss(); ++i)
+                        run(1);
+                    if (!app.star().boss()) throw std::runtime_error("Guardian did not appear");
+                    run(76);
+                } else
+                    run(52);
+            }
+        }
+    } else if (opts.scene == "post" || opts.scene == "mail") {
+        app.render();
+        key(SDLK_DOWN);
         key(SDLK_RETURN);
         select(2);
         if(opts.scene=="mail") {
@@ -98,6 +160,7 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
     } else if (opts.scene == "sky" || opts.scene == "flight" || opts.scene == "patrol" || opts.scene == "town"
         || opts.scene == "isles" || opts.scene == "sky-photo" || opts.scene == "dragon") {
         app.render();
+        key(SDLK_DOWN);
         key(SDLK_RETURN);
         if (opts.scene != "sky") {
             select(opts.scene=="patrol" ? 1 : 0);
@@ -201,7 +264,7 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
     } else if (opts.scene == "wardrobe" || opts.scene == "outfit") {
         select(4);
         if (opts.scene == "outfit") {
-            for (int i=0;i<3;++i) key(SDLK_LEFT);
+            for (int i=0;i<4;++i) key(SDLK_LEFT);
         } else key(SDLK_RIGHT);
     } else if (opts.scene == "guide" || opts.scene == "settings")
         select(opts.scene == "guide" ? 5 : 6);

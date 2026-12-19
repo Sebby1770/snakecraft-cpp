@@ -2,6 +2,17 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [8.0.0] - 2026-12-20
+
+### Starcoil
+
+- Create a three-nest time trial in Planet Maker and share it with a short course code. Track solo and co-op records separately.
+- Explore six spherical planets alone or with a friend in local split-screen co-op. Each snake has a separate camera. Stay near a fallen teammate to bring them back faster.
+- Rescue 18 cubs, break the guardians’ locks and choose one of two endings. Replay cleared planets with fresh nest layouts and unlock the Eclipse outfit.
+- Recruit six companions and spend stardust on 12 upgrades. Watch for drifting nests, icy ground, changing tides and solar flares.
+- Chase a personal best or challenge a friend in 90-second Star Rally matches. Pulse to disrupt a rival’s loop or shield your own.
+- Added a starry sky, animated miniature settlements and a dedicated Starcoil save. All earlier modes remain available.
+
 ## [7.0.0] - 2026-12-17
 
 ### Skyhold
