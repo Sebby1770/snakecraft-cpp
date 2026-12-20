@@ -256,6 +256,7 @@ struct Player {
             tap(SDLK_DOWN);
         tap(SDLK_RETURN);
         page(Page::Wardrobe, "open wardrobe");
+        tap(SDLK_LEFT); // Solstice
         tap(SDLK_LEFT); // Eclipse
         tap(SDLK_LEFT);
         tap(SDLK_LEFT);

@@ -228,8 +228,8 @@ void Island::skyWorld(const Skyhold& s, float t, float yaw, std::size_t outfit, 
         drawArchipelago(r, t, eye);
         drawTown(r, t, eye, { 2, 2, 1, 2, 1, 2 }, Fleet);
         float bob = .18f * std::sin(t * 1.5f);
-        skyDragon(r, { 4.65f + .31f * sway, 14.9f + bob, 29 }, -2.39f, 1.12f, t, .02f);
-        Vec3 p { 1.18f, 14.28f + .11f * std::sin(t * 1.7f), 40.2f };
+        skyDragon(r, { 6.27f + .31f * sway, 16.44f + bob, 29 }, -2.39f, 1.03f, t, .02f);
+        Vec3 p { 1.08f, 15.36f + .11f * std::sin(t * 1.7f), 39.93f };
         std::vector<Vec3> trail;
         for (int i = 0; i < 18; ++i) {
             float u = .43f * i;

@@ -58,12 +58,15 @@ void controls()
     check(Starcoil({ }, 5).world == 0, "cannot skip to the last planet");
 }
 
-void campaign(int players)
+void campaign(int players, int sector)
 {
     StarBook book;
-    check(!book.open(-1) && !book.open(6) && book.open(0) && !book.open(1), "world selection bounds");
-    for (int world = 0; world < 6; ++world) {
-        check(book.open(world) && book.open(5) == (world == 5), "guardian unlock order");
+    check(!book.open(-1) && !book.open(PlanetCount) && book.open(0) && book.open(6),
+        "both sectors start independently");
+    const int first = sector * SectorSize, finale = first + SectorSize - 1;
+    check(!book.open(first + 1) && Starcoil(book, finale).world == first, "sector unlock gate");
+    for (int world = first; world <= finale; ++world) {
+        check(book.open(world) && book.open(finale) == (world == finale), "guardian unlock order");
         Starcoil game(book, world, players);
         check(game.players == players && game.world == world, "start chosen world");
         if (players == 2) check(game.goal(0) != game.goal(1), "teammates start on separate routes");
@@ -80,14 +83,98 @@ void campaign(int players)
         }
         check(game.state == OrbitState::Cleared && game.boss(), "complete encounter with flight controls");
         check(locks == 3 && rescues == 3 && game.count() == 3, "exactly one award per site and lock");
-        check(game.book.cubs() == 3 * (world + 1) && game.book.cleared() == world + 1, "journal progress");
-        check(game.book.dust > book.dust && game.book.friendId == 0, "earn dust and keep first companion");
+        int wins = world - first + 1;
+        check(game.book.cubs() == 3 * wins && game.book.cleared() == wins && game.book.cleared(sector) == wins
+                && game.book.cleared(1 - sector) == 0,
+            "journal tracks the active sector separately");
+        check(game.book.dust > book.dust && game.book.friendId == first, "earn dust and keep first companion");
         check(game.snakes[0].body.size() > 54, "rescues grow the snake");
         book = game.book;
         game.step(1, { Pilot, Pilot });
         check(game.book == book && game.events.empty(), "cleared encounter cannot award twice");
     }
-    check(Starcoil(book, 2).mode == OrbitMode::Remix, "replaying a cleared planet starts a remix");
+    check(Starcoil(book, first + 2).mode == OrbitMode::Remix, "replaying a cleared planet starts a remix");
+}
+
+void frontier()
+{
+    auto sandbox = [](int world, int companion = -1, int players = 1) {
+        StarBook b;
+        b.friendId = companion;
+        Starcoil game(b, world, players, OrbitMode::Remix);
+        game.hunters.clear();
+        game.sparks.clear();
+        return game;
+    };
+    constexpr CoilKeys brakes { .brake = true };
+    constexpr CoilKeys pulse { .brake = true, .pulse = true };
+    constexpr CoilKeys boost { .fast = true, .pulse = true };
+
+    // Both snakes travel the same physical distance, covering less of a larger globe.
+    auto small = sandbox(0), large = sandbox(6);
+    auto arc = [](const Starcoil& g) {
+        return std::acos(std::clamp(g.snakes[0].p.y, -1.f, 1.f));
+    };
+    small.step(.5f, { boost });
+    large.step(.5f, { boost });
+    check(arc(small) > arc(large) && std::abs(arc(small) * 12 - arc(large) * 18) < .001f,
+        "the wider globe needs more time to circumnavigate");
+    auto fenn = sandbox(0, 6);
+    for (auto* g : { &fenn, &large }) {
+        g->snakes[0].powered = true;
+        g->step(.5f, { boost });
+        check(g->snakes[0].speed > 13, "Sunspoke and Fenn reward carrying a star");
+    }
+
+    for (int world : { 0, 7, 11 }) {
+        auto marsh = sandbox(world, world ? -1 : 7);
+        auto& s = marsh.snakes[0];
+        marsh.sparks.push_back({ normalized(s.p + s.heading * .44f) });
+        marsh.step(.5f, { brakes });
+        check(!s.powered, "distant star is out of reach");
+        marsh.step(.5f, { pulse });
+        check(s.powered && fired(marsh, OrbitEvent::Collect), "Wick and the glowing marsh draw in stars");
+    }
+
+    auto clock = sandbox(8, -1, 2);
+    auto start = clock.sites;
+    clock.step(.3f, { brakes, brakes });
+    auto moved = clock.sites;
+    check(moved != start, "clockwork gears drive nests");
+    clock.step(.5f, { brakes, pulse });
+    check(clock.sites == moved, "the second player's pulse freezes both pilots' targets");
+    clock.step(1, { brakes, brakes });
+    check(clock.sites != moved, "nests move again after the pulse");
+    auto cog = sandbox(0, 8);
+    cog.hunters.push_back({ cog.snakes[0].p, cog.snakes[0].heading, 1 });
+    cog.step(Frame, { pulse });
+    check(cog.hunters.front().stun > 6, "Cog doubles the stun");
+
+    for (int world : { 0, 9, 11 }) {
+        auto reef = sandbox(world, world ? -1 : 9);
+        reef.step(.5f, { boost });
+        check(reef.snakes[0].speed > 17, "Nimbus and cloud currents grant a pulse dash");
+    }
+    for (int world : { 10, 11 }) {
+        auto storm = sandbox(world, -1, 2);
+        storm.weather = 4.99f;
+        storm.step(Frame, { brakes });
+        check(fired(storm, OrbitEvent::Warning), "lightning gives warning");
+        storm.weather = 6.99f;
+        storm.step(Frame, { brakes });
+        check(fired(storm, OrbitEvent::Strike) && storm.snakes[0].hp == 5 && storm.snakes[1].hp == 4,
+            "each player must ground the strike separately");
+    }
+    auto zip = sandbox(0, 10);
+    zip.sparks.push_back({ zip.snakes[0].p });
+    zip.step(Frame, { pulse });
+    check(zip.snakes[0].cooldown < zip.pulseTime() - 1, "Zip recharges pulse on star pickup");
+
+    auto halo = sandbox(0, 11);
+    halo.snakes[0].hp = 2;
+    for (int i = 0; i < 180 && !halo.count(); ++i)
+        halo.step(Frame, { Pilot });
+    check(halo.snakes[0].hp == 4, "Halo heals two hearts on rescue");
 }
 
 void guardian()
@@ -170,6 +257,15 @@ void arcade()
         check(s.loops > 0 && s.score >= 100 * s.loops, "each pilot earns independent loop points");
     book.best = std::max(race.snakes[0].score, race.snakes[1].score);
     check(race.book == book, "only the best rally score carries over");
+
+    book.friendId = 6;
+    Starcoil far(book, 11, 2, OrbitMode::Rally);
+    for (int j = 0; j < 270 && far.state == OrbitState::Playing; ++j)
+        far.step(Frame, { Pilot, Pilot });
+    check(far.world == 11 && !far.weather && far.hunters.empty() && far.book == book,
+        "the outer sector supports fair weather rallies without story hazards");
+    for (const auto& s : far.snakes)
+        check(s.loops > 0 && s.speed <= 11, "the larger rally course ignores campaign speed bonuses");
 }
 
 void journal()
@@ -199,7 +295,10 @@ void journal()
     book.locks.fill(3);
     book.rescued.fill(7);
     book.endings = 3;
-    book.friendId = 4;
+    book.farEndings = 2;
+    book.friendId = 11;
+    check(book.cubs() == 36 && book.cleared() == 12 && book.cleared(0) == 6 && book.cleared(1) == 6,
+        "both campaigns count toward the journal");
     book.best = 900;
     check(book.save(temp.path) && StarBook::load(temp.path) == book, "full journal round trip");
     auto bad = book;
@@ -215,12 +314,35 @@ void journal()
     bad.endings = 1;
     check(
         !bad.save(temp.path) && StarBook::load(temp.path) == book, "invalid writes preserve valid progress");
+    bad = book;
+    bad.farEndings = 4;
+    check(!bad.save(temp.path), "reject unknown finales");
+    bad = { };
+    bad.farEndings = 1;
+    check(!bad.save(temp.path), "the second ending requires all six worlds");
+    bad = { };
+    bad.rescued[8] = 1;
+    check(!bad.save(temp.path), "reject progress on a locked frontier planet");
     auto path = temp.path / "starcoil.txt";
     std::ofstream(path, std::ios::app) << "junk";
     check(!StarBook::load(temp.path), "reject trailing data");
     std::ofstream(path) << "STARCOIL 1 0";
     check(!StarBook::load(temp.path), "reject truncated journal");
     check(book.save(temp.path) && StarBook::load(temp.path) == book, "replace damaged record");
+
+    std::ofstream(path) << "STARCOIL 1 41 4 302 3 7 7 7 7 7 7 3 3 3 3 3 3 0 1 2 3\n";
+    auto original = StarBook::load(temp.path).value();
+    check(original.cleared(0) == 6 && original.cleared(1) == 0 && original.cubs() == 18
+            && original.endings == 3 && !original.farEndings && original.friendId == 4
+            && original.level == std::array<int, 4> { 0, 1, 2, 3 } && original.dust == 41
+            && original.best == 302,
+        "upgrade a completed version 1 journal without losing crew, workshop or endings");
+    original.rescued[6] = 7;
+    original.locks[6] = 2;
+    check(original.save(temp.path) && StarBook::load(temp.path) == original,
+        "migrated profile can checkpoint the second campaign");
+    std::ofstream(path) << "STARCOIL 2 41 4 302 3 7 7 7 7 7 7 3 3 3 3 3 3 0 1 2 3\n";
+    check(!StarBook::load(temp.path), "reject truncated new format");
 }
 } // namespace
 
@@ -228,8 +350,11 @@ int main()
 {
     try {
         controls();
-        campaign(1);
-        campaign(2);
+        for (int sector : { 0, 1 }) {
+            campaign(1, sector);
+            campaign(2, sector);
+        }
+        frontier();
         guardian();
         survival();
         arcade();

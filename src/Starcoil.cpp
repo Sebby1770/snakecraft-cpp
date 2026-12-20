@@ -13,31 +13,23 @@ constexpr float Step = .41f;
 
 bool valid(const StarBook& b)
 {
-    if (b.dust < 0 || b.dust > 99999 || b.friendId < -1 || b.friendId >= 6 || b.endings > 3 || b.best < 0
-        || b.best > 999999)
+    if (b.dust < 0 || b.dust > 99999 || b.friendId < -1 || b.friendId >= PlanetCount || b.endings > 3
+        || b.farEndings > 3 || b.best < 0 || b.best > 999999)
         return false;
     for (auto rank : b.level)
         if (rank < 0 || rank > 3) return false;
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < PlanetCount; ++i) {
         if (b.rescued[i] > 7 || b.locks[i] > 3 || (b.locks[i] && b.rescued[i] != 7)) return false;
         if (b.rescued[i] && !b.open(i)) return false;
     }
-    return (!b.endings || b.cleared() == 6) && (b.friendId < 0 || b.locks[b.friendId] == 3);
+    return (!b.endings || b.cleared(0) == SectorSize) && (!b.farEndings || b.cleared(1) == SectorSize)
+        && (b.friendId < 0 || b.locks[b.friendId] == 3);
 }
 Vec3 tangent(Vec3 dir, Vec3 p)
 {
     auto v = dir - p * dot(dir, p);
     if (length(v) < .0001f) v = cross(p, std::abs(p.x) > .9f ? North : East);
     return normalized(v);
-}
-Vec3 along(Vec3 p, Vec3 dir, float meters)
-{
-    float a = meters / GlobeRadius;
-    return normalized(p * std::cos(a) + dir * std::sin(a));
-}
-float gap(Vec3 p, Vec3 q)
-{
-    return distance(p, q) * GlobeRadius;
 }
 void decay(float& value, float dt)
 {
@@ -49,6 +41,12 @@ int StarBook::cleared() const
 {
     return int(std::count(locks.begin(), locks.end(), 3u));
 }
+int StarBook::cleared(int sector) const
+{
+    if (sector < 0 || sector >= PlanetCount / SectorSize) return 0;
+    auto first = locks.begin() + sector * SectorSize;
+    return int(std::count(first, first + SectorSize, 3u));
+}
 int StarBook::cubs() const
 {
     int n = 0;
@@ -58,10 +56,12 @@ int StarBook::cubs() const
 }
 bool StarBook::open(int w) const
 {
-    if (w < 0 || w >= 6) return false;
-    if (!w) return true;
-    if (w == 5) return std::all_of(locks.begin(), locks.begin() + 5, [](unsigned v) { return v == 3; });
-    return locks[0] == 3;
+    if (w < 0 || w >= PlanetCount) return false;
+    int first = w - w % SectorSize;
+    if (w == first) return true;
+    if (w == first + SectorSize - 1)
+        return std::all_of(locks.begin() + first, locks.begin() + w, [](unsigned v) { return v == 3; });
+    return locks[first] == 3;
 }
 bool StarBook::upgrade(int i)
 {
@@ -77,7 +77,7 @@ bool StarBook::save(const std::filesystem::path& dir) const
     auto tmp = dir / ("starcoil-" + std::to_string(std::random_device { }()) + ".tmp");
     std::ofstream out(tmp);
     if (!out) return false;
-    out << "STARCOIL 1 " << dust << ' ' << friendId << ' ' << best << ' ' << endings;
+    out << "STARCOIL 2 " << dust << ' ' << friendId << ' ' << best << ' ' << endings << ' ' << farEndings;
     for (auto v : rescued)
         out << ' ' << v;
     for (auto v : locks)
@@ -101,17 +101,32 @@ std::optional<StarBook> StarBook::load(const std::filesystem::path& dir)
     std::string magic;
     int version;
     if (!(in >> magic >> version >> b.dust >> b.friendId >> b.best >> b.endings) || magic != "STARCOIL"
-        || version != 1)
+        || (version != 1 && version != 2))
         return { };
-    for (auto& v : b.rescued)
-        if (!(in >> v)) return { };
-    for (auto& v : b.locks)
-        if (!(in >> v)) return { };
+    // Version 1 ended with six rescue masks, six lock counts and the workshop.
+    // Read only those indices and leave the second sector untouched.
+    if (version == 2 && !(in >> b.farEndings)) return { };
+    int n = version == 1 ? SectorSize : PlanetCount;
+    for (int i = 0; i < n; ++i)
+        if (!(in >> b.rescued[i])) return { };
+    for (int i = 0; i < n; ++i)
+        if (!(in >> b.locks[i])) return { };
     for (auto& v : b.level)
         if (!(in >> v)) return { };
     in >> std::ws;
     if (!in.eof() || !valid(b)) return { };
     return b;
+}
+
+// Keep speeds, collision radii and link spacing in metres on both sizes of globe.
+Vec3 Starcoil::along(Vec3 p, Vec3 dir, float meters) const
+{
+    float a = meters / planetRadius(world);
+    return normalized(p * std::cos(a) + dir * std::sin(a));
+}
+float Starcoil::gap(Vec3 p, Vec3 q) const
+{
+    return distance(p, q) * planetRadius(world);
 }
 
 float Starcoil::random()
@@ -138,14 +153,14 @@ float Starcoil::pulseTime() const
 }
 Starcoil::Starcoil(StarBook journal, int planet, int party, OrbitMode kind, unsigned code)
     : book(journal)
-    , world(std::clamp(planet, 0, 5))
+    , world(std::clamp(planet, 0, PlanetCount - 1))
     , players(std::clamp(party, 1, 2))
     , mode(kind)
     , seed(code)
     , rng_(seed + world * 7183u)
 {
     if (mode == OrbitMode::Story) {
-        if (!book.open(world)) world = 0;
+        if (!book.open(world)) world -= world % SectorSize;
         if (book.locks[world] == 3)
             mode = OrbitMode::Remix;
         else {
@@ -155,7 +170,8 @@ Starcoil::Starcoil(StarBook journal, int planet, int party, OrbitMode kind, unsi
     }
     for (int i = 0; i < 3; ++i) {
         float phi = i * 2.13f + (mode == OrbitMode::Story ? .15f * world : random() * .8f);
-        sites[i] = along(North, forward(phi), i == 0 ? 9.5f : i == 1 ? 18.f : 26.f);
+        float route = (i == 0 ? 9.5f : i == 1 ? 18.f : 26.f) * (planetRadius(world) / GlobeRadius);
+        sites[i] = along(North, forward(phi), route);
     }
     if (rally() && players == 2) {
         // Mirror the opening gates so either pilot can reach the first loop at the same time.
@@ -167,7 +183,7 @@ Starcoil::Starcoil(StarBook journal, int planet, int party, OrbitMode kind, unsi
 }
 
 Starcoil::Starcoil(int party, const PlanetCode& course)
-    : world(course.world)
+    : world(std::clamp(course.world, 0, PlanetCount - 1))
     , players(std::clamp(party, 1, 2))
     , mode(OrbitMode::Circuit)
     , seed(1770)
@@ -192,7 +208,9 @@ void Starcoil::populate()
         // A first star lies on each player's route, before the first loop.
         sparks.push_back({ along(s.p, s.heading, 3.1f) });
     }
-    for (int j = 0; j < 42; ++j)
+    // Preserve the density of collectible stars across the extra surface area.
+    float scale = planetRadius(world) / GlobeRadius;
+    for (int j = 0; j < int(42 * scale * scale); ++j)
         sparks.push_back({ randomPoint() });
     spawn();
 }
@@ -204,7 +222,9 @@ void Starcoil::spawn()
     wave = 0;
     waveTimer = 4;
     if (rally()) return;
-    for (int j = 0; j < 1 + world / 2 + int(boss()); ++j) {
+    int patrols = 1 + (world % SectorSize) / 2 + int(boss());
+    if (world >= 8 && !circuit()) ++patrols;
+    for (int j = 0; j < patrols; ++j) {
         auto p = along(North, forward(1.64f + j * 1.83f), 13.f + 4 * j);
         hunters.push_back({ p, tangent(North, p), 3.1f + j * .9f, 0, j % players });
     }
@@ -229,7 +249,8 @@ void Starcoil::choose(int player)
     for (int i = 0; i < 3; ++i) {
         if (rescued & (1u << i)) continue;
         float d = gap(s.p, sites[i]);
-        if (players == 2 && (player || snakes[1].binding >= 0) && snakes[1 - player].target == i) d += 30;
+        if (players == 2 && (player || snakes[1].binding >= 0) && snakes[1 - player].target == i)
+            d += 2.5f * planetRadius(world);
         if (d < best) {
             best = d;
             s.target = i;
@@ -275,7 +296,7 @@ void Starcoil::steer(int i, float dt, CoilKeys k)
         s.pulse = 1.f + (!rally() && book.friendId == 2 ? .55f : 0);
         events.push_back(OrbitEvent::Shield);
         for (auto& h : hunters)
-            if (gap(h.p, s.p) < 9.f) h.stun = 3.1f;
+            if (gap(h.p, s.p) < 9.f) h.stun = book.friendId == 8 ? 6.2f : 3.1f;
         if (rally() && players == 2 && gap(snakes[1 - i].p, s.p) < 6 && !snakes[1 - i].pulse) {
             auto& other = snakes[1 - i];
             other.stun = .56f;
@@ -301,7 +322,7 @@ void Starcoil::steer(int i, float dt, CoilKeys k)
         s.progress += d;
         auto side = normalized(cross(center, s.radial));
         s.radial = normalized(s.radial * std::cos(2 * Pi * d) + side * std::sin(2 * Pi * d));
-        float angle = std::acos(std::clamp(dot(s.p, center), -1.f, 1.f)) * GlobeRadius;
+        float angle = std::acos(std::clamp(dot(s.p, center), -1.f, 1.f)) * planetRadius(world);
         angle += std::clamp(goalRadius() - angle, -dt * 13, dt * 13);
         s.p = along(center, s.radial, angle);
         s.heading = normalized(cross(center, s.radial));
@@ -318,6 +339,10 @@ void Starcoil::steer(int i, float dt, CoilKeys k)
             turn = std::clamp(error * 2.2f, -1.f, 1.f);
             pace *= std::clamp(1.45f - std::abs(error), 0.f, 1.f);
             if (gap(s.p, center) < goalRadius() + .6f) pace = 0;
+        }
+        if (!circuit() && !rally()) {
+            if (s.powered && (world == 6 || book.friendId == 6)) pace *= 1.28f;
+            if (s.pulse && (world == 9 || world == 11 || book.friendId == 9)) pace *= 1.65f;
         }
         if (circuit() && s.pulse) pace *= 1.55f;
         float grip = !rally() && world == 2 ? 4.f : 12.f;
@@ -347,10 +372,17 @@ void Starcoil::steer(int i, float dt, CoilKeys k)
         if (j <= 3) dir = tangent(dir - s.heading * (dt * (4 - j) * 1.4f), prev);
         s.body[j] = along(prev, dir, Step);
     }
+    bool attract = s.pulse && !rally() && !circuit() && (world == 7 || world == 11 || book.friendId == 7);
+    float reach = !rally() && book.friendId == 3 ? 3.f : 1.54f;
     for (auto& star : sparks) {
-        float reach = !rally() && book.friendId == 3 ? 3.f : 1.54f;
-        if (star.respawn > 0 || gap(s.p, star.p) > reach) continue;
+        if (star.respawn > 0) continue;
+        float d = gap(s.p, star.p);
+        if (d > reach) {
+            if (attract && d < 9.f) star.p = along(star.p, tangent(s.p, star.p), dt * 24.f);
+            continue;
+        }
         star.respawn = 18;
+        if (!rally() && book.friendId == 10) decay(s.cooldown, 1.f);
         if (s.powered && !rally()) s.hp = std::min(s.hp + 1, maxHp());
         s.powered = true;
         award(i, rally() ? 10 : book.friendId == 1 ? 2 : 1);
@@ -395,7 +427,7 @@ void Starcoil::close(int i)
         for (int j = 0; j < players; ++j) {
             auto& mate = snakes[j];
             if (mate.down) continue;
-            mate.hp = std::min(mate.hp + 1, maxHp());
+            mate.hp = std::min(mate.hp + (book.friendId == 11 ? 2 : 1), maxHp());
             mate.invulnerable = 1.65f;
             mate.cooldown = 0;
             if (!cut)
@@ -407,9 +439,10 @@ void Starcoil::close(int i)
         if (circuit() && rescued == 7) state = OrbitState::Cleared;
         if (boss() && !cut) {
             // The guardian arrives opposite the last nest.
-            sites[0] = along(flash, tangent(North, flash), 15);
-            sites[1] = along(sites[0], tangent(East, sites[0]), 18);
-            sites[2] = along(sites[1], tangent(-North, sites[1]), 21);
+            float scale = planetRadius(world) / GlobeRadius;
+            sites[0] = along(flash, tangent(North, flash), 15 * scale);
+            sites[1] = along(sites[0], tangent(East, sites[0]), 18 * scale);
+            sites[2] = along(sites[1], tangent(-North, sites[1]), 21 * scale);
             spawn();
         }
         if (locks == 3) {
@@ -450,6 +483,8 @@ void Starcoil::hit(int i)
 
 void Starcoil::defend(float dt)
 {
+    // Each sector starts with a forgiving introduction and builds to a three-shot volley.
+    const int danger = world % SectorSize;
     for (auto& h : hunters) {
         decay(h.stun, dt);
         if (h.stun) continue;
@@ -459,7 +494,7 @@ void Starcoil::defend(float dt)
         auto angle = tangent(s.p, h.p);
         h.heading = angle;
         if (h.timer > 1.f) {
-            float speed = range > 9.f ? 4.75f + .34f * world : 3.8f;
+            float speed = range > 9.f ? 4.75f + .34f * danger : 3.8f;
             auto dir = range > 9.f ? angle : normalized(cross(h.p, angle));
             h.p = along(h.p, dir, speed * dt);
         }
@@ -468,18 +503,18 @@ void Starcoil::defend(float dt)
         h.timer -= dt;
         if (h.timer <= 0) {
             meteors.push_back({ h.p, tangent(s.p, h.p), 1.88f });
-            if (world >= 3) {
+            if (danger >= 3) {
                 auto side = cross(h.p, angle);
                 for (int sign : { -1, 1 })
                     meteors.push_back({ h.p, tangent(angle + side * (sign * .34f), h.p), 1.8f });
             }
-            h.timer = 4.6f - world * .3f;
+            h.timer = 4.6f - danger * .3f;
             if (players == 2) h.player = 1 - h.player;
             events.push_back(OrbitEvent::Strike);
         }
     }
     for (auto& shot : meteors) {
-        shot.p = along(shot.p, shot.heading, dt * (9.4f + world * .45f));
+        shot.p = along(shot.p, shot.heading, dt * (9.4f + danger * .45f));
         shot.heading = tangent(shot.heading, shot.p);
         shot.life -= dt;
         for (int i = 0; i < players; ++i) {
@@ -489,7 +524,8 @@ void Starcoil::defend(float dt)
             if (s.pulse) {
                 events.push_back(OrbitEvent::Repel);
                 for (auto& h : hunters)
-                    if (gap(h.p, s.p) < 12) h.stun = 2.5f;
+                    if (gap(h.p, s.p) < 12)
+                        h.stun = std::max(h.stun, book.friendId == 8 ? 5.f : 2.5f);
             } else
                 hit(i);
             break;
@@ -508,21 +544,25 @@ void Starcoil::defend(float dt)
     if (wave > 0) {
         wave += dt * 8.f;
         for (int j = 0; j < players; ++j) {
-            float arc = std::acos(std::clamp(dot(snakes[j].p, origin), -1.f, 1.f)) * GlobeRadius;
+            float arc = std::acos(std::clamp(dot(snakes[j].p, origin), -1.f, 1.f)) * planetRadius(world);
             if (std::abs(arc - wave) < .55f) hit(j);
         }
         if (wave > 24) wave = 0;
     }
 }
 
-void Starcoil::climate(float dt)
+void Starcoil::climate(float dt, const std::array<CoilKeys, 2>& keys)
 {
-    // The last world combines the drifting nests, tides and solar flares.
-    if ((world == 1 || world == 5) && !boss()) {
+    // Clockwork's nests ride counter-rotating gears. A pulse from either player
+    // stops the mechanism for both, and a loop already underway always holds.
+    bool gears = world == 8 && !snakes[0].pulse && !snakes[1].pulse;
+    if ((world == 1 || world == 5 || gears) && !boss()) {
         for (int j = 0; j < 3; ++j) {
             if ((rescued & (1u << j)) || snakes[0].binding == j || snakes[1].binding == j) continue;
             auto p = sites[j];
-            sites[j] = along(p, tangent(cross(p, North), p), dt * (1.7f + .3f * j));
+            float speed = 1.7f + .3f * j;
+            if (gears) speed = ((int(elapsed / 4.f) + j) % 2 ? -3.6f : 3.6f);
+            sites[j] = along(p, tangent(cross(p, North), p), dt * speed);
         }
     }
     if (world == 3 || world == 5) {
@@ -535,13 +575,14 @@ void Starcoil::climate(float dt)
             }
         }
     }
-    if (world == 4 || world == 5) {
+    bool lightning = world == 10 || world == 11;
+    if (world == 4 || world == 5 || lightning) {
         weather += dt;
         if (weather > 5 && weather - dt <= 5) events.push_back(OrbitEvent::Warning);
         if (weather >= 7) {
             weather -= 7;
             for (int i = 0; i < players; ++i)
-                hit(i);
+                if (!lightning || !keys[i].brake) hit(i);
             events.push_back(OrbitEvent::Strike);
         }
     }
@@ -557,7 +598,7 @@ void Starcoil::tick(float dt, std::array<CoilKeys, 2> keys)
         steer(i, dt, keys[i]);
     if (state != OrbitState::Playing) return;
     if (!rally()) {
-        if (!circuit()) climate(dt);
+        if (!circuit()) climate(dt, keys);
         defend(dt);
     } else if (!remaining()) {
         state = OrbitState::Time;

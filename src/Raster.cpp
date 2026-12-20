@@ -54,6 +54,7 @@ Raster::Raster(Canvas& canvas)
 void Raster::setup(Vec3 from, Vec3 look, float fov)
 {
     cosmos_ = sky_ = false;
+    scale_ = 1;
     eye = from;
     aim = normalized(look - from);
     side = normalized(cross(aim, Up));
@@ -428,7 +429,13 @@ constexpr Galaxy galaxies[] {
     { 0x2050ee, 0x27cbeb, 0xb68aff, 0xa0f3ff },
     { 0x0561bb, 0x19deb4, 0xff88bc, 0x49f6c9 },
     { 0x97315b, 0xf46951, 0xfbd994, 0xff8673 },
-    { 0x6d36d2, 0xee68fd, 0x74c4ff, 0xeda2ff }
+    { 0x6d36d2, 0xee68fd, 0x74c4ff, 0xeda2ff },
+    { 0xb93774, 0xff9036, 0xff8a34, 0xffd66a },
+    { 0x19528c, 0x00e1ad, 0xff81aa, 0x68ffd5 },
+    { 0x154592, 0xe45948, 0xffba54, 0xffc879 },
+    { 0x6d5df9, 0x30ddff, 0xffb396, 0x91eaff },
+    { 0x3436bb, 0xaf46fb, 0x80c6ff, 0x53cbff },
+    { 0x703ad6, 0xff69a8, 0xff7f52, 0xffcf9e }
 };
 
 struct SkyNoise {
@@ -566,9 +573,42 @@ void Raster::starfield(int world)
             }
         }
     };
+    // A radial atmosphere edged with coronal streamers. The star is
+    // eclipsed over Stormspire, leaving just the blue rim of light.
+    auto sun = [&](int cx, int cy, int radius, Color color, bool eclipse) {
+        Vec3 hue = channels(color);
+        for (int y = std::max(0, cy - 4 * radius); y < std::min(Height, cy + 4 * radius); ++y)
+            for (int x = std::max(0, cx - 4 * radius); x < std::min(Width, cx + 4 * radius); ++x) {
+                float u = (x - cx) / float(radius), v = (y - cy) / float(radius);
+                float d = std::sqrt(u * u + v * v);
+                if (d > 4) continue;
+                if (d < 1) {
+                    float rim = 1 / (1 + square(48 * (1 - d)));
+                    Vec3 body = eclipse ? Vec3 { 7, 8, 45 } + hue * (.07f * (1 - v))
+                                        : Vec3 { 255, 249, 182 } + Vec3 { 0, 38, 57 } * (.5f - d - v);
+                    stars_[y * Width + x] = rgba(rgb(body + hue * rim));
+                } else {
+                    float angle = std::atan2(v, u);
+                    float ray = .44f + .24f * std::sin(15 * angle) + .17f * std::sin(47 * angle)
+                        + .15f * std::sin(109 * angle);
+                    float energy = 1.7f / (1 + square((d - 1) * 18))
+                        + (.54f + ray) / (1 + square((d - 1) * (4 - 2.6f * ray)));
+                    float flare = 1.f / (1 + 87 * v * v) + 1.f / (1 + 91 * u * u);
+                    add(x, y, hue * ((energy + flare * .33f) * clamp01((4 - d) * .44f)));
+                }
+            }
+    };
     moon(192, 265, 41, 0x8eaaff, false);
-    moon(1236, 154, 69, g.planet, true);
-    moon(1352, 219, 16, 0xc6cfff, false);
+    if (world == 6 || world == 10 || world == 11) {
+        sun(1330, 158, 62, g.planet, world == 10);
+        if (world == 11) sun(1392, 232, 24, 0x79c7ff, false);
+    } else if (world >= 6) {
+        moon(1310, 164, 56, g.planet, true);
+        moon(1404, 223, 14, 0xc6cfff, false);
+    } else {
+        moon(1236, 154, 69, g.planet, true);
+        moon(1352, 219, 16, 0xc6cfff, false);
+    }
     starfieldWorld_ = world;
 }
 
@@ -588,7 +628,8 @@ void Raster::beginCosmos(Vec3 from, Vec3 look, float fov, int world, float time)
     for (int i = 1; i < 53; ++i) {
         float x = std::fmod(i * 397.7f, float(Width));
         float y = std::fmod(i * 501.4f + std::sin(i * 1.62f) * 211.f, float(Height));
-        if (std::hypot(x - 1236, y - 154) < 90 || std::hypot(x - 192, y - 265) < 50) continue;
+        if (std::hypot(x - (world >= 6 ? 1320 : 1236), y - 154) < 90 || std::hypot(x - 192, y - 265) < 50)
+            continue;
         float gleam = .52f + .47f * std::sin(1.45f * time + i);
         auto ray = aim + (side * (x - Width * .5f) - up * (y - Height * .5f)) / focus_;
         sparkle(eye + ray * 80, i % 5 ? 0xadebff : Gold, (11 + 11 * gleam) * 80 / focus_, int(189 * gleam), true);
@@ -700,9 +741,16 @@ void Raster::aurora(float seconds)
     }
 }
 
+void Raster::modelScale(float scale)
+{
+    if (scale == scale_ || scale <= 0) return;
+    eye *= scale_ / scale;
+    scale_ = scale;
+}
+
 Vec3 Raster::camera(Vec3 p) const
 {
-    Vec3 v = p - eye;
+    Vec3 v = (p - eye) * scale_;
     return { dot(v, side), dot(v, up), dot(v, aim) };
 }
 
@@ -721,6 +769,7 @@ Vec3 Raster::project(Vec3 p) const
 bool Raster::visible(Vec3 p, float radius) const
 {
     auto v = camera(p);
+    radius *= scale_;
     return v.z + radius > Near && std::abs(v.x) < v.z * Width * .5f / focus_ + 1.6f * radius
         && std::abs(v.y) < v.z * Height * .5f / focus_ + 1.3f * radius;
 }
@@ -731,7 +780,7 @@ Vec3 Raster::lightSurface(Color base, Vec3 n, Vec3 p, float emission, float dept
     float diffuse = clamp01(.07f + .93f * dot(n, sun_));
     float fire = 0;
     for (auto pos : lights_) {
-        Vec3 d = pos - p;
+        Vec3 d = pos - p * scale_;
         float f = clamp01(1 - dot(d, d) / 53.f);
         fire += f * f * (.44f + .37f * darkness);
     }
@@ -801,7 +850,7 @@ void Raster::face(Vec3 a, Vec3 b, Vec3 c, Color color, float emission)
     Vec3 n = cross(b - a, c - a);
     if (dot(n, eye - a) < 0) n = -n;
     auto p = (a + b + c) / 3;
-    float distance = dot(p - eye, aim);
+    float distance = dot(p - eye, aim) * scale_;
     if (distance < -4) return;
     polygon(a, b, c, rgb(lightSurface(color, normalized(n), p, emission, distance, false)));
 }
@@ -1050,7 +1099,7 @@ void Raster::pole(Vec3 a, Vec3 b, float ra, float rb, Color color, int sides, fl
 
 void Raster::sparkle(Vec3 p, Color color, float radius, int brightness, bool star)
 {
-    glows_.push_back({ p, color, radius, brightness, star });
+    glows_.push_back({ p * scale_, color, radius * scale_, brightness, star });
 }
 
 namespace {
@@ -1282,6 +1331,7 @@ void Raster::resolve(bool split)
 
 void Raster::finish(int half)
 {
+    modelScale(1);
     const bool split = half == 1 || half == 2;
     resolve(split);
     const SDL_Rect crop { Width / 4, 0, Width / 2, Height };

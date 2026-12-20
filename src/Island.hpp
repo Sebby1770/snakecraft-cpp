@@ -24,6 +24,8 @@ public:
         const FlightRecord* ghost = nullptr, bool nori = false, const Whalesong* story = nullptr, bool tavi = false);
     void ocean(const Dive& dive, float time, float yaw, std::size_t outfit, DiveView view,
         const PhotoLens* lens = nullptr);
+    void raceCover(float time, std::size_t outfit);
+    void launchScene(float t, std::size_t outfit, int world, float rotation, bool duo);
     void previewCourse(const PlanetCode& course,int cursor,int nest,float time);
     void starWorld(const Starcoil& game,float time,std::size_t outfit,StarView view,int index=0,const PhotoLens* lens=nullptr);
     void skyWorld(const Skyhold& sky,float time,float yaw,std::size_t outfit,SkyView view,

@@ -2,6 +2,16 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [9.0.0] - 2026-12-20
+
+### Farfield
+
+- Browse illustrated cards with live previews and music on the new title screen. Spin the globe by dragging it or switch planets with the bracket keys.
+- Explore six larger planets in a second Starcoil campaign. Rescue 18 more cubs, free Sol and choose one of two endings to unlock the Solstice outfit.
+- Recruit six companions and bring their gifts into either campaign. Surf dunes, draw in fireflies, stop gears, ride gusts and dodge lightning.
+- Switch campaigns with Tab in the atlas and crew list. Play all twelve planets in Star Rally and Planet Maker.
+- Load version 8 journals and course codes. Saving upgrades the Starcoil journal to version 2 with separate rescue progress and ending choices for each story.
+
 ## [8.0.0] - 2026-12-20
 
 ### Starcoil

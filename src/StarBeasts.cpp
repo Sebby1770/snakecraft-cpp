@@ -1,4 +1,5 @@
 #include "StarBeasts.hpp"
+#include "Starcoil.hpp"
 
 #include <array>
 
@@ -17,8 +18,15 @@ constexpr Plumage colours[] {
     { 0x92d8ff, 0xeaffff, 0x315bd7 }, // snow bear
     { 0x21cdbf, 0x95fff1, 0xff6b98 }, // reef axolotl
     { 0xf85440, 0xff9f29, 0x432c70 }, // little wyvern
-    { 0x985bff, 0xd59cff, 0x27fff2 } // lunar moth
+    { 0x985bff, 0xd59cff, 0x27fff2 }, // lunar moth
+    { 0xffb455, 0xffe9ae, 0x09cdcb }, // Fenn, sand fox
+    { 0x38c775, 0xa8ffa5, 0xffcf31 }, // Wick, lantern frog
+    { 0xca7346, 0xffcf61, 0x2fe6fa }, // Cog, wind-up mouse
+    { 0x87cafe, 0xecfffa, 0x7351df }, // Nimbus, winged lamb
+    { 0x4145ac, 0x67ddff, 0xffd533 }, // Zip, lightning glider
+    { 0xffadbf, 0xfff7cf, 0x3ed69d } // Halo, spring fawn
 };
+static_assert(std::size(colours) == PlanetCount);
 
 // The animal's local +Z points forward. Ellipsoids turn with the creature as
 // its feet follow the planet. Use fewer slices for features smaller than an eye.
@@ -56,7 +64,7 @@ struct Frame {
         Vec3 h = normalized(cross(std::abs(dot(v, nose)) < .95f ? nose : vertical, v));
         Vec3 f = cross(v, h);
         int sides = radius > range * .055f ? 20 : radius > range * .022f ? 12 : radius > range * .01f ? 8 : 6;
-        if (eye && close) sides = 16;
+        if (eye && range < 18) sides = 16;
         int rings = sides / 2;
         struct Corner {
             Vec3 p, n;
@@ -125,9 +133,10 @@ struct Manta {
     Frame g;
     float t, charge;
     Color sky, highlight;
+    bool solar;
     float beat = 2.52f * t;
     float lift = std::sin(beat) * .16f;
-    Color warning = mix(Water, 0xff3624, charge);
+    Color warning = mix(solar ? Gleam : Water, 0xff3624, charge);
 
     // A travelling wave sweeps from nose to tip and then through the
     // flexible trailing edge. Shorter ripples follow each scallop.
@@ -168,6 +177,17 @@ struct Manta {
                 if (k == ribs - 1) g.pipe(c, d, .027f, .027f, Gleam, 1);
                 a = c;
                 b = d;
+            }
+        }
+        // Sol's overlapping flight feathers bend at the same joints as the sail.
+        if (solar) {
+            for (int i = 0; i < 8; ++i) {
+                float u = .16f + i * .108f;
+                auto root = wing(sign, u, .77f);
+                auto end = wing(sign, u, 1) + Vec3 { sign * (.37f + .32f * u),
+                    -.38f + .51f * std::sin(beat - 2 * u), -.66f - .56f * u };
+                plume(g, root, end, { sign * .23f, .04f, 0 }, Up * .17f, i % 2 ? Pearl : highlight, Sun);
+                g.glow(end, warning, .3f, 156);
             }
         }
         // Matching constellations are stitched into both sails.
@@ -214,6 +234,22 @@ struct Manta {
         g.glow(a + fin, highlight, .64f, 181, true);
     }
 
+    void corona() const
+    {
+        Vec3 center { 0, .59f + lift, -.45f };
+        float radius = 1.49f + .24f * charge;
+        auto sunray = [&](float a) { return Vec3 { std::sin(a), std::cos(a), 0 }; };
+        for (int i = 0; i < 36; ++i) {
+            float a = t * .31f + 2 * Pi * i / 36;
+            auto radial = sunray(a), rim = center + radial * radius;
+            g.pipe(rim, center + sunray(a + Pi / 18) * radius, .056f, .056f, Sun, 1);
+            if (i % 2) continue;
+            auto tip = rim + radial * (i % 4 ? .38f : .72f);
+            g.pipe(rim, tip, .153f, 0, i % 4 ? warning : highlight, .96f);
+            g.glow(tip, warning, .38f, 166, i % 4 == 0);
+        }
+    }
+
     void crown() const
     {
         // A circlet and five tall, faceted points around a central jewel.
@@ -237,7 +273,7 @@ struct Manta {
         for (int i = -1; i <= 1; ++i)
             streamer(i);
         g.oval({ 0, lift - .18f, .12f }, { 1.14f, .585f, 1.72f }, Pearl);
-        g.oval({ 0, lift + .095f, .047f }, { 1.26f, .72f, 1.83f }, Deep);
+        g.oval({ 0, lift + .095f, .047f }, { 1.26f, .72f, 1.83f }, solar ? mix(sky, Deep, .48f) : Deep);
         for (float s : { -1.f, 1.f }) {
             sail(s);
             Vec3 eye { s * .657f, lift + .066f, 1.615f };
@@ -282,7 +318,10 @@ struct Manta {
         auto crest = Vec3 { 0, lift + .47f, 1.638f };
         g.oval(crest, { .108f, .158f, .075f }, Gleam, .91f, { 0, 1, -.65f });
         g.oval(crest + Front * .042f, { .07f, .111f, .06f }, highlight, .96f, { 0, 1, -.65f });
-        crown();
+        if (solar)
+            corona();
+        else
+            crown();
     }
 };
 
@@ -360,6 +399,126 @@ struct Familiar {
             }
             break;
         }
+        case 6: {
+            // Dune fox. The inner ears flex with their oversized outer shells.
+            Vec3 root = spot(.33f, .22f, -.05f), tip = spot(.86f + flick, .92f, -.14f);
+            Vec3 span { .215f * s, -.173f, 0 };
+            plume(g, root, tip, span, Front * .16f, 0xa4452c, paint.coat);
+            plume(g, root + Front * .10f, tip - Up * .127f + Front * .08f, span * .65f, Front * .104f,
+                0xff6d75, 0xffb478);
+            g.bead(tip, .048f, paint.trim, .94f);
+            for (int j = 0; j < 3; ++j)
+                plume(g, spot(.37f, -.15f, .31f), spot(.749f - .04f * j, -.027f - .12f * j, .13f),
+                    Up * .121f, Front * .073f, Pearl, paint.highlight);
+            if (s > 0) {
+                auto tail = spot(.18f, -.68f, -.54f), brush = spot(.9f + flick, -.024f, -.33f);
+                auto mid = (tail + brush) * .5f + Vec3 { .175f, -.18f, 0 };
+                g.pipe(tail, mid, .082f, .265f, paint.coat);
+                g.pipe(mid, brush, .27f, .015f, Pearl);
+            }
+            break;
+        }
+        case 7: {
+            // Lantern frog with little lily pads and a firefly on a curved stalk.
+            Vec3 brow = spot(.35f, .288f, .127f);
+            g.bead(brow, .267f, paint.coat);
+            g.oval(brow + Front * .175f, { .201f, .164f, .048f }, paint.highlight);
+            g.oval(spot(.57f, -.166f, .174f), { .138f, .141f, .15f }, 0xffb132, .87f);
+            g.glow(spot(.631f, -.17f, .259f), 0xffaf31, .325f, 137);
+            plume(g, spot(.286f, -.507f, -.136f), spot(.852f, -.42f + flick, -.277f),
+                Front * .293f, Up * .116f, 0x068e66, 0x74eb74);
+            if (s > 0) {
+                auto base = spot(0, .39f, -.21f), elbow = spot(0, .899f, -.16f);
+                auto tip = spot(flick, .795f, .261f);
+                Vec3 a = base;
+                for (int i = 1; i <= 7; ++i) {
+                    float u = i / 7.f;
+                    auto b = base * ((1 - u) * (1 - u)) + elbow * (2 * u * (1 - u)) + tip * (u * u);
+                    g.pipe(a, b, .026f, .022f, 0x19875a);
+                    a = b;
+                }
+                g.bead(tip, .146f, Sun, .94f);
+                g.bead(tip + Front * .069f, .111f, Pearl, 1);
+                g.glow(tip, Gleam, .55f + .13f * wiggle, 201, true);
+            }
+            break;
+        }
+        case 8: {
+            // The ear cogs turn in opposite directions. Wind-up key on the back.
+            auto axle = spot(.421f, .392f, -.09f);
+            g.pipe(axle - Front * .074f, axle + Front * .067f, .29f, .296f, paint.highlight, .8f);
+            for (int i = 0; i < 10; ++i) {
+                float a = (.83f * t + i * Pi / 5) * s;
+                auto dir = Vec3 { std::sin(a), std::cos(a), 0 };
+                g.pipe(axle + dir * .244f, axle + dir * .344f, .065f, .049f, Sun);
+            }
+            g.bead(axle + Front * .06f, .21f, 0x713e47);
+            g.bead(axle + Front * .142f, .129f, paint.trim, .87f);
+            g.bead(axle + Front * .245f, .05f, Pearl, 1);
+            auto arm = spot(.403f, -.543f, -.392f);
+            auto joint = spot(.85f, -.46f, -.38f);
+            g.pipe(arm, joint, .051f, .051f, 0x633646);
+            g.bead(joint, .07f, Sun);
+            for (int k : { -1, 1 }) {
+                auto key = joint + Vec3 { s * .074f, k * .094f, 0 };
+                g.bead(key, .099f, paint.highlight);
+                g.bead(key + Front * .055f, .058f, Midnight);
+            }
+            break;
+        }
+        case 9: {
+            // Clouds part around the curled horns as the little lamb flaps.
+            for (int i = 0; i < 4; ++i) {
+                float a = i * .425f + .19f;
+                g.bead(spot(.546f * std::sin(a), .452f * std::cos(a), .16f), .186f, Pearl);
+            }
+            auto center = spot(.611f, .212f, .188f);
+            Vec3 p = center - Across * (.18f * s);
+            for (int i = 1; i <= 11; ++i) {
+                float a = .621f * i;
+                auto q = center + Vec3 { -s * std::cos(a), std::sin(a), 0 } * (.194f - .013f * i)
+                    + Front * (.016f * i);
+                g.pipe(p, q, .071f, .067f, i % 2 ? Sun : Gleam, .86f);
+                p = q;
+            }
+            for (int i = 0; i < 3; ++i) {
+                auto tip = spot(1.139f - .102f * i, -.089f - .178f * i + wiggle * .16f, -.36f);
+                plume(g, spot(.334f, -.591f, -.155f), tip, Up * .133f, Front * .102f, Pearl, paint.highlight);
+            }
+            break;
+        }
+        case 10: {
+            auto root = spot(.433f, .314f, -.059f);
+            auto tip = spot(.668f, .658f + flick, -.021f);
+            g.pipe(root, tip, .204f, .018f, paint.coat);
+            g.pipe(root + Front * .153f, tip + Front * .036f, .091f, .011f, paint.highlight);
+            // A forked yellow bolt floats over each gliding membrane.
+            auto a = spot(.432f, -.39f, .041f), b = spot(.983f, .133f + flick, .012f);
+            auto mid = spot(.782f, -.02f, .086f);
+            plume(g, a, b, { .18f * s, -.189f, 0 }, Front * .067f, 0x7f6bfd, paint.highlight);
+            g.pipe(b, mid - Up * .119f, .047f, .083f, paint.trim, 1);
+            g.pipe(mid - Up * .119f, mid - Across * (.071f * s), .079f, .055f, Gleam, 1);
+            g.pipe(mid - Across * (.071f * s), spot(.468f, -.38f, .23f), .076f, 0, paint.trim, 1);
+            g.glow(b, Water, .30f, 197, true);
+            break;
+        }
+        case 11: {
+            auto base = spot(.271f, .32f, -.047f), fork = spot(.412f, .645f, -.095f);
+            g.pipe(base, fork, .092f, .061f, Sun, .91f);
+            for (int k = 0; k < 2; ++k) {
+                auto bud = spot(.37f + k * .235f, .865f - .14f * k, -.06f);
+                g.pipe(fork, bud, .061f, .025f, Gleam, 1);
+                g.bead(bud, .073f, k ? paint.trim : Pearl, .95f);
+                g.glow(bud, Gleam, .219f);
+            }
+            auto tip = spot(.871f, .405f + flick, .023f);
+            plume(g, spot(.369f, .104f, 0), tip, Up * .183f, Front * .135f, Pearl, 0xec5797);
+            auto collar = spot(.26f, -.504f, .279f);
+            for (int i = 0; i < 3; ++i)
+                plume(g, collar, spot(.357f + i * .19f, -.805f + i * .162f, .23f),
+                    { .106f * s, .109f, 0 }, Front * .084f, paint.trim, Pearl);
+            break;
+        }
         }
     }
 
@@ -403,6 +562,16 @@ struct Familiar {
             g.pipe(start, mid, .012f, .013f, Midnight);
             g.pipe(mid, start + Across * (s * .103f) + Up * .018f - Front * .009f, .014f, .008f, Midnight);
         }
+        if (world == 11) {
+            auto ring = [&](int i) {
+                float a = 2 * Pi * i / 32;
+                return face + Vec3 { .61f * std::cos(a), .879f + .119f * std::cos(a), .55f * std::sin(a) };
+            };
+            for (int i = 0; i < 32; ++i) {
+                g.pipe(ring(i), ring(i + 1), .022f, .022f, Gleam, 1);
+                if (!(i % 8)) g.glow(ring(i), Pearl, .18f, 155, true);
+            }
+        }
         // A sprout on every cub is their shared family trait.
         for (float s : { -1.f, 1.f }) {
             Vec3 top = face + Up * .473f + Front * .137f;
@@ -421,27 +590,55 @@ struct Familiar {
     }
 };
 
-struct Hunter {
+struct HunterRig {
     Frame g;
     int world;
     float t, fury;
     Color plate = mix(0x361347, colours[world].coat, .45f);
     Color heat = mix(0xff2838, 0xffed4a, fury);
 
+    // The Farfield sentries spread scissor wings as their single stinger charges.
+    void scissorWing(Vec3 joint, float s) const
+    {
+        float beat = .31f * std::sin(t * 12) + .31f * fury;
+        Vec3 wrist = joint + Vec3 { s * .44f, beat + .16f, .04f };
+        g.pipe(joint, wrist, .141f, .095f, Midnight);
+        g.bead(wrist, .106f, heat, .94f);
+        for (int k = 0; k < 3; ++k) {
+            Vec3 tip = wrist + Vec3 { s * (.61f - .154f * k), beat + .15f - .224f * k,
+                -.338f - .286f * k + fury * (.61f - .32f * k) };
+            plume(g, wrist, tip, Front * .143f, Up * .074f, plate, colours[world].trim);
+            g.pipe(wrist, tip, .045f, .002f, heat, .88f);
+        }
+    }
+
     void draw() const
     {
         // Split the shell before a shot, exposing the glowing accumulator.
         g.oval({ 0, 0, -.111f }, { .632f, .46f, .714f }, Midnight);
         g.oval({ 0, .207f, -.19f }, { .296f, .419f, .382f }, heat, .89f);
+        if (world >= SectorSize) {
+            Vec3 bend { 0, .887f, -.819f }, joint { 0, 1.08f, -.353f };
+            Vec3 tip { 0, 1.09f - .35f * fury, .489f };
+            g.pipe({ 0, .033f, -.62f }, bend, .184f, .111f, plate);
+            g.bead(bend, .157f, Sun);
+            g.pipe(bend, joint, .129f, .213f, Midnight);
+            g.pipe(joint, tip, .186f, .009f, heat, .95f);
+            g.glow(tip, Ember, .5f + .33f * fury, 179, true);
+        }
         for (float s : { -1.f, 1.f }) {
             Vec3 panel { s * (.315f + .143f * fury), .239f, -.19f };
             g.oval(panel, { .381f, .373f, .769f }, plate, .44f, { s * .48f, 1, -.29f });
             Vec3 root { .472f * s, .154f, -.114f };
-            for (int k = 0; k < 2; ++k) {
-                float beat = std::sin(t * 26 - 1.1f * k);
-                Vec3 tip { s * (1.14f - .15f * k), .19f + .343f * beat, -.451f - .46f * k };
-                plume(g, root, tip, Front * .19f, Up * .132f, 0x5348b0, 0xd458fa);
-                g.pipe(root, tip, .048f, .014f, 0xfb9afd, .94f);
+            if (world >= SectorSize) {
+                scissorWing(root, s);
+            } else {
+                for (int k = 0; k < 2; ++k) {
+                    float beat = std::sin(t * 26 - 1.1f * k);
+                    Vec3 tip { s * (1.14f - .15f * k), .19f + .343f * beat, -.451f - .46f * k };
+                    plume(g, root, tip, Front * .19f, Up * .132f, 0x5348b0, 0xd458fa);
+                    g.pipe(root, tip, .048f, .014f, 0xfb9afd, .94f);
+                }
             }
             for (int k = 0; k < 3; ++k) {
                 float slide = .057f * std::sin(t * 4 + k);
@@ -493,25 +690,27 @@ struct Hunter {
 void starGuardian(Raster& r, Vec3 feet, Vec3 up, Vec3 facing, int world, float scale, float t, float charge)
 {
     if (scale <= 0 || !r.visible(feet + up * scale, 6.4f * scale)) return;
-    constexpr Color sky[] { 0x1b83da, 0xa94d24, 0x3882e1, 0x0473c7, 0xe03460, 0x6841cb };
-    constexpr Color shine[] { 0x28ffcb, 0xffcf42, 0xa5feff, 0x2ff9fa, 0xffa41e, 0xea78ff };
-    int i = std::clamp(world, 0, 5);
+    constexpr Color sky[SectorSize] { 0x1b83da, 0xa94d24, 0x3882e1, 0x0473c7, 0xe03460, 0x6841cb };
+    constexpr Color shine[SectorSize] { 0x28ffcb, 0xffcf42, 0xa5feff, 0x2ff9fa, 0xffa41e, 0xea78ff };
+    int i = std::clamp(world, 0, PlanetCount - 1);
     Frame frame { r, feet + up * (scale * 1.2f), up, facing, scale };
-    Manta { frame, t, clamp01(charge), sky[i], shine[i] }.draw();
+    bool solar = i >= SectorSize;
+    Manta { frame, t, clamp01(charge), solar ? colours[i].coat : sky[i],
+        solar ? colours[i].highlight : shine[i], solar }.draw();
 }
 
 void starCub(Raster& r, Vec3 feet, Vec3 up, Vec3 facing, int world, float scale, float t, float charge)
 {
     if (scale <= 0 || !r.visible(feet + up * scale, 1.29f * scale)) return;
     Frame frame { r, feet, up, facing, scale };
-    Familiar { frame, std::clamp(world, 0, 5), t, clamp01(charge) }.draw();
+    Familiar { frame, std::clamp(world, 0, PlanetCount - 1), t, clamp01(charge) }.draw();
 }
 
 void starHunter(Raster& r, Vec3 feet, Vec3 up, Vec3 facing, int world, float scale, float t, float charge)
 {
     if (scale <= 0 || !r.visible(feet + up * scale, 1.64f * scale)) return;
     Frame frame { r, feet + up * ((1.01f + .105f * std::sin(t * 4.6f)) * scale), up, facing, scale };
-    Hunter { frame, std::clamp(world, 0, 5), t, clamp01(charge) }.draw();
+    HunterRig { frame, std::clamp(world, 0, PlanetCount - 1), t, clamp01(charge) }.draw();
 }
 
 } // namespace snakecraft::wild

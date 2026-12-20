@@ -27,7 +27,10 @@ public:
     void beginOcean(Vec3 from, Vec3 look, float fov, int zone, float time);
     void aurora(float seconds);
     void finish(int half = 0); // 1 and 2 crop the centre into left and right split views
-    void light(Vec3 p) { lights_.push_back(p); }
+    // Scale geometry about the origin. The eye follows the active model's
+    // coordinate system, so view-dependent geometry stays facing the camera.
+    void modelScale(float scale);
+    void light(Vec3 p) { lights_.push_back(p * scale_); }
     bool visible(Vec3 at, float radius) const;
     Vec3 project(Vec3 p) const;
     void sparkle(Vec3 p, Color color, float radius, int brightness, bool star = false);
@@ -70,6 +73,7 @@ private:
     Canvas& canvas_;
     Texture frame_;
     float focus_ = 0;
+    float scale_ = 1;
     bool sky_ = false, cosmos_ = false;
     int starfieldWorld_ = -1;
     std::vector<Uint32> stars_;

@@ -66,14 +66,16 @@ void codes()
     check(!course.place(0, 0) && !course.place(0, 128) && !course.place(0, 129), "reject blocked spots");
     check(PlanetCode::parse(" \t1-ac-Jf-sj\n").value().cells == course.cells, "clipboard case and spacing");
     check(PlanetCode::parse("6acjfsj").value().world == 5, "compact format");
+    check(PlanetCode::parse("cacjfsj").value().world == 11, "Everdawn compact code");
+    check(!PlanetCode::parse(":-AC-JF-SJ"), "punctuation is not a world");
     course.best[0] = 48.f;
-    for (int world = 0; world < 6; ++world) {
+    for (int world = 0; world < PlanetCount; ++world) {
         course.world = world;
         auto decoded = PlanetCode::parse(course.encode()).value();
         check(decoded.world == world && decoded.cells == course.cells, "world and route preserved");
         check(decoded.best[0] == 0 && decoded.best[1] == 0, "sharing omits local records");
     }
-    for (auto code : { "", " ", "1-AC-JF-S", "0-AC-JF-SJ", "7-AC-JF-SJ", "1-AC-IF-SJ", "1-AC-OF-SJ",
+    for (auto code : { "", " ", "1-AC-JF-S", "0-AC-JF-SJ", "D-AC-JF-SJ", "1-AC-IF-SJ", "1-AC-OF-SJ",
              "1-AC-AC-SJ", "1-AC-BC-SJ", "1-AC-JF-SZ", "1+AC-JF-SJ", "1-ACJF-SJ", "1-AC-JF-SA", "1-AC-JF-SJ!",
              "1-AC-JF-SJ extra",
              "1-AC-\xff"
@@ -83,7 +85,7 @@ void codes()
 
 void circuits()
 {
-    for (int world = 0; world < 6; ++world) {
+    for (int world = 0; world < PlanetCount; ++world) {
         PlanetCode draft;
         draft.world = world;
         if (world) check(draft.place(2, 207), "edit third nest");

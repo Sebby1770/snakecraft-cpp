@@ -33,13 +33,9 @@ void Expedition::glass(SDL_Rect a, int alpha)
 void Expedition::button(
     Action action, SDL_Rect a, const std::string& label, Sprite icon, const std::string& value)
 {
-    bool active = focus_ == int(buttons_.size()), home = page_ == Page::Home;
+    bool active = focus_ == int(buttons_.size());
     buttons_.push_back({ a, action });
     Color fg = active ? 0x271e30 : Ivory;
-    if (active && home && a.w > 300) {
-        a.x -= 9;
-        a.w += 18;
-    }
     c_.facet({ a.x - 2, a.y + 4, a.w + 4, a.h }, Ink, Ink, 13, 194);
     c_.facet(a, active ? 0xffffb1 : 0x769abb, active ? 0xc9692b : 0x274268, 13);
     c_.facet(inset(a, 2), active ? 0xff9e25 : 0x102039, active ? 0xffe172 : 0x102039, 12);
@@ -52,18 +48,14 @@ void Expedition::button(
         icons_.icon(icon, x, y, 28);
         c_.fill({ a.x + 63, a.y + 11, 1, a.h - 22 }, active ? 0x6a3823 : 0xb3cfea, 95);
     }
-    bool small = home && a.w < 300;
-    c_.text(label, a.x + pad, y - 2, small ? 29 : home ? 35 : 34, fg, Align::Left, a.w - pad - (small ? 13 : value.empty() ? 47 : 152),
+    c_.text(label, a.x + pad, y - 2, 34, fg, Align::Left, a.w - pad - (value.empty() ? 47 : 152),
         active ? 0 : 2);
-    if (small) return;
     if (!value.empty())
         c_.text(value, a.x + a.w - 26, y - 1, 31, active ? Ink : Aqua, End, 140);
     else if (active) {
         int x = a.x + a.w - 34 + (motion_ ? int(4 * std::sin(time_ * 5)) : 0);
         for (int d = -3; d <= 3; ++d)
             c_.fill({ x - std::abs(d) * 3, y + 3 * d - 1, 7, 3 }, 0x6b3726);
-    } else if (home) {
-        c_.facet({ a.x + a.w - 40, y - 5, 11, 11 }, 0xa1d7d5, 0x346595, 5);
     }
 }
 
@@ -85,56 +77,6 @@ void Expedition::crest(int x, int y, Color c)
     c_.facet({ x - 13, y - 15, 27, 32 }, 0x173b53, 0x15203d, 13);
     c_.facet({ x - 9, y - 11, 19, 24 }, 0xdbffff, 0x00d6c0, 9);
     c_.sparkle(x - 3, y - 6, 6, Ivory);
-}
-
-void Expedition::home()
-{
-    backdrop();
-    constexpr int mid = 309;
-    int y = saved_ ? 19 : 32;
-    int motion = motion_ ? int(3 * std::sin(1.8f * time_)) : 0;
-    y += motion;
-    c_.glow(mid, y + 113, 350, 0x387fbb, 96);
-    c_.logo(mid - 214, y, 11, true, true);
-    crest(mid, y - 9, Gold);
-    for (int sign : { -1, 1 }) {
-        int tx = mid + sign * 219, ty = y + (sign == 1 ? 180 : 42);
-        c_.glow(tx, ty, 39, Gold, 153);
-        c_.sparkle(tx, ty, 12 + motion, Ivory);
-    }
-    int sub = y + 278;
-    c_.facet({ mid - 183, sub - 26, 366, 52 }, 0xba7439, Gold, 25);
-    c_.facet({ mid - 180, sub - 24, 360, 48 }, 0x252046, 0x0a1330, 23);
-    c_.text("S T A R C O I L", mid, sub - 1, 39, Gold, Mid, 258, 2);
-    for (int s : { -1, 1 }) {
-        int x = mid + s * 145;
-        c_.sparkle(x, sub, 9, Gold);
-        c_.line(x + 11 * s, sub, mid + 222 * s, sub, Gold);
-        c_.facet({ mid + 222 * s - 4, sub - 4, 9, 9 }, Ivory, Gold, 4);
-    }
-    int top = saved_ ? 334 : 350;
-    if (saved_) {
-        button(Action::Load, { mid - 229, top, 458, 47 }, "Continue Survival", Sprite::Head);
-        top += 57;
-    }
-    button(Action::StarHub, { mid - 229, top, 458, 59 }, "Starcoil", Sprite::Star, "1 - 2 players");
-    top += 72;
-    int n = 0;
-    auto choice = [&](Action a, const char* name, Sprite icon) {
-        button(a, { mid - 229 + (n % 2) * 236, top + (n / 2) * 58, 222, 49 }, name, icon);
-        ++n;
-    };
-    choice(Action::Harbor, "Skyhold", Sprite::Head);
-    choice(Action::Chart, "Tidebound", Sprite::Golden);
-    choice(Action::Book, "Whalesong", Sprite::Scroll);
-    choice(Action::New, "Survival", Sprite::Wood);
-    choice(Action::Courses, "Sky Rush", Sprite::Trophy);
-    choice(Action::Wardrobe, "Wardrobe", Sprite::Star);
-    choice(Action::Help, "How to Play", Sprite::Scroll);
-    choice(Action::Options, "Settings", Sprite::Gear);
-    choice(Action::Classic, "Classic 2D", Sprite::Apple);
-    choice(Action::StarDuo, "Co-op", Sprite::Shield);
-    c_.text("W / S   Navigate      Enter   Select      Q   Quit", mid, 776, 24, Ivory, Mid, 438, 2);
 }
 
 void Expedition::hotkey(int x, int y, const std::string& key, const std::string& label)
@@ -412,9 +354,11 @@ void Expedition::render()
         shown = game_.realm.form;
         if (focus_ >= 3 && focus_ < 6) shown = Form(focus_ - 2);
     }
-    if (page_ == Page::Home || starPhoto_)
-        island_.starWorld(stars_, motion_ ? time_ : 0, wearing_,
-            starPhoto_ ? StarView::Play : StarView::Cover, 0, starPhoto_ ? &lens_ : nullptr);
+    buttons_.clear();
+    if (page_ == Page::Home)
+        home();
+    else if (starPhoto_)
+        island_.starWorld(stars_, motion_ ? time_ : 0, wearing_, StarView::Play, 0, &lens_);
     else if (skyPhoto_)
         island_.skyWorld(
             skyhold(), motion_ ? time_ : 0, angle_, wearing_, SkyView::World, &lens_, -1, post());
@@ -427,7 +371,6 @@ void Expedition::render()
         page_ == Page::Market ? townAt(game_.head()) : -1, shown,
         page_ == Page::Growth && game_.realm.ascended && shown == game_.realm.form, race(), ghost(),
         withNori(), nullptr, withTavi());
-    buttons_.clear();
     if (page_ == Page::Courses)
         courseMenu();
     else if (rush_ && (page_ == Page::Paused || page_ == Page::Finish))
@@ -442,13 +385,11 @@ void Expedition::render()
         market();
     else if (page_ == Page::Atlas)
         atlas();
-    else if (page_ == Page::Home)
-        home();
     else if (page_ == Page::Wardrobe)
         wardrobe();
     else if (page_ == Page::Photo)
         photo();
-    else {
+    else if (page_ != Page::Home) {
         c_.fill({ 0, 0, ScreenW, ScreenH }, 0x041524, 171);
         dialog();
     }

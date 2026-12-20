@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(SnakecraftCpp
-    VERSION 8.0.0
-    DESCRIPTION "Starcoil, a 3D Snake adventure for one or two players"
+    VERSION 9.0.0
+    DESCRIPTION "Farfield, a 3D Snake adventure for one or two players"
     LANGUAGES CXX
 )
 
@@ -63,6 +63,8 @@ if(SNAKECRAFT_BUILD_DESKTOP)
         add_library(snakecraft_desktop STATIC
             src/Audio.cpp
             src/Expedition.cpp
+            src/Launchpad.cpp
+            src/Postcards.cpp
             src/StarWorld.cpp
             src/StarUI.cpp
             src/PlanetMaker.cpp

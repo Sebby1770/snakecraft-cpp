@@ -86,10 +86,48 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
             app.advance(1. / 30.);
     };
     app.advance(1.);
-    if (opts.scene == "maker") {
+    if (opts.scene == "farfield-cover") {
+        app.render();
+        key(SDLK_LEFTBRACKET);
+    } else if (opts.scene == "farfield" || opts.scene == "farfield-duo" || opts.scene == "sunspoke"
+        || opts.scene == "farfield-crew" || opts.scene == "farfield-atlas" || opts.scene == "farfield-maker") {
         app.render();
         key(SDLK_RETURN);
-        select(4);
+        if (opts.scene == "farfield-crew") {
+            select(4);
+            app.render();
+            key(SDLK_DOWN);
+        } else if (opts.scene == "farfield-maker") {
+            select(5);
+            key(SDLK_LEFTBRACKET);
+        } else {
+            bool duo = opts.scene == "farfield-duo";
+            if (duo) key(SDLK_2);
+            select(0);
+            if (opts.scene == "farfield-atlas") {
+                app.render();
+                key(SDLK_DOWN);
+                key(SDLK_DOWN);
+            } else {
+                select(0);
+                if (opts.scene != "sunspoke") {
+                    select(0);
+                    key(SDLK_e);
+                    key(SDLK_w);
+                    key(SDLK_SPACE);
+                    if (duo) {
+                        key(SDLK_PERIOD);
+                        key(SDLK_UP);
+                        key(SDLK_SLASH);
+                    }
+                    run(40);
+                }
+            }
+        }
+    } else if (opts.scene == "maker") {
+        app.render();
+        key(SDLK_RETURN);
+        select(5);
         key(SDLK_6);
         key(SDLK_DOWN);
         key(SDLK_RIGHT);
@@ -100,18 +138,18 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
         app.render();
         key(SDLK_RETURN);
         if (opts.scene == "crew")
-            select(3);
+            select(4);
         else if (opts.scene == "workshop")
-            select(2);
+            select(3);
         else if (opts.scene == "rally") {
             key(SDLK_2);
-            select(1);
+            select(2);
             key(SDLK_e);
             key(SDLK_PERIOD);
             run(25);
         } else if (opts.scene != "starcoil") {
             if (opts.scene == "duo") key(SDLK_2);
-            select(0);
+            select(1);
             if (opts.scene == "planets") {
                 app.render();
                 key(SDLK_DOWN);
@@ -264,7 +302,7 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
     } else if (opts.scene == "wardrobe" || opts.scene == "outfit") {
         select(4);
         if (opts.scene == "outfit") {
-            for (int i=0;i<4;++i) key(SDLK_LEFT);
+            for (int i=0;i<5;++i) key(SDLK_LEFT);
         } else key(SDLK_RIGHT);
     } else if (opts.scene == "guide" || opts.scene == "settings")
         select(opts.scene == "guide" ? 5 : 6);
