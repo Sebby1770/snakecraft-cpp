@@ -320,7 +320,11 @@ void Evercoil::move(int i, float dt, RangeKeys k)
     bool relic = relicPin && !(relics & (1u << s.target.region));
     float stop = s.target.kind == RangeGoal::Town ? 44.f : s.target.kind == RangeGoal::Boss ? 16.f : 2.f;
     bool autoPilot = k.guide && !k.left && !k.right;
-    bool cruise = autoPilot && (gap > (s.lift > 0 ? 86.f : 200.f) || relic);
+    // Descend before the braking point. At full speed with both flight
+    // bonuses a glide can cover 107 m. Leave room to level the tail behind
+    // the camera before stopping at a workshop or facing Thornwing.
+    float approach = stop + (s.lift > 0 ? 130.f : 200.f);
+    bool cruise = autoPilot && (gap > approach || relic);
     float turn = k.right - k.left;
     float speed = s.lift > 1 ? 1.72f : 2.42f;
     bool holding = false;

@@ -176,11 +176,13 @@ void combat()
     finale.hunters.clear();
     finale.rescued.fill(7);
     finale.beacons = (1u << RegionCount) - 1;
+    finale.level[1] = 3;
     finale.cycle(0);
     auto& pilot = finale.snakes[0];
     for (int j = 0; j < 250 && rangeDistance(pilot.p, finale.boss) > 16; ++j)
         finale.step(.1f, { Guide });
     check(rangeDistance(pilot.p, finale.boss) <= 16, "approach boss inside pulse range");
+    check(!pilot.lift && pilot.body[12].y < pilot.p.y + 2, "land clear of the camera at top flight speed");
     finale.bossTimer = 1.1f;
     finale.step(.2f, { Guide });
     check(count(finale, RangeEvent::Warning), "warn both players before a shockwave");

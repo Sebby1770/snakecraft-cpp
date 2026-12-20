@@ -144,6 +144,20 @@ void Island::rangeScene(
     auto f = forward(lens ? lens->yaw : yaw);
     float distance = lens ? lens->distance * std::cos(lens->pitch) : zoom * (8.55f + fly * 5.4f);
     float height = lens ? lens->distance * std::sin(lens->pitch) : zoom * (4.45f + fly * 4.65f);
+    if (!lens) {
+        // The head can touch down while the tail is still in the air.
+        // Follow the slope of the trailing links through the landing, so
+        // the chase camera never descends straight through the snake.
+        float rise = 0;
+        for (auto link : player.body) {
+            auto d = link - p;
+            float behind = -dot(d, f);
+            float weight = clamp01(behind / 3) * clamp01((distance + 4 - behind) / 4)
+                * clamp01((5 - std::abs(dot(d, right(yaw)))) / 3);
+            rise = std::max(rise, (d.y - height * .39f) * weight);
+        }
+        height += std::min(6.f, rise);
+    }
     Vec3 eye = p - f * distance + Up * height;
     // Lift the camera over crests, including when crossing the wrapped edges.
     for (int n = 1; n <= 8; ++n) {

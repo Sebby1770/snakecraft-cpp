@@ -397,8 +397,9 @@ void Expedition::rangeHud(int i)
     c_.fill({ left + 36, 100, hpW - 36, 7 }, Ink);
     c_.fill({ left + 36, 100, int((hpW - 36) * s.energy / 100), 7 }, s.tired ? Coral : tint);
 
-    auto delta = rangeDelta(s.p, s.target.p);
-    float gap = rangeDistance(s.p, s.target.p);
+    auto aim = boss ? g.boss : s.target.p;
+    auto delta = rangeDelta(s.p, aim);
+    float gap = rangeDistance(s.p, aim);
     float bearing = std::atan2(delta.x, -delta.z) - rangeYaw_[i] - rangeLook_;
     int bx = split ? left + 325 : mid - 212, bw = split ? 375 : 424;
     glass({ bx, 19, bw, 79 }, 217);
@@ -417,10 +418,17 @@ void Expedition::rangeHud(int i)
     };
     c_.circle(bx + 38, 57, 23, Ink);
     arrow(bx + 38, 57, bearing, Gold);
-    c_.text(destination(s.target), bx + 75, 42, 31, Gold, Left, bw - 173);
     c_.text(metres(gap), bx + bw - 20, 42, 27, Ivory, Right, 85);
-    c_.text(num(g.cubs()) + "/36 cubs     " + num(std::popcount(g.beacons)) + "/12 beacons", bx + 75, 73, 24,
-        Ivory, Left, bw - 92);
+    if (boss) {
+        c_.text("Thornwing    " + num(g.bossHp) + " / 6", bx + 75, 42, 30, Coral, Left, bw - 173);
+        auto tip = g.bossTimer < 1.1f ? "Shockwave!    Fly or pulse"
+            : gap <= g.pulseRange() ? "Pulse now to break a chain" : "Close in on Thornwing";
+        c_.text(tip, bx + 75, 73, 25, Ivory, Left, bw - 92);
+    } else {
+        c_.text(destination(s.target), bx + 75, 42, 31, Gold, Left, bw - 173);
+        c_.text(num(g.cubs()) + "/36 cubs     " + num(std::popcount(g.beacons)) + "/12 beacons",
+            bx + 75, 73, 24, Ivory, Left, bw - 92);
+    }
     if (!split) {
         int x = ScreenW - 126, y = 122;
         c_.circle(x, y, 96, Ink, 208);
@@ -453,14 +461,6 @@ void Expedition::rangeHud(int i)
         c_.text("N", x, y - 81, 20, Ivory, Center, 30, 1);
         glass({ x - 90, y + 98, 180, 36 }, 202);
         c_.text("G    World map", x, y + 115, 24, Ivory, Center, 150);
-    }
-    if (boss) {
-        glass({ mid - 217, 145, 434, 83 }, 231);
-        c_.text("Thornwing    " + num(g.bossHp) + " / 6", mid, 170, 33, Coral, Center);
-        c_.text(g.bossTimer < 1.1f                             ? "Shockwave!    Fly or pulse"
-                : rangeDistance(s.p, g.boss) <= g.pulseRange() ? "Pulse now to break a chain"
-                                                               : "Close in on Thornwing",
-            mid, 204, 26, Ivory, Center);
     }
     int bottom = split ? 700 : 689;
     std::string speed = s.lift > 1 ? "Flying" : landWater(s.p.x, s.p.z) ? "Swimming" : "Ground";
