@@ -24,6 +24,7 @@ public:
     void begin(Vec3 from, Vec3 look, float fov, float night, float sunfall);
     void beginCosmos(Vec3 from, Vec3 look, float fov, int world, float time);
     void beginSky(Vec3 from, Vec3 look, float fov, float night, float sunfall, float time);
+    void beginRange(Vec3 from, Vec3 look, float fov, float night, float sunfall, float time);
     void beginOcean(Vec3 from, Vec3 look, float fov, int zone, float time);
     void aurora(float seconds);
     void finish(int half = 0); // 1 and 2 crop the centre into left and right split views
@@ -35,6 +36,7 @@ public:
     Vec3 project(Vec3 p) const;
     void sparkle(Vec3 p, Color color, float radius, int brightness, bool star = false);
     void face(Vec3 a, Vec3 b, Vec3 c, Color color, float emission = 0);
+    void tintedFace(Vec3 a, Vec3 b, Vec3 c, Color ca, Color cb, Color cc, float emission);
     void smoothFace(Vec3 a, Vec3 b, Vec3 c, Vec3 na, Vec3 nb, Vec3 nc, Color color, float emission = 0);
     void disc(Vec3 p, float rx, float rz, Color tint, int opacity);
     void orb(Vec3 p, Vec3 size, Color color, int sides = 8, int rings = 5, float emission = 0, float yaw = 0);
@@ -74,7 +76,7 @@ private:
     Texture frame_;
     float focus_ = 0;
     float scale_ = 1;
-    bool sky_ = false, cosmos_ = false;
+    bool sky_ = false, cosmos_ = false, range_ = false;
     int starfieldWorld_ = -1;
     std::vector<Uint32> stars_;
     int ocean_ = -1;

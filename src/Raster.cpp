@@ -53,7 +53,7 @@ Raster::Raster(Canvas& canvas)
 
 void Raster::setup(Vec3 from, Vec3 look, float fov)
 {
-    cosmos_ = sky_ = false;
+    range_ = cosmos_ = sky_ = false;
     scale_ = 1;
     eye = from;
     aim = normalized(look - from);
@@ -226,6 +226,17 @@ struct CloudSea {
     }
 };
 } // namespace
+
+void Raster::beginRange(Vec3 from, Vec3 look, float fov, float night, float sunfall, float time)
+{
+    // The upper atmosphere moves with the sky. Keep its horizon fixed as the
+    // camera climbs from river level over the highlands.
+    beginSky({ 0, 16, 0 }, look - from + Up * 16, fov, night, sunfall, time);
+    for (auto& glow : glows_)
+        glow.p += from - eye;
+    eye = from;
+    range_ = true;
+}
 
 void Raster::beginSky(Vec3 from, Vec3 look, float fov, float night, float sunfall, float time)
 {
@@ -832,6 +843,12 @@ Vec3 Raster::lightSurface(Color base, Vec3 n, Vec3 p, float emission, float dept
         float grazing = 1 - clamp01(dot(n, normalized(eye - p)));
         return surface + mist_ * (square(grazing) * (.21f + .29f * (1 - diffuse)) * (1 - emission));
     }
+    if (range_) {
+        // Air over the continent is clear enough to see the next ridge.
+        float d = std::max(0.f, depth - 12);
+        float fog = d / (d + 165.f) + .14f * clamp01(d / 700);
+        return surface + (mist_ - surface) * (fog * (1 - .33f * emission));
+    }
     if (sky_) {
         // Keep the silhouettes of other islands readable across the archipelago.
         float t = std::max(0.f, depth - 9);
@@ -853,6 +870,21 @@ void Raster::face(Vec3 a, Vec3 b, Vec3 c, Color color, float emission)
     float distance = dot(p - eye, aim) * scale_;
     if (distance < -4) return;
     polygon(a, b, c, rgb(lightSurface(color, normalized(n), p, emission, distance, false)));
+}
+
+// Blend contrasting materials along shorelines and paths without smoothing
+// the geometric facets of the landscape.
+void Raster::tintedFace(Vec3 a, Vec3 b, Vec3 c, Color ca, Color cb, Color cc, float emission)
+{
+    Vec3 u = camera(a), v = camera(b), w = camera(c);
+    if (std::min({ u.z, v.z, w.z }) < Near) {
+        face(a, b, c, mix(mix(ca, cb, .5f), cc, 1.f / 3), emission);
+        return;
+    }
+    auto n = normalized(cross(b - a, c - a));
+    if (dot(n, eye - a) < 0) n = -n;
+    shaded(screen(u), screen(v), screen(w), lightSurface(ca, n, a, emission, u.z, false),
+        lightSurface(cb, n, b, emission, v.z, false), lightSurface(cc, n, c, emission, w.z, false));
 }
 
 void Raster::smoothFace(Vec3 a, Vec3 b, Vec3 c, Vec3 na, Vec3 nb, Vec3 nc, Color color, float emission)

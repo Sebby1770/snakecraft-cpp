@@ -1,3 +1,4 @@
+#include "Archive.hpp"
 #include "Expedition.hpp"
 
 #include <SDL_image.h>
@@ -199,6 +200,7 @@ int main(int argc, char** argv)
         if (!renderer) throw std::runtime_error(SDL_GetError());
         Canvas canvas(renderer.get(), argv[1]);
         Expedition app(window.get(), canvas, session.dir, 1770);
+        openArchive(app);
         play({ app, renderer.get() }, session.dir);
     } catch (const std::exception& error) {
         std::cerr << "Whalesong UI test failed: " << error.what() << '\n';

@@ -341,7 +341,8 @@ void Expedition::render()
         }
         return;
     }
-    if (inStars())return starScene();
+    if (inRange()) return rangeRender();
+    if (inStars()) return starScene();
     if (inSky()) return skyScene();
     if (underwater()) return tideScene();
     if (page_ == Page::Chapters || page_ == Page::Story || page_ == Page::Intermission) return storyScene();
@@ -357,7 +358,12 @@ void Expedition::render()
     buttons_.clear();
     if (page_ == Page::Home)
         home();
-    else if (starPhoto_)
+    else if (page_ == Page::Options && parent_ == Page::RangeTitle)
+        island_.rangeCover(range_, motion_ ? time_ : 0, wearing_, panorama_);
+    else if (page_ == Page::Options && parent_ == Page::RangePause) {
+        for (int i = 0; i < range_.players; ++i)
+            island_.rangeScene(range_, motion_ ? time_ : 0, wearing_, i, rangeYaw_[i], distances[zoom_]);
+    } else if (starPhoto_)
         island_.starWorld(stars_, motion_ ? time_ : 0, wearing_, StarView::Play, 0, &lens_);
     else if (skyPhoto_)
         island_.skyWorld(

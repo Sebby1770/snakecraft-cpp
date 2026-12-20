@@ -1,3 +1,4 @@
+#include "Archive.hpp"
 #include "Expedition.hpp"
 
 #include <SDL_image.h>
@@ -154,6 +155,7 @@ int main(int argc, char** argv)
         if (!renderer) throw std::runtime_error(SDL_GetError());
         Canvas canvas(renderer.get(), argv[1]);
         Expedition app(window.get(), canvas, session.data, 1770);
+        openArchive(app);
         play(app);
     } catch (const std::exception& e) {
         std::cerr << "Realm UI test failed: " << e.what() << '\n';

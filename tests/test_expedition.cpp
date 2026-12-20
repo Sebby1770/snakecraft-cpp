@@ -1,3 +1,4 @@
+#include "Archive.hpp"
 #include "Expedition.hpp"
 
 #include <SDL_image.h>
@@ -318,9 +319,11 @@ int main(int argc, char** argv)
         Canvas canvas(renderer.get(), argv[1]);
         {
             Expedition app(window.get(), canvas, session.data, 1770);
+            openArchive(app);
             play(app, renderer.get(), session.data);
         }
         Expedition reopened(window.get(), canvas, session.data, 42);
+        openArchive(reopened);
         reopened.render();
         SDL_Event enter { };
         enter.type = SDL_KEYDOWN;

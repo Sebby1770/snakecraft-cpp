@@ -8,6 +8,7 @@ namespace snakecraft::wild {
 
 struct Whalesong;
 struct Dive;
+struct Evercoil;
 struct Starcoil;
 struct PlanetCode;
 enum class StarView { Cover, Atlas, Play, Crew, Intro, Win, Lanterns, Suns };
@@ -23,6 +24,9 @@ public:
         Form previewForm = Form::Hatchling, bool ascended = false, const SkyRush* rush = nullptr,
         const FlightRecord* ghost = nullptr, bool nori = false, const Whalesong* story = nullptr, bool tavi = false);
     void ocean(const Dive& dive, float time, float yaw, std::size_t outfit, DiveView view,
+        const PhotoLens* lens = nullptr);
+    void rangeCover(const Evercoil& world, float t, std::size_t outfit, int region);
+    void rangeScene(const Evercoil& world, float t, std::size_t outfit, int player, float yaw, float zoom,
         const PhotoLens* lens = nullptr);
     void raceCover(float time, std::size_t outfit);
     void launchScene(float t, std::size_t outfit, int world, float rotation, bool duo);

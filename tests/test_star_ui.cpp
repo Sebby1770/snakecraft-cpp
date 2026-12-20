@@ -1,3 +1,4 @@
+#include "Archive.hpp"
 #include "Expedition.hpp"
 #include "Starcoil.hpp"
 
@@ -459,6 +460,7 @@ int main(int argc, char** argv)
         check(sky.save(solo), "seed previous campaign save");
         auto play = [&](const fs::path& dir, auto test) {
             Expedition app(window.get(), canvas, dir, 1770);
+            openArchive(app);
             Pilots pilots { app, renderer.get(), dir };
             test(pilots);
         };

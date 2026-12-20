@@ -46,7 +46,7 @@ fs::path assets()
 
 struct Options {
     fs::path screenshot;
-    std::string scene = "game";
+    std::string scene = "evercoil";
     std::optional<unsigned> seed;
 };
 
@@ -86,7 +86,33 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
             app.advance(1. / 30.);
     };
     app.advance(1.);
-    if (opts.scene == "farfield-cover") {
+    bool evercoil = opts.scene == "title" || opts.scene == "evercoil" || opts.scene.starts_with("world-");
+    if (!evercoil) key(SDLK_l);
+    if (evercoil) {
+        app.render();
+        if (opts.scene == "world-guide") select(2);
+        else if (opts.scene == "world-sunset") {
+            for (int i = 0; i < 5; ++i) key(SDLK_RIGHTBRACKET);
+        } else if (opts.scene != "title") {
+            bool duo = opts.scene == "world-duo";
+            select(duo ? 1 : 0);
+            if (opts.scene == "world-map") key(SDLK_g);
+            else if (opts.scene == "world-city" || opts.scene == "world-shop") {
+                key(SDLK_t);
+                key(SDLK_e);
+                run(149);
+                if (opts.scene == "world-shop") key(SDLK_t);
+            } else if (opts.scene != "world-start") {
+                key(SDLK_e);
+                if (duo) {
+                    key(SDLK_PERIOD);
+                    key(SDLK_UP);
+                }
+                run(opts.scene == "world-flight" ? 194 : duo ? 62 : 31);
+                if (opts.scene == "world-photo") key(SDLK_h);
+            }
+        }
+    } else if (opts.scene == "farfield-cover") {
         app.render();
         key(SDLK_LEFTBRACKET);
     } else if (opts.scene == "farfield" || opts.scene == "farfield-duo" || opts.scene == "sunspoke"
