@@ -1,3 +1,4 @@
+#include "Archive.hpp"
 #include "Expedition.hpp"
 
 #include <SDL_image.h>
@@ -299,10 +300,12 @@ int main(int argc, char** argv)
         auto before = bytes(slot);
         {
             Expedition app(window.get(), canvas, dir, 1770);
+            openArchive(app);
             Player { app, dir }.campaign();
         }
         {
             Expedition app(window.get(), canvas, dir, 1770);
+            openArchive(app);
             Player { app, dir }.patrol();
             Player { app, dir }.courier();
         }

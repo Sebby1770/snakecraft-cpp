@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Adventure.hpp"
+#include "Evercoil.hpp"
 #include "Island.hpp"
 #include "Whalesong.hpp"
 #include "Tidebound.hpp"
@@ -52,7 +53,15 @@ enum class Page {
     End,
     Courses,
     Finish,
-    Classic
+    Classic,
+    RangeTitle,
+    RangePlay,
+    RangePause,
+    RangeGuide,
+    RangeShop,
+    RangeMap,
+    RangePhoto,
+    RangeWin
 };
 
 class Expedition {
@@ -66,6 +75,7 @@ public:
     Page page() const { return page_; }
     const Whalesong& story() const { return tale_; }
     const Dive& dive() const { return dive_; }
+    const Evercoil& range() const { return range_; }
     const Starcoil& star() const { return stars_; }
     const Skyhold& skyhold() const { return post_ ? post_->flight : sky_; }
     const SkyPost* post() const { return post_ ? &*post_ : nullptr; }
@@ -75,6 +85,17 @@ public:
 
 private:
     enum class Action {
+        RangeBegin,
+        RangeDuo,
+        RangeGuide,
+        RangeResume,
+        RangeHome,
+        RangeMap,
+        RangeShop,
+        RangeBuy,
+        RangePhoto,
+        RangeBack,
+        RangeLegacy,
         StarHub,
         StarDuo,
         Farfield,
@@ -221,6 +242,29 @@ private:
     void button(Action action, SDL_Rect rect, const std::string& label, Sprite icon = Sprite::Count,
         const std::string& value = "");
     void home();
+    bool inRange() const { return page_ >= Page::RangeTitle && page_ <= Page::RangeWin; }
+    void rangeAction(Action action);
+    void rangeInput(SDL_Keycode k, bool down);
+    bool rangePointer(const SDL_Event& e);
+    void rangeAdvance(float dt);
+    void rangeRender();
+    void rangeHud(int player);
+    void rangeTitle();
+    void rangeDialog();
+    void rangeChart();
+    void chartPick(SDL_Point at, bool pin);
+    void makeChart();
+    void rangeSave(bool manual = false);
+    void rangeTravel(int region, RangeGoal goal);
+    Evercoil range_;
+    std::array<RangeKeys, 2> rangeKeys_{ };
+    std::array<float, 2> rangeYaw_{ };
+    float autosave_ = 0, rangeLook_ = 0;
+    int chartPlayer_ = 0, chartRegion_ = 0, shopPlayer_ = 0, panorama_ = 0;
+    bool rangeSaved_ = false, rangeCorrupt_ = false, rangeError_ = false;
+    Page guideFrom_ = Page::RangeTitle;
+    Texture chartTexture_;
+
     void homeScene(Action action);
     bool menuPointer(const SDL_Event& event);
     void browseGlobe(int step);
@@ -362,7 +406,7 @@ private:
     std::string split_;
     std::unique_ptr<Audio> sound_;
     std::unique_ptr<Adventure> classic_;
-    Page page_ = Page::Home, parent_ = Page::Home;
+    Page page_ = Page::RangeTitle, parent_ = Page::Home;
     Input input_;
     bool left_ = false, right_ = false, orbit_ = false, rear_ = false;
     bool rest_ = false;

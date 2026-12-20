@@ -2,6 +2,17 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [10.0.0] - 2026-12-20
+
+### Evercoil
+
+- Explore one continuous 4.8 × 3.6 km world with twelve regions, twelve cities and roads that wrap around both edges of the map.
+- Rescue 36 cubs, light the beacons, collect twelve sky relics and free Thornwing at the Heart Tree. Keep exploring after the finale.
+- Fly, swim or follow the trail. Plot a route to a landmark or place a pin anywhere on the terrain map.
+- Spend stardust at city workshops on Heartwood, Windrider and Echo. Light beacons to unlock gifts across the world.
+- Play solo or share a journey in local split-screen with independent cameras, positions and destinations.
+- Preview each skyline from the title screen. Open Earlier adventures to revisit previous campaigns and their saves.
+
 ## [9.0.0] - 2026-12-20
 
 ### Farfield

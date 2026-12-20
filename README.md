@@ -1,6 +1,49 @@
-# Snakecraft · Farfield
+# Snakecraft · Evercoil
 
-A brass key falls out of the sky. The lighthouse of Everdawn floats past without its island. Somewhere in the dunes, a little fox hears the sea knocking on a door.
+Pip is waiting a few steps down the road. Behind him, the windmills of Bloomhaven are still turning, but the beacon on the hill has gone quiet. Find his two siblings and bring their song back to the tower.
+
+![The winged snake and Pip flying over Bloomhaven](docs/evercoil-title.png)
+
+**Enter world** starts a solo journey. **Play together** brings a second snake into the same world on a split screen. You can switch between the two on the title screen. Use **[** and **]** to preview the twelve cities.
+
+## One world, twelve regions
+
+Evercoil spans **4.8 × 3.6 km**. Follow a winding road through the orchards, swim across a river or fly over the mountains. Keep going east and you’ll approach home from the west. The landscape wraps north to south too. There are no level changes between regions.
+
+![A trail of stars leading into Bloomhaven with a rescued cub alongside](docs/evercoil-city.png)
+
+1. **Hold E to reach Pip.** The guide steers toward your destination and takes flight on long trips. Turn to take over, or brake to stop. Land to recharge your wings.
+2. **Visit a city.** Its sanctuary restores your hearts and energy. Press **T** inside to spend stardust on extra hearts, stronger wings or a wider, faster pulse. Each upgrade has three ranks.
+3. **Follow the songs.** Rescue the three cubs in a region and approach its beacon to gain a lasting gift. Use your pulse to drive off hunters. High above each region, a ring hides a sky relic worth ten stardust.
+4. **Return to the Heart Tree.** Once all twelve beacons are lit, follow their call to Thornwing. Fly over his shockwaves and pulse close to him to break the spell. Keep exploring after the last song.
+
+### Plot a course
+
+Press **G** to pause and open a map drawn from the same terrain you travel over. Click a region or use the arrows, then press **Enter** to track its next rescue or beacon. **T** marks the city and **R** marks the sky relic. Right-click anywhere to drop your own pin. The map sets a destination. You still make the journey.
+
+![Evercoil map with twelve regions, roads, rivers, cities and flight targets](docs/evercoil-map.png)
+
+### Share the journey
+
+In local co-op, each snake has its own camera and destination. Set routes for **1** and **2** on the map. You can search opposite ends of the world or stay close to help each other recover. Both players contribute to the same rescues, stardust and upgrades.
+
+![Two snakes flying toward different cubs in split screen](docs/evercoil-duo.png)
+
+| Action | Player 1 | Player 2 |
+| --- | --- | --- |
+| Steer | A / D | Left / Right |
+| Sprint or brake | W / S | Up / Down |
+| Follow the trail | Hold E | Hold period |
+| Fly | Hold Space | Hold slash |
+| Pulse | X | Comma |
+| Cycle destinations | Tab | Enter |
+| Track the local city or visit its workshop | T | R |
+
+Use **I** for the field guide, **V** for camera distance, **F5** to save and **Esc** to pause. In solo play, right-drag to look around or press **H** for photo mode. Drag to orbit, scroll to zoom and press **Enter** to save a picture.
+
+## Earlier adventures
+
+Select **Earlier adventures** or press **L** on the title screen to open the previous game library. Press **Esc** there to return to Evercoil. The older campaigns retain their own saves and maps.
 
 ![Snakecraft Farfield with Wick on the title screen and seven illustrated game cards](docs/survival-title.png)
 
@@ -38,7 +81,7 @@ cmake --build build --parallel
 
 Keep the adjacent `assets` directory with the Linux executable. The desktop edition includes its own font, a synthesized stereo soundtrack and sound effects. If there is no audio device, play continues silently.
 
-## Explore the menu
+## Browse earlier adventures
 
 Browse the illustrated cards with **A / D**, **Left / Right** or the mouse. Each adventure previews its world and music. Press **Enter** or click a card to open it. If you have a Survival save, **Continue** appears first.
 
@@ -175,7 +218,7 @@ Open **Sky Post** in Skyhold and choose Orchard Run, Lantern Loop or Midnight Ex
 
 Tavi went looking for her sisters. By the time she got back, the town had gone. Follow three little turtles from a coral arch to a sunken mailboat and find out how a whole city slipped away.
 
-Choose **Tidebound** on the title screen. Select **Sunlace Reef** and press **Enter** to meet Tavi. Use **W / S** to select a sea on the chart. **Tab** switches between the story and Free Swim. **R** switches to Riptide. You can explore and play Riptide in every sea from the start.
+Choose **Earlier adventures → Tidebound**. Select **Sunlace Reef** and press **Enter** to meet Tavi. Use **W / S** to select a sea on the chart. **Tab** switches between the story and Free Swim. **R** switches to Riptide. You can explore and play Riptide in every sea from the start.
 
 ![A trail of gold lights leads to the hatchlings in Sunlace Reef](docs/tidebound-reef.png)
 
@@ -431,6 +474,8 @@ Both editions support `--seed 1770` for repeatable runs on the same build.
 
 ## Saves and preferences
 
+**Evercoil** keeps one shared journey in `~/.snakecraft/evercoil.txt`. It saves every 20 seconds of active play, at major discoveries, after upgrades and when you pause. Positions and destinations are kept separately for each player. If the file is unreadable, the game leaves it untouched and warns you that progress will stay in memory.
+
 **Starcoil** records rescues, guardian locks, stardust, Workshop upgrades, your companion, endings and the best Star Rally score in `~/.snakecraft/starcoil.txt`. Solo and co-op share campaign progress. Version 9 reads version 8 Starcoil saves. Saving upgrades the journal to the two-campaign format. Make a copy of the old file first if you also play on version 8. Earlier modes still use their original files.
 
 **Skyhold** automatically records rescues, trial progress, materials, buildings, chests, endings and the Dawn Patrol high score in `~/.snakecraft/skyhold.txt`. Your next journey starts at home. Patrol boosts last for one run. Sky Post keeps your fastest times in `~/.snakecraft/skypost.txt`.
@@ -453,18 +498,22 @@ Version 1 Classic saves load with defaults for fields the previous format omitte
 ctest --test-dir build --output-on-failure
 ```
 
+Evercoil tests complete the journey solo and in co-op, cross the world seams, collect sky relics, upgrade the snakes and fight Thornwing. Desktop tests drive the menus, map, city shop, photo mode and save recovery using temporary profiles.
+
 Starcoil tests cover the interactive title, both campaign endings in each sector, version 8 save migration, movement on both sizes of sphere, solo and two-player rescues, guardian locks, reviving a teammate, upgrades, Star Rally and saved progress.
 
 Skyhold tests cover flight, all six buildings, treasure tracking, rescues in different orders, both endings, Dawn Patrol and damaged saves.
 
 Tidebound tests cover all nine pearls, both endings, air and sonar, Riptide charges and scoring, photo export and preservation of Survival and Whalesong saves. The Whalesong tests follow both routes, check pause and replay, verify musical input and make sure the campaign preserves an existing Survival save. One test steers through all three settlements, completes the gate quest, evolves, upgrades Pulse, defeats the King Cobra and ascends using earned XP. Another hatches Nova and checks that she collects distant fruit. The simulation tests cover terrain, movement, jumping, hunger, crafting, wolf encounters, victory, endless play and save recovery. Desktop tests use SDL’s dummy video and audio drivers and temporary data to check menus, camera controls, gameplay, focus loss, outfit selection, reloading and the pixels of exported photos. Sky Rush tests drive all three courses, check medals, reload personal bests, toggle the ghost and unlock the Aurora outfit. Tests also cover dash collisions, fruit chains, save migration and damaged replay files. Classic has its own simulation and desktop tests.
 
-Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Farfield scenes include `farfield-cover`, `farfield-atlas`, `sunspoke`, `farfield`, `farfield-duo`, `farfield-crew` and `farfield-maker`. Other Starcoil scenes include `starcoil`, `planets`, `planet`, `star-intro`, `restored`, `duo`, `guardian`, `rally`, `crew`, `workshop` and `maker`. Skyhold scenes include `sky`, `flight`, `isles`, `town`, `dragon`, `sky-photo`, `patrol`, `post` and `mail`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
+Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Evercoil scenes include `title`, `evercoil`, `world-start`, `world-map`, `world-city`, `world-shop`, `world-guide`, `world-sunset`, `world-flight`, `world-photo` and `world-duo`. Farfield scenes include `farfield-cover`, `farfield-atlas`, `sunspoke`, `farfield`, `farfield-duo`, `farfield-crew` and `farfield-maker`. Other Starcoil scenes include `starcoil`, `planets`, `planet`, `star-intro`, `restored`, `duo`, `guardian`, `rally`, `crew`, `workshop` and `maker`. Skyhold scenes include `sky`, `flight`, `isles`, `town`, `dragon`, `sky-photo`, `patrol`, `post` and `mail`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
 
 ```sh
 SDL_VIDEODRIVER=dummy ./build/Snakecraft.app/Contents/MacOS/Snakecraft --scene title --screenshot build/title.png
 ```
 
 ## Artwork and licenses
+
+Evercoil uses a [continuous height field](src/RangeLand.cpp) for its [landscape](src/RangeScape.cpp), [flight and swimming](src/Evercoil.cpp) and [world map](src/RangeChart.cpp). The [cities and landmarks](src/RangeTowns.cpp) use the same wrapped coordinates as the [cameras](src/RangeView.cpp).
 
 The [planets](src/Planets.cpp), [Starcoil creatures](src/StarBeasts.cpp), [floating islands](src/Archipelago.cpp), [Skyhold buildings](src/SkyTown.cpp), [dragons and raiders](src/SkyBeasts.cpp), [reef, shipwreck and underwater city](src/Reef.cpp), [marine life](src/SeaLife.cpp), [skywhales](src/Skywhale.cpp), [story scenes](src/StoryWorld.cpp), [island](src/Island.cpp), [towns and their residents](src/Settlements.cpp), [enemies](src/Creatures.cpp) and [evolutions](src/Evolution.cpp) are built from meshes and drawn with a [software renderer](src/Raster.cpp). The renderer smooths edges and lights the snake’s scales, with soft shadows under trees and light spilling from the [gates](src/FlightFX.cpp). Look for [sunshowers and rainbows](src/Weather.cpp) in the afternoon. The [Classic title illustration](docs/title-art.md) was generated for Snakecraft. The logo, [menu postcards](src/Postcards.cpp), [sprite artwork](src/Sprites.hpp), terrain, effects and [music](src/Audio.cpp) are drawn or synthesized by the game. The bundled [Jersey 10](https://github.com/google/fonts/tree/main/ofl/jersey10) font by Sarah Cadigan-Fried is distributed under the [SIL Open Font License](assets/OFL.txt). The game code is [MIT licensed](LICENSE).

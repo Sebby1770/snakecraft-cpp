@@ -1,3 +1,4 @@
+#include "Archive.hpp"
 #include "Expedition.hpp"
 
 #include <SDL_image.h>
@@ -286,13 +287,16 @@ int main(int argc, char** argv)
         Canvas canvas(renderer.get(), argv[1]);
         {
             Expedition app(window.get(), canvas, session.dir, 1770);
+            openArchive(app);
             Player { app, session.dir }.tour();
         }
         {
             Expedition app(window.get(), canvas, session.dir, 1770);
+            openArchive(app);
             Player { app, session.dir }.riptide();
         }
         Expedition app(window.get(), canvas, session.dir, 1770);
+        openArchive(app);
         Player { app, session.dir }.story();
     } catch (const std::exception& error) {
         std::cerr << "Tidebound UI test failed: " << error.what() << '\n';

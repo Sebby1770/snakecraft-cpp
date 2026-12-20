@@ -271,6 +271,6 @@ void Expedition::home()
     c_.fill({ 46, 722, 1348, 1 }, 0x445775);
     hotkey(47, 764, "A D", "Browse");
     hotkey(220, 764, "M", music_ ? "Mute music" : "Play music");
-    hotkey(446, 764, "Q", "Quit");
+    hotkey(435, 764, "Esc", "Evercoil");
 }
 } // namespace snakecraft::wild
