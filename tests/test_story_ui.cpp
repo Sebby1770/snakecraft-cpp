@@ -150,6 +150,7 @@ void play(Player p, const fs::path& dir)
     p.page(Page::Home, "fresh profile");
     p.tap(SDLK_DOWN);
     p.tap(SDLK_DOWN);
+    p.tap(SDLK_DOWN);
     p.tap(SDLK_RETURN);
     p.page(Page::Chapters, "story mode");
     p.tap(SDLK_DOWN);

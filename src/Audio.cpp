@@ -98,7 +98,7 @@ constexpr Bar kWilderness[] {
     { C,      { 72, -1, -1, -1,  0,  0,  0,  0 } }
 };
 
-enum class Wave { Flute, Bell, Bass, Noise, Air, Whistle, Howl, Rustle, Glass, Horn };
+enum class Wave { Flute, Bell, Bass, Noise, Air, Whistle, Howl, Rustle, Glass, Horn, Pad };
 
 float whiteNoise(std::uint32_t& state)
 {
@@ -138,6 +138,13 @@ struct Voice {
 
         float tone = 0.0f;
         switch (wave) {
+        case Wave::Pad: {
+            // Slow attack and a slight opposing phase drift between partials.
+            float bloom = std::sin(progress * kTau * .5f);
+            tone = .64f * std::sin(phase) + .22f * std::sin(phase + 4 * progress)
+                + .14f * std::sin(2 * phase - 5 * progress);
+            return tone * gain * bloom * bloom;
+        }
         case Wave::Horn: {
             // A breathy attack blooms into a bright brass overtone.
             float swell = std::min(1.f, age / 3300.f) * std::min(1.f, (1 - progress) * 3);
@@ -400,6 +407,91 @@ struct SkyScore {
     }
 };
 
+// A 6/8 waltz. The answering phrase and the ostinato trade sides in the
+// reprise. Each encounter adds a layer without interrupting the melody.
+struct ConstellationScore {
+    struct Measure {
+        Chord harmony;
+        std::array<int, 6> melody;
+    };
+    Voices<52> voices;
+    int pulse = 0, frames = 0, mode = 0;
+
+    void sequence(int target)
+    {
+        constexpr Chord eb { 39, { 58, 63, 67, 74 } }, ab { 44, { 56, 60, 63, 67 } };
+        constexpr Chord cm { 36, { 55, 60, 63, 70 } }, bb { 34, { 53, 58, 62, 65 } };
+        constexpr Chord fm { 41, { 56, 60, 65, 72 } }, gm { 43, { 55, 58, 62, 65 } };
+        constexpr Chord db { 37, { 56, 61, 65, 72 } }, g7 { 43, { 55, 59, 62, 65 } };
+        constexpr Measure theme[] {
+            { eb, { 67, -1, 70, 77, 75, -1 } }, { ab, { 72, -1, -1, -1, 68, 70 } },
+            { cm, { 67, -1, 70, 75, 74, 70 } }, { bb, { 65, -1, -1, -1, -1,  0 } },
+            { fm, { 68, -1, 72, 79, 77, -1 } }, { gm, { 74, -1, -1, 70, -1, 67 } },
+            { ab, { 68, 70, 72, 75, -1, 77 } }, { bb, { 74, -1, -1, -1,  0, 70 } },
+
+            { cm, { 79, -1, -1, 75, 74, 70 } }, { ab, { 72, -1, -1, 67, -1, 68 } },
+            { eb, { 70, -1, 75, 77, -1, 79 } }, { bb, { 74, -1, -1, -1,  0, 65 } },
+            { db, { 68, -1, 73, 77, -1, 75 } }, { ab, { 72, -1, 68, 63, -1, -1 } },
+            { fm, { 65, -1, 68, 72, -1, 75 } }, { g7, { 71, -1, -1, -1, -1, 67 } },
+
+            { cm, { 63, -1, 67, 74, 72, -1 } }, { ab, { 68, -1, -1, -1, 67, 65 } },
+            { bb, { 62, -1, 65, 72, 70, -1 } }, { eb, { 67, -1, -1, -1,  0, 63 } },
+            { ab, { 72, -1, 70, 68, -1, 67 } }, { fm, { 65, -1, 68, 72, -1, 75 } },
+            { bb, { 74, 72, 70, 65, -1, 67 } }, { eb, { 63, -1, -1, -1, -1,  0 } }
+        };
+        constexpr int phrase = 6 * std::size(theme);
+        const auto& bar = theme[(pulse % phrase) / 6];
+        bool reprise = pulse >= phrase;
+        int beat = pulse % 6;
+        if (target >= 0 && beat % 3 == 0) mode = target;
+        int ms = mode == 2 ? 168 : mode == 1 ? 201 : 251;
+        const auto& notes = bar.harmony.harp;
+        int bass = bar.harmony.bass;
+        float pan = reprise ? -.48f : .48f;
+        if (beat == 0) {
+            voices.note(Wave::Bass, bass, 7 * ms, .107f);
+            voices.note(Wave::Pad, notes[1], 8 * ms, .042f, 0, -pan);
+            voices.note(Wave::Pad, notes[2], 8 * ms, .045f, ms / 2, pan);
+            voices.note(Wave::Pad, notes[0] - 12, 7 * ms, .044f, 0, .08f);
+        }
+        constexpr int arc[] { 0, 2, 3, 1, 3, 2 };
+        int pitch = notes[arc[reprise ? 5 - beat : beat]];
+        voices.note(Wave::Glass, pitch, 4 * ms, .047f, 0, beat % 2 ? pan : -pan);
+        if (beat == 1 || beat == 4 || mode > 0)
+            voices.note(Wave::Bell, pitch + 12, 2 * ms, .026f, ms / 2, beat % 2 ? -pan : pan);
+        int lead = bar.melody[beat];
+        if (lead > 0) {
+            int slots = 1;
+            while (beat + slots < 6 && bar.melody[beat + slots] < 0) ++slots;
+            voices.note(reprise ? Wave::Air : Wave::Whistle, lead, slots * ms + 125, .071f, 0, -.09f);
+            voices.note(Wave::Glass, lead, slots * ms + 420, .062f, 8, .1f);
+            voices.note(Wave::Whistle, lead, ms * 2, .019f, ms * 2, pan);
+            if (mode == 2 || reprise)
+                voices.note(Wave::Horn, lead - 12, slots * ms + 90, .077f, 14, -.17f);
+        }
+        if (mode) {
+            if (beat % 3 == 0 || (mode == 2 && beat == 5)) {
+                voices.note(Wave::Bass, 54, 235, .167f, 0, 0, 25);
+                voices.note(Wave::Rustle, 88, 146, .112f, 0, -.18f, 56);
+            }
+            if (beat % 3 == 2)
+                voices.note(Wave::Noise, 0, 104, .029f, 0, .28f);
+            voices.note(Wave::Bass, bass + 12, ms - 16, .083f, ms / 2, -.14f);
+            if (mode == 2)
+                voices.note(Wave::Horn, bass + (beat % 2 ? 12 : 0), ms, .104f, 0, .19f);
+        }
+        pulse = (pulse + 1) % (2 * phrase);
+        frames = ms * kFramesPerMs;
+    }
+
+    void mix(float& left, float& right, int target, float gain)
+    {
+        if (!frames) sequence(target);
+        --frames;
+        voices.mix(left, right, gain);
+    }
+};
+
 struct Outdoors {
     Voices<32> music;
     Voices<12> wildlife;
@@ -550,6 +642,9 @@ struct Audio::Mixer {
     Voices<20> track;
     Voices<40> sfx; // Leave room for long, fading calls alongside rapid actions.
     Outdoors outdoors;
+    ConstellationScore cosmos;
+    std::atomic<int> cosmosMode { -1 };
+    float cosmosMix = 0;
     SkyScore sky;
     std::atomic<int> skyMode { -1 };
     float skyMix = 0;
@@ -617,6 +712,29 @@ struct Audio::Mixer {
             sfx.note(Wave::Bell, pitch, ms, 0.19f, delay);
         };
         switch (cue) {
+        case Cue::Loop:
+            sfx.note(Wave::Glass, 75, 364, .125f, 0, -.42f);
+            sfx.note(Wave::Glass, 79, 395, .104f, 57, -.18f);
+            sfx.note(Wave::Glass, 82, 441, .091f, 107, .22f);
+            sfx.note(Wave::Glass, 87, 584, .092f, 166, .39f);
+            sfx.note(Wave::Whistle, 63, 215, .08f, 0, 0, 75);
+            break;
+        case Cue::Orbit:
+            sfx.note(Wave::Rustle, 64, 810, .21f, 5, -.45f, 92);
+            sfx.note(Wave::Rustle, 78, 763, .19f, 81, .45f, 95);
+            sfx.note(Wave::Air, 39, 811, .12f, 0, -.12f, 63);
+            sfx.note(Wave::Pad, 70, 1064, .092f, 330, -.41f);
+            sfx.note(Wave::Pad, 75, 1124, .093f, 353, .38f);
+            sfx.note(Wave::Glass, 82, 717, .11f, 513, .13f);
+            break;
+        case Cue::NovaBurst:
+            sfx.note(Wave::Bass, 59, 464, .237f, 0, 0, 26);
+            sfx.note(Wave::Rustle, 98, 583, .33f, 0, -.26f, 54);
+            sfx.note(Wave::Rustle, 96, 663, .29f, 14, .26f, 41);
+            sfx.note(Wave::Horn, 48, 955, .097f, 63, -.24f, 36);
+            sfx.note(Wave::Horn, 55, 888, .097f, 102, .24f, 43);
+            sfx.note(Wave::Glass, 75, 741, .084f, 244, .38f);
+            break;
         case Cue::Launch:
             sfx.note(Wave::Rustle, 52, 550, .21f, 0, -.51f, 92);
             sfx.note(Wave::Rustle, 55, 565, .2f, 50, .51f, 89);
@@ -861,6 +979,8 @@ struct Audio::Mixer {
         const float musicTarget = mixer.music ? ambienceTarget : 0.0f;
         const float effectsTarget = mixer.effects ? 1.0f : 0.0f;
         const float wildernessTarget = mixer.wilderness ? 1.0f : 0.0f;
+        const int cosmosMode = mixer.cosmosMode;
+        const float cosmosTarget = cosmosMode >= 0 ? 1.f : 0.f;
         const int skyMode = mixer.skyMode;
         const float skyTarget = skyMode >= 0 ? 1.f : 0.f;
         const int zone = mixer.zone;
@@ -878,19 +998,24 @@ struct Audio::Mixer {
             mixer.effectsGain += std::clamp(effectsTarget - mixer.effectsGain, -0.004f, 0.004f);
             mixer.wildernessMix += std::clamp(wildernessTarget - mixer.wildernessMix, -0.00005f, 0.00005f);
             mixer.oceanMix += std::clamp(oceanTarget - mixer.oceanMix, -.00005f, .00005f);
+            mixer.cosmosMix += std::clamp(cosmosTarget - mixer.cosmosMix, -.00005f, .00005f);
             mixer.skyMix += std::clamp(skyTarget - mixer.skyMix, -.00005f, .00005f);
             if (mixer.skyMix > 0 || mixer.oceanMix > 0 || mixer.wildernessMix > 0)
                 mixer.ambienceGain += std::clamp(ambienceTarget - mixer.ambienceGain, -0.0004f, 0.0004f);
-            if (mixer.skyMix > 0) {
-                mixer.sky.mix(left, right, skyMode, mixer.musicGain * mixer.skyMix,
-                    mixer.effectsGain * mixer.ambienceGain * mixer.skyMix);
+            if (mixer.cosmosMix > 0)
+                mixer.cosmos.mix(left, right, cosmosMode, mixer.musicGain * mixer.cosmosMix);
+            const float sky = mixer.skyMix * (1 - mixer.cosmosMix);
+            if (sky > 0) {
+                mixer.sky.mix(left, right, skyMode, mixer.musicGain * sky,
+                    mixer.effectsGain * mixer.ambienceGain * sky);
             }
-            const float ocean = mixer.oceanMix * (1 - mixer.skyMix);
+            const float below = (1 - mixer.skyMix) * (1 - mixer.cosmosMix);
+            const float ocean = mixer.oceanMix * below;
             if (ocean > 0) {
                 mixer.ocean.mix(left, right, zone, mixer.musicGain * ocean,
                     mixer.effectsGain * mixer.ambienceGain * ocean);
             }
-            float land = (1 - mixer.oceanMix) * (1 - mixer.skyMix);
+            float land = (1 - mixer.oceanMix) * below;
             if (land > 0 && mixer.wildernessMix < 1) {
                 if (mixer.framesLeft == 0) {
                     mixer.sequence();
@@ -953,6 +1078,7 @@ void Audio::setPaused(bool paused) { mixer_->paused = paused; }
 void Audio::setWilderness(bool enabled) { mixer_->wilderness = enabled; }
 void Audio::setStory(bool enabled){mixer_->story=enabled;}
 void Audio::setRacing(bool enabled) { mixer_->racing = enabled; }
+void Audio::setCosmos(int mode) { mixer_->cosmosMode = std::clamp(mode, -1, 2); }
 void Audio::setSky(int mode) { mixer_->skyMode = std::clamp(mode, -1, 2); }
 void Audio::setOcean(int zone) { mixer_->zone = std::clamp(zone, -1, 2); }
 void Audio::setNight(float darkness)

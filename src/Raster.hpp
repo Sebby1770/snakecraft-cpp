@@ -22,10 +22,11 @@ class Raster {
 public:
     explicit Raster(Canvas& canvas);
     void begin(Vec3 from, Vec3 look, float fov, float night, float sunfall);
+    void beginCosmos(Vec3 from, Vec3 look, float fov, int world, float time);
     void beginSky(Vec3 from, Vec3 look, float fov, float night, float sunfall, float time);
     void beginOcean(Vec3 from, Vec3 look, float fov, int zone, float time);
     void aurora(float seconds);
-    void finish();
+    void finish(int half = 0); // 1 and 2 crop the centre into left and right split views
     void light(Vec3 p) { lights_.push_back(p); }
     bool visible(Vec3 at, float radius) const;
     Vec3 project(Vec3 p) const;
@@ -56,7 +57,8 @@ private:
     void shaded(Vec3 a, Vec3 b, Vec3 c, Vec3 ca, Vec3 cb, Vec3 cc);
     void polygon(Vec3 a, Vec3 b, Vec3 c, Color color, int opacity = 255);
     void triangle(Vec3 a, Vec3 b, Vec3 c, Color color, int opacity);
-    void resolve();
+    void resolve(bool split);
+    void starfield(int world);
     static constexpr int GridWidth = Width / 3, GridHeight = Height / 3;
     struct LightSample {
         float intensity, bloom;
@@ -68,7 +70,9 @@ private:
     Canvas& canvas_;
     Texture frame_;
     float focus_ = 0;
-    bool sky_ = false;
+    bool sky_ = false, cosmos_ = false;
+    int starfieldWorld_ = -1;
+    std::vector<Uint32> stars_;
     int ocean_ = -1;
     float tide_ = 0;
     Vec3 sun_, key_, mist_;

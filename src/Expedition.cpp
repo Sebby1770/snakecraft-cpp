@@ -52,6 +52,15 @@ Expedition::Expedition(SDL_Window* window, Canvas& canvas, const std::filesystem
     if (auto times=PostRecords::load(data_)) times_=*times;
     else postCorrupt_=std::filesystem::is_regular_file(data_/"skypost.txt",ec);
     if (ledger_.endings) owned_ |= 1u << 8;
+    if (auto data = StarBook::load(data_))
+        starBook_ = *data;
+    else
+        starCorrupt_ = std::filesystem::is_regular_file(data_ / "starcoil.txt", ec);
+    if (auto spec = PlanetCode::load(data_))
+        course_ = *spec;
+    else
+        makerCorrupt_ = std::filesystem::is_regular_file(data_ / "planet-maker.txt", ec);
+    if(starBook_.endings)owned_|=1u<<9;
     initAudio();
 }
 
@@ -59,7 +68,7 @@ void Expedition::initAudio()
 {
     sound_ = std::make_unique<Audio>();
     sound_->setWilderness(true);
-    sound_->setSky(page_ == Page::Home ? 0 : -1);
+    sound_->setCosmos(page_ == Page::Home ? 0 : -1);
     sound_->setMusic(music_);
     sound_->setEffects(effects_);
 }
@@ -91,12 +100,14 @@ void Expedition::menu(Page next)
     if (next == Page::Options || next == Page::Help || next == Page::Wardrobe) parent_ = page_;
     if (next == Page::Wardrobe) browsing_ = wearing_;
     guide_ = false;
-    swim_ = {};
-    pilot_ = {};
+    swim_ = { };
+    pilot_ = { };
+    coilKeys_ = { };
     if (next == Page::Photo) {
         divePhoto_ = page_ == Page::Diving;
         skyPhoto_ = page_ == Page::Flight;
-        lens_ = PhotoLens { viewYaw() };
+        starPhoto_ = page_ == Page::StarPlay;
+        lens_ = starPhoto_ ? PhotoLens { 0, .52f, 12.f } : PhotoLens { viewYaw() };
         guides_ = true;
     }
     shutter_ = false;
@@ -119,15 +130,15 @@ void Expedition::menu(Page next)
         sound_->setNight(0);
     }
     page_ = next;
-    if (next != Page::Photo) divePhoto_ = skyPhoto_ = false;
+    if (next != Page::Photo) divePhoto_ = skyPhoto_ = starPhoto_ = false;
     sound_->setOcean(underwater() || divePhoto_ ? dive_.zone : -1);
-    sound_->setSky(inSky() || skyPhoto_ || next == Page::Home ? 0 : -1);
-    sound_->setStory(
-        next == Page::Story || next == Page::Chapters || next == Page::Intermission);
-    sound_->setPaused(
-        page_ != Page::Play && page_ != Page::Home && page_ != Page::Chapters && page_ != Page::Story
-        && page_ != Page::Diving && page_ != Page::Chart && page_ != Page::Prologue && page_ != Page::Debrief
-        && (!inSky() || page_ == Page::SkyPause));
+    sound_->setSky(inSky() || skyPhoto_ ? 0 : -1);
+    sound_->setCosmos(inStars() || starPhoto_ || next == Page::Home ? 0 : -1);
+    sound_->setStory(next == Page::Story || next == Page::Chapters || next == Page::Intermission);
+    sound_->setPaused(page_ != Page::Play && page_ != Page::Home && page_ != Page::Chapters
+        && page_ != Page::Story && page_ != Page::Diving && page_ != Page::Chart && page_ != Page::Prologue
+        && page_ != Page::Debrief && (!inSky() || page_ == Page::SkyPause)
+        && (!inStars() || page_ == Page::StarPause));
 }
 
 void Expedition::notify(std::string message)
@@ -156,6 +167,25 @@ void Expedition::begin(Survival run)
 void Expedition::activate(Action action)
 {
     switch (action) {
+    case Action::StarHub:
+    case Action::StarDuo:
+    case Action::AtlasStars:
+    case Action::OpenWorld:
+    case Action::StarLaunch:
+    case Action::StarResume:
+    case Action::StarExit:
+    case Action::StarRetry:
+    case Action::StarFinish:
+    case Action::StartRally:
+    case Action::Workshop:
+    case Action::Enhance:
+    case Action::Crew:
+    case Action::Recruit:
+    case Action::MakeCourse:
+    case Action::RaceCourse:
+    case Action::GiveSuns:
+    case Action::KeepSuns:
+        return starAction(action);
     case Action::PostOffice:
     case Action::RunPost:
     case Action::RetryPost:
@@ -286,7 +316,7 @@ void Expedition::activate(Action action)
         shutter_ = true;
         break;
     case Action::ReturnGame:
-        menu(skyPhoto_ ? Page::Flight : divePhoto_ ? Page::Diving : Page::Play);
+        menu(starPhoto_ ? Page::StarPlay : skyPhoto_ ? Page::Flight : divePhoto_ ? Page::Diving : Page::Play);
         break;
     case Action::Wardrobe:
         menu(Page::Wardrobe);
@@ -405,6 +435,7 @@ void Expedition::activate(Action action)
 
 void Expedition::key(SDL_Keycode k, bool down)
 {
+    if (inStars() && k != SDLK_q && k != SDLK_F11 && k != SDLK_f && k != SDLK_m) return starInput(k, down);
     if (inSky() && k != SDLK_q && k != SDLK_F11 && k != SDLK_f && k != SDLK_m)
         return skyInput(k,down);
     if (underwater() && k != SDLK_q && k != SDLK_F11 && k != SDLK_f && k != SDLK_m)
@@ -415,6 +446,7 @@ void Expedition::key(SDL_Keycode k, bool down)
     if (down) {
         if (k == SDLK_q) {
             if (inSky() || skyPhoto_) saveSky();
+            if (inStars() || starPhoto_) saveStars();
             active_ = false;
             return;
         }
@@ -587,6 +619,7 @@ void Expedition::event(const SDL_Event& e)
 {
     if (e.type == SDL_QUIT) {
         if (inSky() || skyPhoto_) saveSky();
+        if (inStars() || starPhoto_) saveStars();
         active_ = false;
         return;
     }
@@ -598,6 +631,10 @@ void Expedition::event(const SDL_Event& e)
         } else
             classic_->event(e);
         return;
+    }
+    if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && page_ == Page::StarPlay) {
+        saveStars();
+        return menu(Page::StarPause);
     }
     if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && page_ == Page::Flight)
         return skyAction(Action::SkyPause);
@@ -631,6 +668,10 @@ void Expedition::event(const SDL_Event& e)
             lens_.adjust(-.007f * e.motion.xrel, .006f * e.motion.yrel, 0);
         if (e.type == SDL_MOUSEWHEEL) lens_.adjust(0, 0, -.5f * e.wheel.y);
         if (e.type == SDL_KEYDOWN && e.key.repeat) adjustLens(e.key.keysym.sym);
+    }
+    if(e.type==SDL_KEYDOWN && e.key.repeat && page_==Page::Maker){
+        auto key=e.key.keysym.sym;
+        if(key==SDLK_UP||key==SDLK_DOWN||key==SDLK_LEFT||key==SDLK_RIGHT)makerInput(key);
     }
     if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && !e.key.repeat)
         key(e.key.keysym.sym, e.type == SDL_KEYDOWN);
@@ -758,6 +799,11 @@ void Expedition::advance(double seconds)
     if (classic_) return classic_->advance(seconds);
     auto dt = float(seconds);
     clock_ += dt;
+    if (inStars()) {
+        if (page_ != Page::StarPause) time_ += dt;
+        if (page_ == Page::StarPlay) starStep(dt);
+        return;
+    }
     if (inSky()) {
         if (page_ != Page::SkyPause) time_ += dt;
         if (page_ == Page::Flight) skyStep(dt);

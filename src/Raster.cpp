@@ -53,7 +53,7 @@ Raster::Raster(Canvas& canvas)
 
 void Raster::setup(Vec3 from, Vec3 look, float fov)
 {
-    sky_ = false;
+    cosmos_ = sky_ = false;
     eye = from;
     aim = normalized(look - from);
     side = normalized(cross(aim, Up));
@@ -416,6 +416,203 @@ void Raster::beginSky(Vec3 from, Vec3 look, float fov, float night, float sunfal
     }
 }
 
+namespace {
+// The nebula and moons share the same light across an orbit. Build these once
+// per visit, then animate the nearby starlight and meteor trails separately.
+struct Galaxy {
+    Color cloud, veil, planet, rim;
+};
+constexpr Galaxy galaxies[] {
+    { 0x4357f5, 0xe658b4, 0xff9768, 0x57e4f7 },
+    { 0x6c48e8, 0xe94b89, 0x8be2de, 0xffc862 },
+    { 0x2050ee, 0x27cbeb, 0xb68aff, 0xa0f3ff },
+    { 0x0561bb, 0x19deb4, 0xff88bc, 0x49f6c9 },
+    { 0x97315b, 0xf46951, 0xfbd994, 0xff8673 },
+    { 0x6d36d2, 0xee68fd, 0x74c4ff, 0xeda2ff }
+};
+
+struct SkyNoise {
+    std::array<float, 128 * 128> field;
+    Uint32 seed = 323711;
+    float random()
+    {
+        seed = 1664525u * seed + 1013904223u;
+        return (seed >> 8) * (1.f / 16777216);
+    }
+    SkyNoise()
+    {
+        for (float& value : field) value = random() - .5f;
+    }
+    float noise(float x, float y) const
+    {
+        int i = int(std::floor(x)), j = int(std::floor(y));
+        auto smooth = [](float u) { return u * u * (3 - 2 * u); };
+        float u = smooth(x - i), v = smooth(y - j);
+        auto row = [&](int k) {
+            auto p = &field[(k & 127) * 128];
+            return p[i & 127] * (1 - u) + p[(i + 1) & 127] * u;
+        };
+        return row(j) * (1 - v) + row(j + 1) * v;
+    }
+    float dust(float x, float y) const
+    {
+        float value = 0, gain = 1;
+        for (int i = 0; i < 6; ++i) {
+            value += noise(x, y) * gain;
+            float u = 1.64f * x - 1.23f * y;
+            y = 1.23f * x + 1.64f * y;
+            x = u;
+            gain *= .56f;
+        }
+        return value;
+    }
+};
+}
+
+void Raster::starfield(int world)
+{
+    SkyNoise sky;
+    const auto& g = galaxies[world];
+    Vec3 blue = channels(g.cloud), rose = channels(g.veil);
+    stars_.resize(Width * Height);
+    // Dust gathers on the turbulent edges of two overlapping spiral arms.
+    // Evaluate the field at half resolution, leaving stars and rings crisp.
+    constexpr int w = Width / 2 + 1, h = Height / 2 + 1;
+    std::vector<Vec3> nebula(w * h);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            float u = x * .007f + world * 9.1f, v = y * .007f;
+            float curl = sky.dust(u, v);
+            float eddy = sky.dust(u * 1.63f + .8f * curl, v * 2.61f - .61f * curl);
+            float plume = sky.dust(u * 3 + curl, v * 6 + 1.1f * eddy);
+            float band = v + x * .0026f + .48f * curl - 2.53f;
+            float density = 1 / (1 + 3.3f * band * band);
+            float haze = density * clamp01(.68f + .39f * eddy + .3f * plume);
+            float flame = clamp01(.35f + .57f * curl + .26f * plume);
+            float ribbon = 1 / (1 + square(8 * (band + eddy * .39f)));
+            float shape = .5f + .5f * std::sin(u * 2.4f + v + .97f * curl);
+            Vec3 tint = blue + (rose - blue) * shape;
+            Vec3 light = tint * ((.56f * haze + .48f * ribbon * flame) * (.97f + .27f * eddy));
+            light += Vec3 { 88, 100, 136 } * (ribbon * flame * flame);
+            nebula[y * w + x] = Vec3 { 6, 7, 31 } + blue * (.086f + .14f * flame) + light;
+        }
+    }
+    for (int y = 0; y < Height; ++y) {
+        const auto* row = nebula.data() + y / 2 * w;
+        for (int x = 0; x < Width; ++x) {
+            int left = x / 2, right = left + x % 2, next = (y % 2) * w;
+            auto hue = (row[left] + row[right] + row[left + next] + row[right + next]) * .25f;
+            stars_[y * Width + x] = rgba(rgb(hue));
+        }
+    }
+    auto add = [&](int x, int y, Vec3 c) {
+        auto& pixel = stars_[y * Width + x];
+        pixel = rgba(rgb(channels(pixel) + c));
+    };
+    for (int i = 0; i < 2980; ++i) {
+        int x = 11 + int(sky.random() * (Width - 22)), y = 11 + int(sky.random() * (Height - 22));
+        float shine = square(sky.random());
+        Vec3 tint = i % 7 ? Vec3 { 169, 210, 255 } : Vec3 { 255, 194, 138 };
+        if (i % 11) {
+            add(x, y, tint * (.08f + .62f * shine));
+        } else {
+            bool big = !(i % 77);
+            for (int j = -10; j <= 10; ++j) {
+                for (int k = -10; k <= 10; ++k) {
+                    float falloff = 1 / (1 + .31f * (j * j + k * k));
+                    if (big && (!k || !j)) falloff += .56f / (1 + .056f * (j * j + k * k));
+                    add(x + k, y + j, tint * (big ? falloff : falloff * falloff * (.38f + .7f * shine)));
+                }
+            }
+        }
+    }
+
+    // Orthographic projection of the far moons and the gas giant. The
+    // near arc crosses the lit surface and the globe eclipses the far arc.
+    auto moon = [&](int cx, int cy, int radius, Color color, bool rings) {
+        Vec3 hue = channels(color);
+        for (int y = std::max(0, cy - radius * 2); y < std::min(Height, cy + radius * 2); ++y) {
+            for (int x = std::max(0, cx - radius * 3); x < std::min(Width, cx + radius * 3); ++x) {
+                float u = (x - cx) / float(radius), v = (y - cy) / float(radius);
+                float s = .94f * u - .341f * v, t = .341f * u + .94f * v;
+                float d2 = u * u + v * v;
+                auto& pixel = stars_[y * Width + x];
+                Vec3 col = channels(pixel);
+                if (d2 <= 1) {
+                    float z = std::sqrt(1 - d2);
+                    float day = clamp01(.51f - .70f * u - .76f * v + z * .13f);
+                    float latitude = t - .23f * z + sky.noise(s * 5, t * 7) * .044f;
+                    float cloud = rings ? sky.noise(s * .83f, latitude * 19) + .45f * sky.noise(s * 2, latitude * 46)
+                                         : sky.dust(s * 3, t * 3);
+                    float stripe = clamp01(.49f + .96f * cloud + .15f * latitude);
+                    float rim = square(1 - z);
+                    col = Vec3 { 37, 20, 83 } * (1 - day)
+                        + (hue * (.67f + .27f * stripe) + Vec3 { 46, 79, 94 } * stripe) * day
+                        + Vec3 { 70, 99, 169 } * (rim * (.5f + day));
+                } else {
+                    float edge = d2 - 1;
+                    col += hue * (.34f / (1 + edge * 9) + .26f / (1 + edge * 48));
+                }
+                if (rings && (d2 > 1 || t > 0)) {
+                    float r = std::sqrt(s * s + 18 * t * t);
+                    if (r > 1.32f && r < 2.12f && (r < 1.77f || r > 1.84f)) {
+                        float fade = clamp01(60 * std::min(r - 1.32f, 2.12f - r));
+                        float dust = .68f + .17f * std::cos(31 * r) + .10f * std::cos(89 * r);
+                        if (r > 1.95f) dust *= .53f;
+                        col += (hue * .45f + Vec3 { 154, 166, 196 } - col) * (fade * dust);
+                    }
+                }
+                pixel = rgba(rgb(col));
+            }
+        }
+    };
+    moon(192, 265, 41, 0x8eaaff, false);
+    moon(1236, 154, 69, g.planet, true);
+    moon(1352, 219, 16, 0xc6cfff, false);
+    starfieldWorld_ = world;
+}
+
+void Raster::beginCosmos(Vec3 from, Vec3 look, float fov, int world, float time)
+{
+    setup(from, look, fov);
+    sky_ = cosmos_ = true;
+    ocean_ = -1;
+    darkness = dusk = 0;
+    world = std::clamp(world, 0, int(std::size(galaxies)) - 1);
+    if (starfieldWorld_ != world) starfield(world);
+    std::copy(stars_.begin(), stars_.end(), pixels_.begin());
+    horizon = galaxies[world].rim;
+    mist_ = channels(horizon);
+    sun_ = normalized(up * .74f + Up * .53f - side * .68f - aim * .29f);
+    if (sun_.y < .24f) sun_ = normalized({ -.61f, .89f, .37f });
+    for (int i = 1; i < 53; ++i) {
+        float x = std::fmod(i * 397.7f, float(Width));
+        float y = std::fmod(i * 501.4f + std::sin(i * 1.62f) * 211.f, float(Height));
+        if (std::hypot(x - 1236, y - 154) < 90 || std::hypot(x - 192, y - 265) < 50) continue;
+        float gleam = .52f + .47f * std::sin(1.45f * time + i);
+        auto ray = aim + (side * (x - Width * .5f) - up * (y - Height * .5f)) / focus_;
+        sparkle(eye + ray * 80, i % 5 ? 0xadebff : Gold, (11 + 11 * gleam) * 80 / focus_, int(189 * gleam), true);
+    }
+    // A short shower of streaks. Deposit subpixel weights for smooth motion.
+    for (int i = 0; i < 4; ++i) {
+        float phase = std::fmod(time * .19f + i * .273f, 1.f);
+        if (phase < 0 || phase > .34f) continue;
+        float x = 301 + 409 * i - phase * 1530, y = 24 + 39 * (i % 3) + phase * 681;
+        float fade = std::sin(phase * Pi / .34f);
+        for (int k = 0; k < 142; ++k) {
+            int u = int(x + k);
+            float h = y - k * .445f;
+            int v = int(h);
+            if (u < 0 || u >= Width || h < 1 || v > Height - 3) continue;
+            for (int j = -1; j <= 2; ++j) {
+                auto& pixel = pixels_[(v + j) * Width + u];
+                float gain = fade * square(1 - k / 142.f) * clamp01(1 - .62f * std::abs(v + j - h));
+                pixel = rgba(rgb(channels(pixel) + Vec3 { 153, 215, 255 } * gain));
+            }
+        }
+    }
+}
+
 void Raster::beginOcean(Vec3 from, Vec3 look, float fov, int zone, float time)
 {
     setup(from, look, fov);
@@ -580,6 +777,11 @@ Vec3 Raster::lightSurface(Color base, Vec3 n, Vec3 p, float emission, float dept
         Vec3 water = mist_ + (channels(waters[ocean_].surface) - mist_) * (.35f * high);
         surface.x *= 1 - .5f * fog;
         return surface + (water - surface) * fog;
+    }
+    if (cosmos_) {
+        // A coloured grazing reflection on the unlit limb of the globe.
+        float grazing = 1 - clamp01(dot(n, normalized(eye - p)));
+        return surface + mist_ * (square(grazing) * (.21f + .29f * (1 - diffuse)) * (1 - emission));
     }
     if (sky_) {
         // Keep the silhouettes of other islands readable across the archipelago.
@@ -879,8 +1081,10 @@ Uint32 smoothStep(const Uint32* pixel)
 }
 }
 
-void Raster::resolve()
+void Raster::resolve(bool split)
 {
+    const int firstColumn = split ? GridWidth / 4 - 2 : 0;
+    const int lastColumn = GridWidth - firstColumn;
     // Project visible surfaces onto a world-aligned grid perpendicular to
     // the sunlight. Each column remembers the highest light blocker. Snapping
     // to whole texels keeps this shadow field stable through camera turns.
@@ -955,11 +1159,15 @@ void Raster::resolve()
         return fog * height * (9 + light * spread + 89 * square(1 - spread)) * (1 - .45f * darkness);
     };
 
+    // Angular distance from each sky ray to the planet's actual silhouette.
+    // This follows the horizon during an orbit, including off-centre views.
+    Vec3 centre = normalized(-eye);
+    float limb = std::sqrt(clamp01(1 - 144.f / std::max(144.f, dot(eye, eye))));
     // Use opposite pairs of reciprocal-depth samples. Planes give zero
     // curvature, while a nearby tree trunk meeting the ground occludes light.
     // Evaluate this low-frequency lighting at one third of frame resolution.
     for (int y = 0; y < GridHeight; ++y) {
-        for (int x = 0; x < GridWidth; ++x) {
+        for (int x = firstColumn; x < lastColumn; ++x) {
             int i = (3 * y + 1) * Width + 3 * x + 1;
             const float* z = &depth_[i];
             float center = *z, occlusion = 0;
@@ -1013,10 +1221,15 @@ void Raster::resolve()
                     energy += 21 * foam * gain;
                 }
             }
+            if (cosmos_ && center == 0) {
+                auto ray = aim + (side * (3 * x + 1 - Width / 2) - up * (3 * y + 1 - Height / 2)) / focus_;
+                float gap = std::max(0.f, limb - dot(centre, normalized(ray)));
+                energy += 91 / (1 + square(gap * 165)) + 31 / (1 + square(gap * 26));
+            }
             ambient_[y * GridWidth + x] = { intensity, energy };
         }
     }
-    const Vec3 glow = ocean_ >= 0 ? waters[ocean_].shaft
+    const Vec3 glow = cosmos_ ? mist_ / 255.f : ocean_ >= 0 ? waters[ocean_].shaft
                                  : Vec3 { 1 - darkness * .45f, .77f, .39f + darkness * .61f };
     // Filter the light grid independently of fine surface geometry.
     std::array<float, Width> values, blooms;
@@ -1056,30 +1269,39 @@ void Raster::resolve()
             return 0xff000000 | rgb(source - tint * shade + glow * blooms[x]);
         };
         if (y == 0 || y == Height - 1) {
-            for (int x = 0; x < Width; ++x)
+            for (int x = split ? Width / 4 : 0; x < (split ? 3 * Width / 4 : Width); ++x)
                 dst[x] = grade(src[x], x);
             continue;
         }
         dst[0] = grade(src[0], 0);
         dst[Width - 1] = grade(src[Width - 1], Width - 1);
-        for (int x = 1; x < Width - 1; ++x)
+        for (int x = split ? Width / 4 : 1; x < (split ? 3 * Width / 4 : Width - 1); ++x)
             dst[x] = grade(smoothStep(src + x), x);
     }
 }
 
-void Raster::finish()
+void Raster::finish(int half)
 {
-    resolve();
-    if (SDL_UpdateTexture(frame_.get(), nullptr, resolved_.data(), Width * sizeof(Uint32)) != 0)
+    const bool split = half == 1 || half == 2;
+    resolve(split);
+    const SDL_Rect crop { Width / 4, 0, Width / 2, Height };
+    const SDL_Rect viewport { half == 1 ? 0 : Width / 2, 0, Width / 2, Height };
+    int offset = split ? viewport.x - crop.x : 0;
+    if (SDL_UpdateTexture(frame_.get(), split ? &crop : nullptr, resolved_.data() + (split ? crop.x : 0),
+            Width * sizeof(Uint32)) != 0)
         throw std::runtime_error(SDL_GetError());
-    canvas_.blit(frame_.get(), { 0, 0, ScreenW, ScreenH });
+    if (split) canvas_.clip(&viewport);
+    canvas_.blit(frame_.get(), { offset, 0, ScreenW, ScreenH });
     for (const auto& s : glows_) {
         auto pos = project(s.p);
         if (pos.z <= 0 || pos.x < 0 || pos.y < 0 || pos.x >= Width || pos.y >= Height) continue;
         if (depth_[int(pos.y) * Width + int(pos.x)] > pos.z * (1 + 1.3f * pos.z)) continue;
         int size = std::clamp(int(s.radius * pos.z * focus_), 2, 320);
-        canvas_.glow(int(pos.x), int(pos.y), size, s.color, s.brightness);
-        if (s.star) canvas_.sparkle(int(pos.x), int(pos.y), std::max(2, size / 5), s.color);
+        int x = int(pos.x) + offset;
+        if (split && (x + size < viewport.x || x - size >= viewport.x + viewport.w)) continue;
+        canvas_.glow(x, int(pos.y), size, s.color, s.brightness);
+        if (s.star) canvas_.sparkle(x, int(pos.y), std::max(2, size / 5), s.color);
     }
+    if (split) canvas_.clip(nullptr);
 }
 } // namespace snakecraft::wild

@@ -1,9 +1,10 @@
-# Snakecraft · Skyhold
+# Snakecraft · Starcoil
 
-Postmaster Reed found a letter in the chimney. Inside were eight tiny keys, one for each neighbour lost in the storm. Spread your wings and bring them home.
+Atlas, the last star ray, swallowed six suns to hide them from mechanical hunters. Only the 18 cubs scattered across the planets know how to bring the light home. Take a friend or fly solo. Each rescue adds four links to your snake.
 
-![A winged snake and a dragon above the rooftops of Skyhold](docs/survival-title.png)
+![Snakecraft Starcoil above a miniature planet](docs/survival-title.png)
 
+- **Starcoil** · Loop around six spherical worlds, rescue the cubs and free Atlas. Share a keyboard in split-screen co-op or compete for the high score in Star Rally.
 - **Skyhold** · Fly between ten islands, rebuild a town and break the dragon’s iron crown. Defend your home against endless waves in Dawn Patrol.
 - **Tidebound** · Play the three-dive story, hunt for pearls at your own pace in Free Swim or race a hungry shark in Riptide.
 - **Whalesong** · Lead Nori, a lost skywhale, through five chapters. Play back the songs you hear and choose a route for the last flight.
@@ -35,7 +36,69 @@ cmake --build build --parallel
 
 Keep the adjacent `assets` directory with the Linux executable. The desktop edition includes its own font, a synthesized stereo soundtrack and sound effects. If there is no audio device, play continues silently.
 
+## Bring back the suns
+
+Choose **Starcoil** → **Story** → **Petalhome**. Use the arrow keys to navigate menus and **Enter** to select. Press **2** in the Starcoil hub or planet atlas to switch between one and two players.
+
+![A snake approaching a nest on the curved surface of Petalhome](docs/starcoil-play.png)
+
+### Your first rescue
+
+1. Hold **E** to steer towards the selected nest. Pick up the star along the way. It absorbs a hit, and extra stars restore hearts while the shield is charged.
+2. Hold **Space** when you get close. Your snake curls around the nest. Keep holding until the loop closes and the cub escapes.
+3. Rescue all three cubs to find the guardian. Close a loop around each of its three locks. Keep holding **Space** when the loop pauses and tap **X** to release the lock.
+
+A pulse shields you from meteors and shock waves and stuns nearby hunters. If your pulse is recharging, stay coiled until it’s ready. Closing a loop restores a heart and resets your pulse.
+
+![A guardian encounter in Starcoil](docs/starcoil-guardian.png)
+
+### Share the keyboard
+
+| Action | Player 1 | Player 2 |
+| --- | --- | --- |
+| Turn | A / D | Left / Right |
+| Speed up or brake | W / S | Up / Down |
+| Follow target | Hold E | Hold period (.) |
+| Close a loop | Hold Space | Hold slash (/) |
+| Pulse | X | Comma (,) |
+| Switch target | Tab | Enter |
+
+In co-op, each player has a camera and can take a different route. If your teammate goes down, steer close to speed up their recovery. You lose the attempt if both snakes go down together. **Esc** or **P** pauses or goes back. **H** opens photo mode in solo play.
+
+![Two players exploring the same planet in split screen](docs/starcoil-duo.png)
+
+### Choose your route and crew
+
+Free Petalhome’s guardian to open four more planets in any order. Once you’ve cleared all five, travel to Nightbloom. Each planet adds a companion to **Crew**. Choose one to bring along on your next trip.
+
+![The Starcoil planet atlas](docs/starcoil-atlas.png)
+
+| Planet | What to watch for | Companion gift |
+| --- | --- | --- |
+| Petalhome | Learn to coil while dodging the first hunter | Pip adds a heart |
+| Honeycomb | Nests drift until a snake starts a loop | Nectar doubles the stardust from stars |
+| Snowbell | Ice makes braking take longer | Floe extends your pulse shield |
+| Prism Deep | Changing tides push you between loops | Pearl pulls in distant stars |
+| Emberforge | Time a pulse to block solar flares | Flint shortens the pulse cooldown |
+| Nightbloom | Moving nests, tides and flares all return | Luna speeds up loops |
+
+Take the stardust you earn from stars, rescues and locks to the **Workshop**. Upgrade health, pulse recharge, coiling speed or travel speed. Each has three ranks costing 5, 10 and 15 stardust. Finish the story to choose an ending and unlock **Eclipse**. Return to a cleared planet to play a remix with new nest positions.
+
+### Play Star Rally
+
+Race for 90 seconds, solo or against a friend. Stars give 10 points. A closed loop scores 100 points, or 150 if you’re carrying a star charge. In a duel, pulse near your rival to interrupt their loop. A well-timed pulse also protects your own. Both players race with the same base abilities.
+
+### Design a race in Planet Maker
+
+Choose **Planet Maker** in the Starcoil hub to build a three-nest time trial. Press **1–6** to pick a planet, **Tab** to select a nest, the **arrow keys** to rotate the globe and **Space** to set its location. The green flag marks the starting point. Keep the cursor clear of the start and other nests. Press **Enter** to race. Use your pulse for a speed boost between loops.
+
+![Editing a Nightbloom time trial](docs/starcoil-maker.png)
+
+Press **C** to copy the course code and **V** to load one from the clipboard. For example, try `6-AC-JF-SJ`. Your latest route and separate solo and co-op records live in `~/.snakecraft/planet-maker.txt`. Changing the course resets these times. Copy the code before switching if you want to revisit a layout.
+
 ## Fly through Skyhold
+
+Postmaster Reed found a letter in the chimney. Inside were eight tiny keys, one for each neighbour lost in the storm. Spread your wings and bring them home.
 
 Choose **Skyhold** → **Start journey** and read Reed’s letter. Hold **E** to fly to Blossom Reach. Follow the five rings to rescue Juniper. Each ring gives you ten seconds to reach the next one and recharges your dash. You can also open the map and tackle the eight rescues in any order.
 
@@ -249,6 +312,7 @@ Open **Wardrobe** on the title or pause screen. Use **A / D** or click a swatch 
 | Aurora | Finish all three Sky Rush courses |
 | Moonfin | Finish either route through Bellhaven |
 | Stormheart | Save the dragon of Tempest Keep in Skyhold |
+| Eclipse | Free the guardian of Nightbloom in Starcoil |
 
 ![Preview of Aurora’s turquoise scales, purple scarf and winged tiara](docs/aurora-outfit.png)
 
@@ -337,13 +401,15 @@ Both editions support `--seed 1770` for repeatable runs on the same build.
 
 ## Saves and preferences
 
+**Starcoil** records rescues, guardian locks, stardust, Workshop upgrades, your companion, endings and the best Star Rally score in `~/.snakecraft/starcoil.txt`. Solo and co-op share campaign progress. Your existing Snakecraft 7.0 saves stay in their original files.
+
 **Skyhold** automatically records rescues, trial progress, materials, buildings, chests, endings and the Dawn Patrol high score in `~/.snakecraft/skyhold.txt`. Your next journey starts at home. Patrol boosts last for one run. Sky Post keeps your fastest times in `~/.snakecraft/skypost.txt`.
 
 **Tidebound** saves pearls as you find them. Dive completions save chapter unlocks, route times and endings. Riptide saves high scores when time runs out. These records and Tavi’s companion setting live in `~/.snakecraft/tidebound.txt`. Restarting a dive keeps your discoveries.
 
 **Whalesong** saves unlocked chapters, letters, gold stars, both endings and your companion preference in `~/.snakecraft/whalesong.txt`. Progress saves at chapter milestones. Returning to a chapter starts its opening scene. Whalesong keeps the Survival slot, achievements and Sky Rush records separate.
 
-**Survival** uses a manual save slot at `~/.snakecraft/survival.txt`. Press **F5** before quitting, then choose **Continue Survival** when you return. Loading starts with the clock stopped until you move. The save includes your snake, supplies, campfires, stars, enemies, town visits, quests, coins, XP, upgrades and evolution. These carry into endless play. Starting a new run resets them. Skyhold loads Survival saves from 2.0, 2.1, 3.0, 4.0, 5.0 and 6.0. Older runs that only recorded the fruit total receive credit at the regular apple rate. Saving again writes the 4.0 format, including the dash, fruit chain and frenzy timers. Copy your old save before using **F5** if you plan to play that run in an earlier release. The best score, outfit unlocks and settings live in `~/.snakecraft/survival-settings.txt`.
+**Survival** uses a manual save slot at `~/.snakecraft/survival.txt`. Press **F5** before quitting, then choose **Continue Survival** when you return. Loading starts with the clock stopped until you move. The save includes your snake, supplies, campfires, stars, enemies, town visits, quests, coins, XP, upgrades and evolution. These carry into endless play. Starting a new run resets them. Starcoil loads Survival saves from 2.0, 2.1, 3.0, 4.0, 5.0, 6.0 and 7.0. Older runs that only recorded the fruit total receive credit at the regular apple rate. Saving again writes the 4.0 format, including the dash, fruit chain and frenzy timers. Copy your old save before using **F5** if you plan to play that run in an earlier release. The best score, outfit unlocks and settings live in `~/.snakecraft/survival-settings.txt`.
 
 **Sky Rush** saves your personal best, gate times and up to ten minutes of ghost positions locally in `~/.snakecraft/sky-rush-1.txt`, `sky-rush-2.txt` and `sky-rush-3.txt`. Racing leaves your Survival slot alone. **F5** and **F9** are disabled during races.
 
@@ -357,11 +423,13 @@ Version 1 Classic saves load with defaults for fields the previous format omitte
 ctest --test-dir build --output-on-failure
 ```
 
+Starcoil tests cover movement around a sphere, solo and two-player rescues, guardian locks, reviving a teammate, upgrades, Star Rally and saved progress.
+
 Skyhold tests cover flight, all six buildings, treasure tracking, rescues in different orders, both endings, Dawn Patrol and damaged saves.
 
 Tidebound tests cover all nine pearls, both endings, air and sonar, Riptide charges and scoring, photo export and preservation of Survival and Whalesong saves. The Whalesong tests follow both routes, check pause and replay, verify musical input and make sure the campaign preserves an existing Survival save. One test steers through all three settlements, completes the gate quest, evolves, upgrades Pulse, defeats the King Cobra and ascends using earned XP. Another hatches Nova and checks that she collects distant fruit. The simulation tests cover terrain, movement, jumping, hunger, crafting, wolf encounters, victory, endless play and save recovery. Desktop tests use SDL’s dummy video and audio drivers and temporary data to check menus, camera controls, gameplay, focus loss, outfit selection, reloading and the pixels of exported photos. Sky Rush tests drive all three courses, check medals, reload personal bests, toggle the ghost and unlock the Aurora outfit. Tests also cover dash collisions, fruit chains, save migration and damaged replay files. Classic has its own simulation and desktop tests.
 
-Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Skyhold scenes include `sky`, `flight`, `isles`, `town`, `dragon`, `sky-photo`, `patrol`, `post` and `mail`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
+Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Starcoil scenes include `starcoil`, `planets`, `planet`, `star-intro`, `restored`, `duo`, `guardian`, `rally`, `crew`, `workshop` and `maker`. Skyhold scenes include `sky`, `flight`, `isles`, `town`, `dragon`, `sky-photo`, `patrol`, `post` and `mail`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
 
 ```sh
 SDL_VIDEODRIVER=dummy ./build/Snakecraft.app/Contents/MacOS/Snakecraft --scene title --screenshot build/title.png
@@ -369,4 +437,4 @@ SDL_VIDEODRIVER=dummy ./build/Snakecraft.app/Contents/MacOS/Snakecraft --scene t
 
 ## Artwork and licenses
 
-The [floating islands](src/Archipelago.cpp), [Skyhold buildings](src/SkyTown.cpp), [dragons and raiders](src/SkyBeasts.cpp), [reef, shipwreck and underwater city](src/Reef.cpp), [marine life](src/SeaLife.cpp), [skywhales](src/Skywhale.cpp), [story scenes](src/StoryWorld.cpp), [island](src/Island.cpp), [towns and their residents](src/Settlements.cpp), [enemies](src/Creatures.cpp) and [evolutions](src/Evolution.cpp) are built from meshes and drawn with a [software renderer](src/Raster.cpp). The renderer smooths edges and lights the snake’s scales, with soft shadows under trees and light spilling from the [gates](src/FlightFX.cpp). Look for [sunshowers and rainbows](src/Weather.cpp) in the afternoon. The [Classic title illustration](docs/title-art.md) was generated for Snakecraft. The logo, [sprite artwork](src/Sprites.hpp), terrain, effects and [music](src/Audio.cpp) are drawn or synthesized by the game. The bundled [Jersey 10](https://github.com/google/fonts/tree/main/ofl/jersey10) font by Sarah Cadigan-Fried is distributed under the [SIL Open Font License](assets/OFL.txt). The game code is [MIT licensed](LICENSE).
+The [planets](src/Planets.cpp), [Starcoil creatures](src/StarBeasts.cpp), [floating islands](src/Archipelago.cpp), [Skyhold buildings](src/SkyTown.cpp), [dragons and raiders](src/SkyBeasts.cpp), [reef, shipwreck and underwater city](src/Reef.cpp), [marine life](src/SeaLife.cpp), [skywhales](src/Skywhale.cpp), [story scenes](src/StoryWorld.cpp), [island](src/Island.cpp), [towns and their residents](src/Settlements.cpp), [enemies](src/Creatures.cpp) and [evolutions](src/Evolution.cpp) are built from meshes and drawn with a [software renderer](src/Raster.cpp). The renderer smooths edges and lights the snake’s scales, with soft shadows under trees and light spilling from the [gates](src/FlightFX.cpp). Look for [sunshowers and rainbows](src/Weather.cpp) in the afternoon. The [Classic title illustration](docs/title-art.md) was generated for Snakecraft. The logo, [sprite artwork](src/Sprites.hpp), terrain, effects and [music](src/Audio.cpp) are drawn or synthesized by the game. The bundled [Jersey 10](https://github.com/google/fonts/tree/main/ofl/jersey10) font by Sarah Cadigan-Fried is distributed under the [SIL Open Font License](assets/OFL.txt). The game code is [MIT licensed](LICENSE).
