@@ -194,6 +194,7 @@ void play(Player player, const fs::path& dir)
     player.tap(SDLK_DOWN);
     player.tap(SDLK_RETURN);
     player.page(Page::Wardrobe, "open wardrobe after racing");
+    player.tap(SDLK_LEFT); // Solstice
     player.tap(SDLK_LEFT); // Eclipse
     player.tap(SDLK_LEFT); // Stormheart
     player.tap(SDLK_LEFT); // Moonfin

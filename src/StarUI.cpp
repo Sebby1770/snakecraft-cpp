@@ -5,47 +5,79 @@
 
 namespace snakecraft::wild {
 namespace {
-using enum Align;
-std::string number(int n)
-{
-    return std::to_string(n);
-}
-std::string raceSeconds(float seconds)
-{
-    if (!seconds) return "--";
-    int centis = int(std::round(std::min(seconds, 1000000.f) * 100));
-    return number(centis / 100) + "." + (centis % 100 < 10 ? "0" : "") + number(centis % 100) + " s";
-}
-constexpr Color Rose = 0xff92d6;
-struct Chapter {
-    const char *title, *first, *second, *message, *hazard;
-};
-constexpr Chapter stories[] {
-    { "A sky without morning",
-        "Pip counted six suns last night. Then the great ray Atlas swallowed every one.",
-        "This morning, a little sun is beating inside Pip's chest. The hunters can hear it.",
-        "Pip presses an ear to the ground. Five more heartbeats answer.", "Follow the stars to each nest" },
-    { "A spoonful of daylight", "Nectar used to seal a drop of summer in every jar of honey.",
-        "Three jars are humming on the wind. Catch them before the hunters do.",
-        "Nectar holds out a teaspoon. For one second, you can taste July.", "Chase the drifting nests" },
-    { "Under the listening ice", "Floe has scratched a map into the lake. Every line ends at a black dot.",
-        "Look through the ice. Those dots are hunters, waiting for the light to return.",
-        "The cracks in the lake spell a name. Atlas was trying to warn us.", "Brake early on the ice" },
-    { "The tide turns twice", "Pearl's mother tied a bell to each cradle so she could find it at high tide.",
-        "The bells are still ringing, but something else is ringing back.",
-        "Pearl taps a broken hunter shell. It echoes the same three notes.", "Cross the shifting currents" },
-    { "The furnace keeper", "Flint built the hunters to gather the last sparks of dying stars.",
-        "They learned that it was easier to take the light from living ones.",
-        "Flint melts down the first hunter and makes a key for you.", "Pulse before a solar flare" },
-    { "The sixth heartbeat", "Luna opens a wing. A tiny sun rolls into your coils like a warm marble.",
-        "Atlas swallowed the suns to hide them. Now the hunters have chained her here.",
-        "At last the great ray closes her eyes. You can feel all six suns breathing.",
-        "Watch for tides, drifting nests and flares" }
-};
-constexpr const char* craft[] { "Heartwood", "Pulse core", "Silk scales", "Solar fins" };
-constexpr const char* benefit[] { "Add one heart to each snake", "Recharge your pulse faster",
-    "Close each loop faster", "Increase cruising and boost speeds" };
-constexpr Sprite glyphs[] { Sprite::Heart, Sprite::Shield, Sprite::Body, Sprite::Star };
+    using enum Align;
+    std::string number(int n)
+    {
+        return std::to_string(n);
+    }
+    std::string raceSeconds(float seconds)
+    {
+        if (!seconds) return "--";
+        int centis = int(std::round(std::min(seconds, 1000000.f) * 100));
+        return number(centis / 100) + "." + (centis % 100 < 10 ? "0" : "") + number(centis % 100) + " s";
+    }
+    constexpr Color Rose = 0xff92d6;
+    struct Chapter {
+        const char *title, *first, *second, *message, *hazard;
+    };
+    constexpr Chapter stories[] {
+        { "A sky without morning",
+            "Pip counted six suns last night. Then the great ray Atlas swallowed every one.",
+            "This morning, a little sun is beating inside Pip's chest. The hunters can hear it.",
+            "Pip presses an ear to the ground. Five more heartbeats answer.",
+            "Follow the stars to each nest" },
+        { "A spoonful of daylight", "Nectar used to seal a drop of summer in every jar of honey.",
+            "Three jars are humming on the wind. Catch them before the hunters do.",
+            "Nectar holds out a teaspoon. For one second, you can taste July.", "Chase the drifting nests" },
+        { "Under the listening ice",
+            "Floe has scratched a map into the lake. Every line ends at a black dot.",
+            "Look through the ice. Those dots are hunters, waiting for the light to return.",
+            "The cracks in the lake spell a name. Atlas was trying to warn us.", "Brake early on the ice" },
+        { "The tide turns twice",
+            "Pearl's mother tied a bell to each cradle so she could find it at high tide.",
+            "The bells are still ringing, but something else is ringing back.",
+            "Pearl taps a broken hunter shell. It echoes the same three notes.",
+            "Cross the shifting currents" },
+        { "The furnace keeper", "Flint built the hunters to gather the last sparks of dying stars.",
+            "They learned that it was easier to take the light from living ones.",
+            "Flint melts down the first hunter and makes a key for you.", "Pulse before a solar flare" },
+        { "The sixth heartbeat", "Luna opens a wing. A tiny sun rolls into your coils like a warm marble.",
+            "Atlas swallowed the suns to hide them. Now the hunters have chained her here.",
+            "At last the great ray closes her eyes. You can feel all six suns breathing.",
+            "Watch for tides, drifting nests and flares" },
+        { "The lighthouse in the sand",
+            "A brass key lands at Fenn's feet. Sand is spilling out of its keyhole.",
+            "Above the dunes, the lighthouse of Everdawn drifts past without its island.",
+            "Fenn digs up a door. A whole ocean is knocking on the other side.",
+            "Carry a star to surf the dunes" },
+        { "A bottle of fog",
+            "Wick keeps a jar for each lost traveller. Tonight all the lights have gone out.",
+            "A distant lighthouse blinks six times. The fireflies blink back.",
+            "Wick lets the fireflies go. In the sky they draw the shape of a key.",
+            "Pulse to draw in fireflies" },
+        { "One minute missing", "Every hour, Cog climbs the clock tower and winds it back one minute.",
+            "That was the minute the hunters came. Cog is still trying to stop them.",
+            "Cog puts the minute in your pocket. You hear six little ticks.",
+            "Pulse to stop the spinning nests" },
+        { "An island adrift",
+            "Nimbus throws down a rope. The other end is tied to a small, terrified island.",
+            "Its lighthouse is missing. Its roots are tangled in the hunters' chains.",
+            "Nimbus hauls in the rope. A great wing rises from beneath the island.",
+            "Pulse to ride the wind" },
+        { "The keeper's promise",
+            "Zip remembers Sol, the ray who carried the lighthouse through every storm.",
+            "The hunters chained her to the island. She pulled the whole thing into the sky.",
+            "Zip whispers the old promise. No one flies home alone.", "Brake or pulse to ground lightning" },
+        { "The last light on the pier",
+            "Halo fits the key in the lighthouse door. Inside, a wing beats against the glass.",
+            "Sol has carried this light for a thousand years. Today she needs you to carry it.",
+            "The last lock falls into the sea.", "Ride the wind and shield against lightning" }
+    };
+    static_assert(std::size(stories) == Planets.size());
+    constexpr const char* craft[] { "Heartwood", "Pulse core", "Silk scales", "Solar fins" };
+    constexpr const char* benefit[] { "Add one heart to each snake", "Recharge your pulse faster",
+        "Close each loop faster", "Increase cruising and boost speeds" };
+    constexpr Sprite glyphs[] { Sprite::Heart, Sprite::Shield, Sprite::Body, Sprite::Star };
 }
 
 void Expedition::saveStars()
@@ -55,42 +87,65 @@ void Expedition::saveStars()
     if (!starCorrupt_) starError_ = !starBook_.save(data_);
 }
 
+void Expedition::openSector(int sector)
+{
+    sector_ = sector;
+    focus_ = 0;
+    for (int i = 0; i < SectorSize; ++i) {
+        int w = i + SectorSize * sector_;
+        if (starBook_.open(w) && starBook_.locks[w] < 3) {
+            focus_ = i;
+            break;
+        }
+    }
+}
+
+void Expedition::sectorTab()
+{
+    openSector(1 - sector_);
+    if (page_ == Page::Crew) {
+        int id = starBook_.friendId;
+        focus_ = id >= 0 && id / SectorSize == sector_ ? id % SectorSize : 0;
+    }
+    notice_.clear();
+    sound_->play(Cue::Select);
+}
+
 void Expedition::starAction(Action a)
 {
     auto& g = stars_;
     auto start = [&](OrbitMode mode) {
         unsigned seed = seed_ ? *seed_ : std::random_device { }();
-        if (mode == OrbitMode::Rally) planet_ = int(seed % 6);
+        if (mode == OrbitMode::Rally) planet_ = int(seed % PlanetCount);
         g = Starcoil(starBook_, planet_, party_, mode, seed);
         menu(Page::StarPlay);
         sound_->play(Cue::Orbit);
     };
     switch (a) {
-    case Action::StarDuo:
-        party_ = 2;
-        [[fallthrough]];
+    case Action::StarDuo: party_ = 2; [[fallthrough]];
     case Action::StarHub:
         g = Starcoil(starBook_);
         menu(Page::StarHub);
         break;
+    case Action::Farfield:
     case Action::AtlasStars:
         menu(Page::Planets);
         g.book = starBook_;
-        for (int j = 0; j < 6; ++j)
-            if (starBook_.open(j) && starBook_.locks[j] < 3) {
-                focus_ = j;
-                break;
-            }
+        openSector(a == Action::Farfield ? 1 : 0);
         break;
-    case Action::OpenWorld:
-        if (!starBook_.open(focus_)) {
-            notify(focus_ == 5 ? "Restore the first five suns" : "Free Petalhome's guardian first");
+    case Action::OpenWorld: {
+        int world = sector_ * SectorSize + focus_;
+        if (!starBook_.open(world)) {
+            notify(focus_ == SectorSize - 1
+                    ? "Free the first five guardians here"
+                    : std::string("Free the guardian of ") + Planets[sector_ * SectorSize].name);
             sound_->play(Cue::Error);
             return;
         }
-        planet_ = focus_;
+        planet_ = world;
         menu(Page::StarIntro);
         break;
+    }
     case Action::MakeCourse:
         cursor_ = course_.cells[nest_];
         menu(Page::Maker);
@@ -100,45 +155,43 @@ void Expedition::starAction(Action a)
         menu(Page::StarPlay);
         sound_->play(Cue::Orbit);
         break;
-    case Action::StartRally:
-        start(OrbitMode::Rally);
-        break;
-    case Action::StarLaunch:
-        start(OrbitMode::Story);
-        break;
+    case Action::StartRally: start(OrbitMode::Rally); break;
+    case Action::StarLaunch: start(OrbitMode::Story); break;
     case Action::StarRetry:
         if (g.circuit())
             starAction(Action::RaceCourse);
         else
             start(g.mode);
         break;
-    case Action::StarResume:
-        menu(Page::StarPlay);
-        break;
+    case Action::StarResume: menu(Page::StarPlay); break;
     case Action::StarExit:
         if (g.circuit()) return starAction(Action::MakeCourse);
         saveStars();
         starAction(Action::StarHub);
         break;
     case Action::StarFinish:
-        starAction(g.circuit() ? Action::MakeCourse : g.rally() ? Action::StarHub : Action::AtlasStars);
+        starAction(g.circuit()          ? Action::MakeCourse
+                : g.rally()             ? Action::StarHub
+                : g.world >= SectorSize ? Action::Farfield
+                                        : Action::AtlasStars);
         break;
     case Action::GiveSuns:
     case Action::KeepSuns:
         starHigh_ = a == Action::KeepSuns;
-        starBook_.endings |= starHigh_ ? 2u : 1u;
-        owned_ |= 1u << 9;
+        (planet_ >= SectorSize ? starBook_.farEndings : starBook_.endings) |= starHigh_ ? 2u : 1u;
+        owned_ |= 1u << (planet_ >= SectorSize ? 10 : 9);
         saveStars();
         if (!starCorrupt_) storePreferences();
         menu(Page::StarResult);
         sound_->play(Cue::Victory);
         break;
-    case Action::Workshop:
-        menu(Page::Workshop);
-        break;
+    case Action::Workshop: menu(Page::Workshop); break;
     case Action::Crew:
         menu(Page::Crew);
-        focus_ = std::max(0, starBook_.friendId);
+        if (starBook_.friendId >= 0) {
+            sector_ = starBook_.friendId / SectorSize;
+            focus_ = starBook_.friendId % SectorSize;
+        }
         break;
     case Action::Enhance:
         if (starBook_.upgrade(focus_)) {
@@ -150,17 +203,18 @@ void Expedition::starAction(Action a)
             notify(starBook_.level[focus_] == 3 ? "Already at maximum rank" : "Collect more stardust");
         }
         break;
-    case Action::Recruit:
-        if (starBook_.locks[focus_] == 3) {
-            starBook_.friendId = focus_;
+    case Action::Recruit: {
+        int index = sector_ * SectorSize + focus_;
+        if (starBook_.locks[index] == 3) {
+            starBook_.friendId = index;
             saveStars();
             sound_->play(Cue::Hatch);
-            notify(std::string(Planets[focus_].cub) + " will travel with you");
+            notify(std::string(Planets[index].cub) + " will travel with you");
         } else
-            notify(std::string("Restore ") + Planets[focus_].name + " first");
+            notify(std::string("Restore ") + Planets[index].name + " first");
         break;
-    default:
-        break;
+    }
+    default: break;
     }
 }
 
@@ -168,21 +222,16 @@ void Expedition::starInput(SDL_Keycode k, bool down)
 {
     if (down && (k == SDLK_ESCAPE || k == SDLK_p)) {
         switch (page_) {
-        case Page::StarHub:
-            return menu(Page::Home);
-        case Page::StarPlay:
-            saveStars();
-            return menu(Page::StarPause);
-        case Page::StarPause:
-            return menu(Page::StarPlay);
+        case Page::StarHub: return menu(Page::Home);
+        case Page::StarPlay: saveStars(); return menu(Page::StarPause);
+        case Page::StarPause: return menu(Page::StarPlay);
         case Page::StarIntro:
-            return starAction(Action::AtlasStars);
-        case Page::StarEnding:
+            starAction(planet_ >= SectorSize ? Action::Farfield : Action::AtlasStars);
+            focus_ = planet_ % SectorSize;
             return;
-        case Page::StarResult:
-            return starAction(Action::StarFinish);
-        default:
-            return starAction(Action::StarHub);
+        case Page::StarEnding: return;
+        case Page::StarResult: return starAction(Action::StarFinish);
+        default: return starAction(Action::StarHub);
         }
     }
     if (page_ == Page::Maker) {
@@ -193,24 +242,12 @@ void Expedition::starInput(SDL_Keycode k, bool down)
         auto& one = coilKeys_[0];
         auto& two = coilKeys_[1];
         switch (k) {
-        case SDLK_a:
-            one.left = down;
-            break;
-        case SDLK_d:
-            one.right = down;
-            break;
-        case SDLK_w:
-            one.fast = down;
-            break;
-        case SDLK_s:
-            one.brake = down;
-            break;
-        case SDLK_e:
-            one.guide = down;
-            break;
-        case SDLK_SPACE:
-            one.coil = down;
-            break;
+        case SDLK_a: one.left = down; break;
+        case SDLK_d: one.right = down; break;
+        case SDLK_w: one.fast = down; break;
+        case SDLK_s: one.brake = down; break;
+        case SDLK_e: one.guide = down; break;
+        case SDLK_SPACE: one.coil = down; break;
         case SDLK_LSHIFT:
         case SDLK_x:
             if (down) one.pulse = true;
@@ -218,24 +255,12 @@ void Expedition::starInput(SDL_Keycode k, bool down)
         case SDLK_TAB:
             if (down) stars_.cycle(0);
             break;
-        case SDLK_LEFT:
-            two.left = down;
-            break;
-        case SDLK_RIGHT:
-            two.right = down;
-            break;
-        case SDLK_UP:
-            two.fast = down;
-            break;
-        case SDLK_DOWN:
-            two.brake = down;
-            break;
-        case SDLK_PERIOD:
-            two.guide = down;
-            break;
-        case SDLK_SLASH:
-            two.coil = down;
-            break;
+        case SDLK_LEFT: two.left = down; break;
+        case SDLK_RIGHT: two.right = down; break;
+        case SDLK_UP: two.fast = down; break;
+        case SDLK_DOWN: two.brake = down; break;
+        case SDLK_PERIOD: two.guide = down; break;
+        case SDLK_SLASH: two.coil = down; break;
         case SDLK_COMMA:
         case SDLK_RSHIFT:
             if (down) two.pulse = true;
@@ -255,12 +280,12 @@ void Expedition::starInput(SDL_Keycode k, bool down)
                 notify("Journey saved");
             }
             break;
-        default:
-            break;
+        default: break;
         }
         return;
     }
     if (!down) return;
+    if (k == SDLK_TAB && (page_ == Page::Planets || page_ == Page::Crew)) return sectorTab();
     if ((k == SDLK_2 || k == SDLK_1) && (page_ == Page::StarHub || page_ == Page::Planets)) {
         party_ = k == SDLK_1 ? 1 : 3 - party_;
         sound_->play(Cue::Select);
@@ -290,39 +315,25 @@ void Expedition::starStep(float dt)
             sound_->play(Cue::Star);
             changed = !g.rally();
             break;
-        case OrbitEvent::Bind:
-            sound_->play(Cue::LowBell);
-            break;
+        case OrbitEvent::Bind: sound_->play(Cue::LowBell); break;
         case OrbitEvent::Rescue:
             changed = !g.rally();
-            if (g.boss()) notify("Atlas is here!   Coil around the locks");
+            if (g.boss())
+                notify(g.world >= SectorSize ? "Sol is here!   Coil around the locks"
+                                             : "Atlas is here!   Coil around the locks");
             sound_->play(g.boss() ? Cue::Boss : Cue::Loop);
             break;
         case OrbitEvent::Lock:
             changed = true;
             sound_->play(Cue::NovaBurst);
             break;
-        case OrbitEvent::Down:
-            sound_->play(Cue::LowBell);
-            break;
-        case OrbitEvent::Revive:
-            sound_->play(Cue::Rescue);
-            break;
-        case OrbitEvent::Repel:
-            sound_->play(Cue::Perfect);
-            break;
-        case OrbitEvent::Hit:
-            sound_->play(Cue::Hurt);
-            break;
-        case OrbitEvent::Shield:
-            sound_->play(Cue::Shield);
-            break;
-        case OrbitEvent::Warning:
-            sound_->play(Cue::Danger);
-            break;
-        case OrbitEvent::Strike:
-            sound_->play(Cue::Firebolt);
-            break;
+        case OrbitEvent::Down: sound_->play(Cue::LowBell); break;
+        case OrbitEvent::Revive: sound_->play(Cue::Rescue); break;
+        case OrbitEvent::Repel: sound_->play(Cue::Perfect); break;
+        case OrbitEvent::Hit: sound_->play(Cue::Hurt); break;
+        case OrbitEvent::Shield: sound_->play(Cue::Shield); break;
+        case OrbitEvent::Warning: sound_->play(Cue::Danger); break;
+        case OrbitEvent::Strike: sound_->play(Cue::Firebolt); break;
         }
     }
     if (changed || g.state != OrbitState::Playing) saveStars();
@@ -334,88 +345,150 @@ void Expedition::starStep(float dt)
                 saveCourse();
             }
         }
-        menu(!g.circuit() && g.world == 5 && g.state == OrbitState::Cleared ? Page::StarEnding
-                                                                            : Page::StarResult);
+        menu(!g.circuit() && g.world % SectorSize == SectorSize - 1 && g.state == OrbitState::Cleared
+                ? Page::StarEnding
+                : Page::StarResult);
         sound_->play(g.state == OrbitState::Lost ? Cue::Over : Cue::Victory);
     }
 }
 
+namespace {
+    constexpr Color paint[] { 0x8ae26b, 0xffb439, 0x9aeaff, 0x7063ed, 0xf6533a, 0xec63d5, 0xff9447, 0x4ae3d1,
+        0xdfa258, 0x92cdfb, 0x7770fa, 0xff90af };
+    static_assert(std::size(paint) == Planets.size());
+
+    // Small, lit planets for the map and the two story tickets.
+    void miniature(Canvas& c, int world, int x, int y, int radius, float t)
+    {
+        Color base = paint[world];
+        c.glow(x, y, radius * 2, base, 108);
+        c.circle(x, y, radius + 2, Ink);
+        c.circle(x, y, radius + 1, mix(base, Ivory, .42f));
+        for (int v = -radius; v <= radius; ++v) {
+            int dx = int(std::sqrt(float(radius * radius - v * v)));
+            float z = float(v) / radius;
+            float band = std::sin(13 * z + world + .3f * t);
+            auto hue = mix(base, 0x392565, .48f * clamp01(z + .54f));
+            if (band > .45f) hue = mix(hue, 0xfff5bb, .32f);
+            c.fill({ x - dx, y + v, dx * 2 + 1, 1 }, hue);
+            int limb = int(dx * (.38f + .3f * std::sin(2 * z)));
+            c.fill({ x + limb, y + v, dx - limb + 1, 1 }, Ink, 72);
+        }
+        if (world % 3 == 0 || world == 8) {
+            for (int u = -radius * 3 / 2; u <= radius * 3 / 2; ++u) {
+                int dy = int(std::sqrt(float(radius * radius * 2.25f - u * u)) * .28f);
+                c.fill({ x + u, y + dy - u / 3, 1, 3 }, Gold);
+                if (std::abs(u) > radius) c.fill({ x + u, y - dy - u / 3, 1, 2 }, Gold);
+            }
+        }
+        c.sparkle(x - radius / 2, y - radius / 2, 4, Ivory);
+    }
+} // namespace
+
 void Expedition::starMenu()
 {
     auto& b = starBook_;
+    auto t = motion_ ? time_ : 0;
     backdrop();
-    glass({ 45, 42, 516, 724 }, 215);
-    std::string title = page_ == Page::StarHub ? "S T A R C O I L"
-        : page_ == Page::Planets               ? "Planet atlas"
-        : page_ == Page::Crew                  ? "Your crew"
-                                               : "Workshop";
-    c_.text(title, 303, 105, 52, Gold, Center, 462, 3);
-    std::string party = party_ == 1 ? "Solo" : "Two players";
+    auto party = party_ == 1 ? "Solo" : "Split screen";
     if (page_ == Page::StarHub) {
-        c_.text("Six suns have gone missing", 303, 167, 32, Ivory, Center, 460);
-        button(
-            Action::AtlasStars, { 78, 211, 450, 62 }, "Story", Sprite::Scroll, number(b.cleared()) + " / 6");
-        button(Action::StartRally, { 78, 287, 450, 62 }, "Star Rally", Sprite::Trophy, "90 s");
-        button(Action::Workshop, { 78, 363, 450, 62 }, "Workshop", Sprite::Gear, number(b.dust) + " dust");
-        button(Action::Crew, { 78, 439, 450, 62 }, "Crew", Sprite::Head,
+        c_.text("Starcoil", 63, 74, 84, Ivory, Left, 342, 4);
+        c_.text(number(b.cubs()) + " / 36 cubs", 532, 89, 31, Aqua, Right, 168, 2);
+        for (int i = 0; i < 2; ++i) {
+            bool active = focus_ == i;
+            int top = 138 + 112 * i, sector = 1 - i;
+            SDL_Rect a { 61, top, 476, 99 };
+            buttons_.push_back({ a, sector == 1 ? Action::Farfield : Action::AtlasStars });
+            c_.facet(a, active ? Ivory : 0x85a3ca, active ? 0xff952a : 0x284878, 15);
+            c_.facet(inset(a, 3), active ? 0xffed98 : 0x273d6a, active ? 0xffb33e : 0x101f3b, 13);
+            c_.circle(117, top + 49, 39, 0x091b40);
+            miniature(c_, sector * SectorSize, 117, top + 49, 23, t);
+            c_.text(sector ? "Farfield" : "The Lost Suns", 174, top + 33, 42, active ? Ink : Ivory);
+            c_.text(number(b.cleared(sector)) + " / 6", 509, top + 34, 30, active ? Ink : Aqua, Right);
+            for (int j = 0; j < SectorSize; ++j) {
+                int x = 175 + j * 57, w = j + sector * SectorSize;
+                c_.facet({ x, top + 65, 49, 10 }, 0x151f40, 0x263459, 4);
+                int level = b.locks[w] == 3 ? 6 : std::popcount(b.rescued[w]) + int(b.locks[w]);
+                if (level) c_.facet({ x + 2, top + 67, 45 * level / 6, 6 }, Ivory, Aqua, 2);
+            }
+        }
+        button(Action::StartRally, { 61, 373, 476, 56 }, "Star Rally", Sprite::Trophy, "90 s");
+        button(Action::Workshop, { 61, 441, 476, 56 }, "Workshop", Sprite::Gear, number(b.dust) + " dust");
+        button(Action::Crew, { 61, 509, 476, 56 }, "Crew", Sprite::Head,
             b.friendId < 0 ? "None" : Planets[b.friendId].cub);
-        button(Action::MakeCourse, { 78, 515, 450, 62 }, "Planet Maker", Sprite::Apple, "Create");
-        button(Action::Home, { 78, 591, 450, 55 }, "Main menu", Sprite::Star, "Esc");
+        button(Action::MakeCourse, { 61, 577, 476, 56 }, "Planet Maker", Sprite::Apple, "Create");
+        button(Action::Home, { 61, 645, 476, 56 }, "Main menu", Sprite::Star, "Esc");
 
-        constexpr const char* desc[] { "Find Atlas and return the suns", "Race to claim the most stars",
-            "Spend stardust on new abilities", "Choose a travelling companion",
-            "Build a course to share or race", "Return to Snakecraft" };
-        glass({ 689, 660, 679, 97 });
-        c_.text(desc[focus_], 1029, 692, 34, Gold, Center, 630);
-        c_.text(focus_ == 1   ? "Best  " + number(b.best) + " pts     /     Powered loops score 150"
-                : focus_ == 4 ? "Choose a planet and place three nests"
-                              : number(b.cubs()) + " / 18 cubs      Press 2 for solo or split screen",
-            1029, 731, 26, Ivory, Center, 610);
-    } else if (page_ == Page::Planets || page_ == Page::Crew) {
+        constexpr const char* desc[] { "Find the wandering lighthouse", "Bring back six stolen suns",
+            "Race to claim the most stars", "Spend stardust on new abilities",
+            "Choose a travelling companion", "Build a course to share or race", "Return to Snakecraft" };
+        constexpr const char* detail[] { "Explore six giant worlds and set Sol free",
+            "Rescue the cubs and discover why Atlas hid the light", "", "Upgrades carry over between stories",
+            "Rescue a planet to earn its companion's gift", "Choose a planet and place three nests",
+            "Visit the other adventures" };
+        glass({ 668, 659, 695, 104 }, 223);
+        c_.text(desc[focus_], 1016, 690, 38, Gold, Center, 650);
+        c_.text(focus_ == 2 ? "Best  " + number(b.best) + " pts     /     Powered loops score 150"
+                            : detail[focus_],
+            1016, 733, 28, Ivory, Center, 641);
+        hotkey(67, 751, "2", "Switch players");
+        c_.text(party, 530, 751, 30, Gold, Right, 189, 2);
+        return;
+    }
+    if (page_ == Page::Planets || page_ == Page::Crew) {
         bool crew = page_ == Page::Crew;
-        c_.text(
-            crew ? "Companion gifts" : number(b.cleared()) + " suns restored", 303, 162, 33, Aqua, Center);
-        for (int i = 0; i < 6; ++i) {
-            auto& p = Planets[i];
-            bool won = b.locks[i] == 3;
-            std::string status = crew ? (b.friendId == i ? "Active"
-                                                : won    ? "Ready"
-                                                         : "Locked")
-                : won                 ? "Remix"
-                : !b.open(i)          ? "Locked"
-                                      : number(std::popcount(b.rescued[i])) + " / 3";
-            button(crew ? Action::Recruit : Action::OpenWorld, { 78, 207 + i * 71, 450, 58 },
-                crew ? p.cub : p.name,
-                crew      ? Sprite::Head
-                    : won ? Sprite::Trophy
-                          : Sprite::Star,
-                status);
+        c_.text(crew ? "Your crew" : "Planet atlas", 62, 72, 67, Ivory, Left, 360, 3);
+        c_.text(number(b.cleared(sector_)) + " / 6", 510, 81, 35, Aqua, Right, 92);
+        auto tab = ChangeSector;
+        c_.facet(tab, 0x385072, 0x13284a, 12);
+        c_.text(sector_ ? "Farfield" : "The Lost Suns", 87, 152, 35, Gold);
+        hotkey(320, 154, "Tab", "Switch");
+        int offset = sector_ * SectorSize;
+        for (int i = 0; i < SectorSize; ++i) {
+            int y = 231 + i * 83;
+            int index = i + offset;
+            bool active = focus_ == i;
+            const auto& p = Planets[index];
+            bool won = b.locks[index] == 3;
+            bool locked = crew ? !won : !b.open(index);
+            SDL_Rect a { 59, y - 37, 462, 75 };
+            buttons_.push_back({ a, crew ? Action::Recruit : Action::OpenWorld });
+            if (i) c_.fill({ 104, y - 62, 3, 41 }, won ? Aqua : 0x6095c6);
+            if (active) {
+                c_.facet(a, Ivory, 0xff9234, 18);
+                c_.facet(inset(a, 3), 0xffee9e, 0xffb436, 16);
+            } else
+                c_.facet({ 147, y - 31, 370, 62 }, 0x2a4463, 0x0b1737, 10, 190);
+            miniature(c_, index, 105, y, active ? 26 : 21, t);
+            c_.text(crew ? p.cub : p.name, 168, y - 2, active ? 40 : 36, active ? Ink : Ivory, Left, 200);
+            std::string status = locked ? "Locked"
+                : crew                  ? (b.friendId == index ? "Active" : "Ready")
+                : won                   ? "Remix"
+                                        : number(std::popcount(b.rescued[index])) + " / 3";
+            c_.text(status, 495, y - 1, 29, active ? Ink : locked ? Mist : Aqua, Right, 110);
         }
-        auto& p = Planets[focus_];
-        c_.text(crew ? p.gift : stories[focus_].hazard, 303, 660, 28, Aqua, Center, 450);
-        if (crew) {
-            hotkey(93, 719, "Enter", "Bring along");
-            hotkey(358, 719, "Esc", "Back");
-        }
-        glass({ 715, 678, 594, 70 });
-        c_.text(crew ? p.name : stories[focus_].title, 1012, 713, 34, Gold, Center, 555);
-    } else {
-        c_.text(number(b.dust) + " stardust", 303, 170, 33, Aqua, Center);
-        for (int i = 0; i < 4; ++i) {
-            button(Action::Enhance, { 78, 222 + 88 * i, 450, 67 }, craft[i], glyphs[i],
-                b.level[i] == 3 ? "Max" : number(b.price(i)) + " dust");
-            for (int j = 0; j < 3; ++j)
-                c_.fill({ 97 + j * 133, 293 + 88 * i, 126, 5 }, j < b.level[i] ? Gold : Line);
-        }
-        c_.text(benefit[focus_], 303, 614, 29, Ivory, Center, 442);
-        c_.text("Upgrades apply to both players in Story", 303, 656, 26, Mist, Center, 440);
-        hotkey(90, 719, "Enter", "Upgrade");
-        hotkey(361, 719, "Esc", "Back");
+        int w = offset + focus_;
+        glass({ 663, 652, 720, 109 }, 230);
+        c_.text(crew ? Planets[w].name : stories[w].title, 1023, 685, 38, Gold, Center, 678);
+        c_.text(crew ? Planets[w].gift : stories[w].hazard, 1023, 728, 30, Ivory, Center, 678);
+        hotkey(65, 749, "Enter", crew ? "Recruit" : "Visit");
+        if (!crew) hotkey(236, 749, "2", party);
+        hotkey(411, 749, "Esc", "Back");
+        return;
     }
-    if (page_ == Page::StarHub || page_ == Page::Planets) {
-        hotkey(88, 714, "2", "Switch players");
-        c_.text(party, 511, 714, 29, Gold, Right);
+    glass({ 45, 42, 516, 724 }, 215);
+    c_.text("Workshop", 303, 105, 52, Gold, Center, 462, 3);
+    c_.text(number(b.dust) + " stardust", 303, 170, 33, Aqua, Center);
+    for (int i = 0; i < 4; ++i) {
+        button(Action::Enhance, { 78, 222 + 88 * i, 450, 67 }, craft[i], glyphs[i],
+            b.level[i] == 3 ? "Max" : number(b.price(i)) + " dust");
+        for (int j = 0; j < 3; ++j)
+            c_.fill({ 97 + j * 133, 293 + 88 * i, 126, 5 }, j < b.level[i] ? Gold : Line);
     }
+    c_.text(benefit[focus_], 303, 614, 29, Ivory, Center, 442);
+    c_.text("Upgrades apply to both players in Story", 303, 656, 26, Mist, Center, 440);
+    hotkey(90, 719, "Enter", "Upgrade");
+    hotkey(361, 719, "Esc", "Back");
 }
 
 void Expedition::starDialog()
@@ -485,10 +558,21 @@ void Expedition::starDialog()
         title = std::string(Planets[planet_].name) + "    /    " + chapter.title;
         first = chapter.first;
         second = chapter.second;
+    } else if (page_ == Page::StarEnding && planet_ == 11) {
+        title = "A place to come home to";
+        first = "The island is sinking. Sol slips her wing under it and waits. The lighthouse shines again.";
+        second = "Will you moor the island by the pier or sail between the stars with Sol?";
     } else if (page_ == Page::StarEnding) {
         title = "The last star ray";
         first = "Atlas lifts a wing. Six tiny suns are nestled in its folds. The cubs wait for your answer.";
         second = "Will you let the suns live among the cubs, or send them back into the sky?";
+    } else if (planet_ == 11) {
+        title = starHigh_ ? "A harbour in every sky" : "A light in the window";
+        first = starHigh_ ? "You cut the last rope. Sol shakes the sea from her wings and the island rises."
+                          : "You tie the rope to the pier. One by one the cubs run home across the boards.";
+        second = starHigh_
+            ? "Every night, somewhere new, a lost traveller looks up and sees your light."
+            : "On the last step sits Sol. Tonight, for the first time, someone kept a light on for her.";
     } else if (planet_ == 5) {
         title = starHigh_ ? "The new constellations" : "The lantern festival";
         first = starHigh_
@@ -497,17 +581,20 @@ void Expedition::starDialog()
         second = starHigh_ ? "It's Atlas, flying free. From here her shadow looks just like a snake."
                            : "Atlas comes back for the festival. Pip always leaves a jar out for her.";
     } else {
-        title = std::string(Planets[planet_].name) + "    /    Sun restored";
+        title = std::string(Planets[planet_].name)
+            + (planet_ >= SectorSize ? "    /    Guardian freed" : "    /    Sun restored");
         first = chapter.message;
-        second =
-            std::string(Planets[planet_].cub) + " can now join your crew.  " + Planets[planet_].gift + ".";
+        second
+            = std::string(Planets[planet_].cub) + " can now join your crew.  " + Planets[planet_].gift + ".";
     }
     c_.text(title, 148, 516, 40, Gold, Left, 1136);
     c_.text(first, 148, 574, 31, Ivory, Left, 1136);
     c_.text(second, 148, 615, 31, Ivory, Left, 1136);
     if (page_ == Page::StarEnding) {
-        button(Action::GiveSuns, { 151, 668, 537, 66 }, "Give the cubs the suns", Sprite::Heart);
-        button(Action::KeepSuns, { 748, 668, 537, 66 }, "Light the sky", Sprite::Star);
+        button(Action::GiveSuns, { 151, 668, 537, 66 },
+            planet_ == 11 ? "Moor the island" : "Give the cubs the suns", Sprite::Heart);
+        button(Action::KeepSuns, { 748, 668, 537, 66 }, planet_ == 11 ? "Fly with Sol" : "Light the sky",
+            Sprite::Star);
     } else if (page_ == Page::StarIntro) {
         c_.text(party_ == 1 ? "Hold E to approach. Hold Space to coil."
                             : "P1   E + Space      P2   Period + Slash",
@@ -515,8 +602,9 @@ void Expedition::starDialog()
         button(Action::StarLaunch, { 842, 668, 446, 66 },
             starBook_.locks[planet_] == 3 ? "Play remix" : "Land here", Sprite::Head, "Enter");
     } else {
-        c_.text(planet_ == 5 ? "Eclipse outfit unlocked"
-                             : number(starBook_.dust) + " stardust   /   Visit the workshop",
+        c_.text(planet_ == 11  ? "Solstice outfit unlocked"
+                : planet_ == 5 ? "Eclipse outfit unlocked"
+                               : number(starBook_.dust) + " stardust   /   Visit the workshop",
             148, 702, 31, Aqua);
         button(Action::StarFinish, { 842, 668, 446, 66 }, "Planet atlas", Sprite::Star, "Enter");
     }
@@ -555,7 +643,7 @@ void Expedition::starHud(int i)
     }
     std::string mission = g.circuit() ? "Race the clock"
         : g.rally()                   ? "Star Rally"
-        : g.boss()                    ? "Free Atlas"
+        : g.boss()                    ? (g.world >= SectorSize ? "Free Sol" : "Free Atlas")
                                       : "Rescue the cubs";
     if (!g.rally()) mission += "    " + number(g.boss() ? g.locks : g.count()) + " / 3";
     if (split)
@@ -603,7 +691,8 @@ void Expedition::starHud(int i)
             c_.fill({ x + j, y1 - 5, 1, 13 }, Ink);
             if (std::abs(j) < 12) c_.fill({ x + j, y1 - 3, 1, 8 }, Gold);
         }
-        c_.text(number(int(std::round(arc * GlobeRadius))) + " m", x, y - 28, 27, Gold, Center, 92, 3);
+        c_.text(
+            number(int(std::round(arc * planetRadius(g.world)))) + " m", x, y - 28, 27, Gold, Center, 92, 3);
     }
     int barWidth = split ? 350 : 460;
     std::string hint;
@@ -634,8 +723,10 @@ void Expedition::starHud(int i)
         684, 23, s.cooldown ? Mist : Gold, Center);
     if (g.weather >= 5 || (g.boss() && g.waveTimer < 1.f)) {
         glass({ mid - 178, 120, 356, 42 }, 228);
-        c_.text(g.weather >= 5 ? "Solar flare!   Pulse to shield" : "Shock wave incoming", mid, 141, 26,
-            Coral, Center);
+        c_.text(g.weather >= 5
+                ? (g.world >= 10 ? "Lightning!   Brake or pulse" : "Solar flare!   Pulse to shield")
+                : "Shock wave incoming",
+            mid, 141, 26, Coral, Center);
     }
     glass({ left + 18, 727, width - 36, 59 }, 213);
     if (split) {
@@ -672,12 +763,20 @@ void Expedition::starScene()
     } else if (page_ == Page::StarHub || page_ == Page::Crew || page_ == Page::Workshop
         || page_ == Page::Planets) {
         auto view = page_ == Page::Crew ? StarView::Crew : StarView::Atlas;
-        int w = page_ == Page::Planets || page_ == Page::Crew ? focus_ : std::min(5, starBook_.cleared());
+        int w = sector_ * SectorSize + focus_;
+        if (page_ == Page::StarHub) {
+            const int worlds[] = { 6, 0, 10, 8, std::max(0, starBook_.friendId), course_.world, homeWorld_ };
+            w = worlds[focus_];
+            if (focus_ == 0 || focus_ == 1 || focus_ == 6) view = StarView::Cover;
+            if (focus_ == 4) view = StarView::Crew;
+        } else if (page_ == Page::Workshop)
+            w = 8;
         island_.starWorld(stars_, t, wearing_, view, w);
         starMenu();
     } else {
         auto view = page_ == Page::StarIntro ? StarView::Intro : StarView::Win;
-        if (page_ == Page::StarResult && stars_.state == OrbitState::Cleared && stars_.world == 5)
+        if (page_ == Page::StarResult && stars_.state == OrbitState::Cleared
+            && stars_.world % SectorSize == SectorSize - 1 && !stars_.circuit())
             view = starHigh_ ? StarView::Suns : StarView::Lanterns;
         island_.starWorld(stars_, t, wearing_, view, planet_);
         starDialog();

@@ -7,21 +7,32 @@
 #include <vector>
 
 namespace snakecraft::wild {
+inline constexpr int SectorSize = 6;
+inline constexpr int PlanetCount = 2 * SectorSize;
 inline constexpr float GlobeRadius = 12;
+constexpr float planetRadius(int world) { return world < SectorSize ? GlobeRadius : 18.f; }
+
 struct Constellation {
     const char *name, *cub, *gift;
 };
-inline constexpr std::array<Constellation, 6> Planets { { { "Petalhome", "Pip", "One extra heart" },
+inline constexpr std::array<Constellation, PlanetCount> Planets { { { "Petalhome", "Pip", "One extra heart" },
     { "Honeycomb", "Nectar", "Double stardust from stars" }, { "Snowbell", "Floe", "Longer pulse shield" },
     { "Prism Deep", "Pearl", "Attract stars from further away" },
-    { "Emberforge", "Flint", "Recharge pulse faster" }, { "Nightbloom", "Luna", "Close loops faster" } } };
+    { "Emberforge", "Flint", "Recharge pulse faster" }, { "Nightbloom", "Luna", "Close loops faster" },
+    { "Sunspoke", "Fenn", "Surf faster with a star" },
+    { "Lanternfen", "Wick", "Pulse to pull in stars" },
+    { "Clockwork", "Cog", "Double hunter stun time" },
+    { "Cloudreef", "Nimbus", "Pulse for a burst of speed" },
+    { "Stormspire", "Zip", "Stars recharge pulse by 1 s" },
+    { "Everdawn", "Halo", "Heal two hearts per loop" } } };
 struct StarBook {
-    std::array<unsigned, 6> rescued { }, locks { };
+    std::array<unsigned, PlanetCount> rescued { }, locks { };
     std::array<int, 4> level { };
     int dust = 0, friendId = -1, best = 0;
-    unsigned endings = 0;
+    unsigned endings = 0, farEndings = 0;
     bool operator==(const StarBook&) const = default;
     int cleared() const;
+    int cleared(int sector) const;
     int cubs() const;
     bool open(int world) const;
     bool upgrade(int i);
@@ -97,6 +108,8 @@ struct Starcoil {
 
 private:
     unsigned rng_;
+    Vec3 along(Vec3 p, Vec3 dir, float meters) const;
+    float gap(Vec3 p, Vec3 q) const;
     float random();
     Vec3 randomPoint();
     void choose(int player);
@@ -106,7 +119,7 @@ private:
     void steer(int player, float dt, CoilKeys input);
     void close(int player);
     void defend(float dt);
-    void climate(float dt);
+    void climate(float dt, const std::array<CoilKeys, 2>& keys);
     void hit(int player);
     void award(int player, int amount);
 };

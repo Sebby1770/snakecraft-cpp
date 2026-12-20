@@ -77,6 +77,7 @@ private:
     enum class Action {
         StarHub,
         StarDuo,
+        Farfield,
         AtlasStars,
         OpenWorld,
         StarLaunch,
@@ -220,6 +221,16 @@ private:
     void button(Action action, SDL_Rect rect, const std::string& label, Sprite icon = Sprite::Count,
         const std::string& value = "");
     void home();
+    void homeScene(Action action);
+    bool menuPointer(const SDL_Event& event);
+    void browseGlobe(int step);
+    int homeWorld_ = 7;
+    float globeSpin_ = 0;
+    std::array<Texture, 8> postcards_;
+    static constexpr SDL_Rect ChangeSector { 61, 127, 456, 54 };
+    void sectorTab();
+    void openSector(int sector);
+    int sector_ = 1;
     bool inStars() const { return page_>=Page::StarHub && page_<=Page::StarEnding; }
     void starAction(Action action);
     void starInput(SDL_Keycode key, bool down);

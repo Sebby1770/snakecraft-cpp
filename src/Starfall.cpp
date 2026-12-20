@@ -89,6 +89,19 @@ void headpiece(Raster& r, Vec3 head, float yaw, const Outfit& suit)
             r.orb(origin + (Up + f) * .052f, { .064f, .067f, .065f }, Gold, 8, 5, .73f);
         }
         break;
+    case Trim::Solstice:
+        // A rising sun between two swept-back wings of gold.
+        for (int sign : { -1, 1 }) {
+            for (int i = 0; i < 4; ++i) {
+                auto base = local(sign * (.22f + .1f * i), .68f - i * .045f, .15f);
+                auto tip = local(sign * (.55f + .16f * i), 1.18f - i * .18f, -.42f + i * .09f);
+                r.pole(base, tip, .129f, .016f, i % 2 ? 0xffbd37 : 0xffed7a, 7, .85f);
+                r.sparkle(tip, Gold, .15f, 141, true);
+            }
+        }
+        r.orb(local(0, .8f, .27f), { .24f, .24f, .12f }, Gold, 16, 8, 1, yaw);
+        starGem(r, local(0, .8f, .39f), .17f, 0);
+        break;
     case Trim::Eclipse:
         for(int i=0;i<30;++i){
             auto halo=[&](int k){

@@ -15,7 +15,7 @@ void Expedition::backdrop()
 
 SDL_Rect Expedition::swatch(std::size_t i)
 {
-    return { 312 + int(i) * 56 - 28 * (int(Outfits.size()) - 1) - 27, 363, 54, 54 };
+    return { 312 + int(i) * 50 - 25 * (int(Outfits.size()) - 1) - 24, 363, 48, 54 };
 }
 
 void Expedition::wardrobe()

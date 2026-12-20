@@ -14,12 +14,16 @@ namespace snakecraft::wild {
 namespace {
 constexpr int Columns = 24, Rows = 11;
 constexpr std::string_view Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // Omit I and O.
+constexpr std::string_view Worlds = "123456789ABC";
+static_assert(Worlds.size() == Planets.size());
 constexpr auto Filename = "planet-maker.txt";
 constexpr Vec3 North { 0, 1, 0 };
 
 bool valid(const PlanetCode& course)
 {
     if (course.world < 0 || course.world >= int(Planets.size())) return false;
+    // Keep one angular clearance for every globe. A legal course can be
+    // moved freely between the two sectors without losing any nests.
     for (int i = 0; i < int(course.cells.size()); ++i) {
         int cell = course.cells[i];
         if (cell < 0 || cell >= Columns * Rows) return false;
@@ -76,7 +80,7 @@ bool PlanetCode::place(int index, int cell)
 std::string PlanetCode::encode() const
 {
     if (!valid(*this)) return { };
-    std::string result(1, char('1' + world));
+    std::string result(1, Worlds[world]);
     for (int cell : cells) {
         result += '-';
         result += Alphabet[cell % Columns];
@@ -95,7 +99,9 @@ std::optional<PlanetCode> PlanetCode::parse(const std::string& text)
     if (code.size() != 7 && code.size() != 10) return { };
     bool dashed = code.size() == 10;
     PlanetCode course;
-    course.world = code[0] - '1';
+    auto world = Worlds.find(code[0] >= 'a' && code[0] <= 'c' ? char(code[0] - 'a' + 'A') : code[0]);
+    if (world == Worlds.npos) return { };
+    course.world = int(world);
     auto letter = [](char c) {
         if (c >= 'a' && c <= 'z') c = char('A' + c - 'a');
         return Alphabet.find(c);

@@ -22,9 +22,12 @@ void Expedition::makerInput(SDL_Keycode k)
         saveCourse();
         sound_->play(Cue::Build);
         notify("Nest placed");
-    } else if (k >= SDLK_1 && k <= SDLK_6) {
-        if (course_.world != k - SDLK_1) {
-            course_.world = k - SDLK_1;
+    } else if ((k >= SDLK_1 && k <= SDLK_6) || k == SDLK_LEFTBRACKET || k == SDLK_RIGHTBRACKET) {
+        int world = k == SDLK_LEFTBRACKET ? (course_.world + PlanetCount - 1) % PlanetCount
+            : k == SDLK_RIGHTBRACKET      ? (course_.world + 1) % PlanetCount
+                                           : int(k - SDLK_1);
+        if (course_.world != world) {
+            course_.world = world;
             course_.best[0] = course_.best[1] = 0;
             saveCourse();
             sound_->play(Cue::Select);
@@ -72,7 +75,7 @@ void Expedition::makerScene(float t)
     c_.text("Planet Maker", 305, 90, 53, Gold, Center);
     c_.text(Planets[course_.world].name, 305, 155, 39, Ivory, Center);
     c_.text("Place three nests on your globe.", 305, 205, 30, Mist, Center);
-    hotkey(88, 265, "1 - 6", "Change planet");
+    hotkey(88, 265, "[  ]", "Planet   " + std::to_string(course_.world + 1) + " / 12");
     hotkey(88, 317, "Arrows", "Rotate");
     hotkey(88, 369, "Tab", "Choose nest   " + std::to_string(nest_ + 1) + " / 3");
     hotkey(88, 421, "Space", "Place at crosshair");

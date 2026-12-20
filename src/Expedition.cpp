@@ -60,7 +60,8 @@ Expedition::Expedition(SDL_Window* window, Canvas& canvas, const std::filesystem
         course_ = *spec;
     else
         makerCorrupt_ = std::filesystem::is_regular_file(data_ / "planet-maker.txt", ec);
-    if(starBook_.endings)owned_|=1u<<9;
+    if (starBook_.endings) owned_ |= 1u << 9;
+    if (starBook_.farEndings) owned_ |= 1u << 10;
     initAudio();
 }
 
@@ -169,6 +170,7 @@ void Expedition::activate(Action action)
     switch (action) {
     case Action::StarHub:
     case Action::StarDuo:
+    case Action::Farfield:
     case Action::AtlasStars:
     case Action::OpenWorld:
     case Action::StarLaunch:
@@ -532,8 +534,24 @@ void Expedition::key(SDL_Keycode k, bool down)
     if (page_ != Page::Play) {
         if (!down || buttons_.empty()) return;
         int n = int(buttons_.size());
-        if (page_ == Page::Home && (k == SDLK_LEFT || k == SDLK_RIGHT)) {
-            focus_ = (focus_ + n + (k == SDLK_LEFT ? -1 : 1)) % n;
+        if (page_ == Page::Home && (k == SDLK_LEFTBRACKET || k == SDLK_RIGHTBRACKET)) {
+            browseGlobe(k == SDLK_RIGHTBRACKET ? 1 : -1);
+        } else if (page_ == Page::Home && (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_a || k == SDLK_d)) {
+            // Horizontal navigation follows the displayed cards, then the shortcuts.
+            int direction = k == SDLK_LEFT || k == SDLK_a ? -1 : 1;
+            auto position = [&](int i) {
+                const auto& area = buttons_[i].area;
+                return area.x + (area.y > 700 ? ScreenW : 0);
+            };
+            int nearest = 2 * ScreenW, next = focus_;
+            for (int i = 0; i < n; ++i) {
+                int gap = (2 * ScreenW + direction * (position(i) - position(focus_))) % (2 * ScreenW);
+                if (gap > 0 && gap < nearest) {
+                    nearest = gap;
+                    next = i;
+                }
+            }
+            focus_ = next;
             sound_->play(Cue::Select);
         } else if (k == SDLK_DOWN || k == SDLK_s || k == SDLK_TAB || k == SDLK_UP || k == SDLK_w) {
             focus_ = (focus_ + n + ((k == SDLK_UP || k == SDLK_w) ? -1 : 1)) % n;
@@ -675,6 +693,7 @@ void Expedition::event(const SDL_Event& e)
     }
     if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && !e.key.repeat)
         key(e.key.keysym.sym, e.type == SDL_KEYDOWN);
+    if (menuPointer(e)) return;
     if (e.type == SDL_MOUSEMOTION && page_ != Page::Play) {
         int at = hit({ e.motion.x, e.motion.y });
         if (at >= 0 && at != focus_) {
