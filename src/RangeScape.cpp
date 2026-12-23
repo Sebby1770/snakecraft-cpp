@@ -31,6 +31,41 @@ struct Vertex {
     bool water, road;
 };
 
+// Ground light and ripples are evaluated in metres, with whole numbers of
+// wavelengths across each torus axis. Neither the camera nor the active grid
+// changes the positions of the moving cloud shadows or wave crests.
+Color groundColor(const RangeSample& s, Vec3 p, const Raster& r, float t)
+{
+    constexpr float k = 2 * Pi / 1200;
+    float x = k * p.x, z = k * p.z;
+    if (s.bed >= 0) {
+        float wind = std::sin(5 * x + 3 * z - t * .12f) + .54f * std::sin(4 * x - 9 * z - t * .15f)
+            + .28f * std::sin(14 * x + 17 * z + t * .1f);
+        float shade = clamp01(.26f + .63f * wind);
+        float fade = .176f * (1 - r.darkness * .8f);
+        return mix(s.tint, 0x2c3578, shade * fade);
+    }
+    float d = distance(p, r.eye);
+    if (d >= 200) return s.tint;
+    float u = std::sin(64 * x + 109 * z - t * 1.45f), v = std::sin(39 * x - 157 * z + t * 1.92f);
+    float broad = .6f * u + .4f * v;
+    float wave = broad + .36f * std::sin(76 * x + 372 * z + t * 2.53f);
+    bool lava = s.region == 4;
+    Vec3 ray = (p - r.eye) / std::max(.01f, d);
+    // Fresnel colour and a narrow broken reflection beneath the sun or moon.
+    float shallow = clamp01(1 + ray.y + .11f * wave);
+    float halo = clamp01(-.93f * ray.z + .35f * ray.x - .1f * ray.y + .052f * wave);
+    float line = clamp01((halo - .958f) * 24);
+    float fade = clamp01((200 - d) * .01f);
+    if (lava) return mix(s.tint, 0xffbd45, fade * clamp01(.22f + wave * .5f));
+    auto c = mix(s.tint, r.horizon, shallow * shallow * .65f);
+    float foam = .48f * clamp01(1 + s.bed * .84f + .3f * wave);
+    c = mix(c, 0x072e78, clamp01(-wave * .13f));
+    c = mix(c, 0xbaffee, foam + clamp01(wave * .18f));
+    c = mix(c, mix(0xfff0b7, 0x9ad8ff, r.darkness), line * line * .94f);
+    return mix(s.tint, c, fade);
+}
+
 void hills(Raster& r, float t)
 {
     constexpr int radius = 20;
@@ -53,24 +88,17 @@ void hills(Raster& r, float t)
         auto vertex = [&](int i, int j) {
             float x = (origin.x + i) * step, z = (origin.z + j) * step;
             auto h = sampleLand(x, z);
-            return Vertex { { x, std::max(h.bed, 0.f), z }, h.tint, h.bed < 0, h.road };
+            Vec3 p { x, std::max(h.bed, 0.f), z };
+            return Vertex { p, groundColor(h, p, r, t), h.bed < 0, h.road };
         };
         auto patch = [&](const Vertex& a, const Vertex& b, const Vertex& c) {
             bool water = a.water && b.water && c.water;
-            bool uniform = a.hue == b.hue && a.hue == c.hue;
-            bool blend = a.water || b.water || c.water || a.road || b.road || c.road;
-            if (blend && !(water && uniform)) {
-                r.tintedFace(a.p, b.p, c.p, a.hue, b.hue, c.hue, .33f);
+            if (a.water || b.water || c.water || a.road || b.road || c.road) {
+                r.tintedFace(a.p, b.p, c.p, a.hue, b.hue, c.hue, water ? .54f : .33f);
                 return;
             }
             Color rgb = mix(mix(a.hue, b.hue, .5f), c.hue, .3333f);
-            if (water) {
-                float wave = std::sin(.7f * a.p.x + 1.33f * c.p.z + t * 2.5f);
-                rgb = mix(rgb, 0xb0fbff, wave * wave * .085f);
-                r.face(a.p, b.p, c.p, rgb, .54f);
-            } else {
-                r.face(a.p, b.p, c.p, rgb, .21f);
-            }
+            r.face(a.p, b.p, c.p, rgb, .21f);
         };
         for (int j = -radius; j <= radius; ++j) {
             for (int i = -radius; i <= radius; ++i) {
@@ -260,6 +288,8 @@ void forest(Raster& r, Vec3 player, float t)
             if (roll < .21f) continue;
             auto s = sampleLand(p.x, p.z);
             if (s.bed < 1 || s.bed > 74 || s.road || s.clearing) continue;
+            Vec3 local = rangeDelta(cityAt(s.region), p);
+            if (std::abs(local.x) < 8.4f && local.z > 72 && local.z < 159) continue;
             p.y = s.bed;
             float d = distance(r.eye, p);
             if (d > 240 || !r.visible(p + Up * 3.5f, 10)) continue;
@@ -322,7 +352,8 @@ void meadow(Raster& r, float t)
             if (!r.visible(p, 1.8f)) continue;
             float d = distance(p, r.eye);
             if (d < 1.9f || d >= 40) continue;
-            if (s.clearing && rangeDistance(p, cityAt(s.region)) < 15) continue;
+            if (s.clearing && (rangeDistance(p, cityAt(s.region)) < 31 || rangeDistance(p, Haven) < 56))
+                continue;
             float a = seed.next() * 2 * Pi, amount = seed.next();
             if (s.bed < 0) {
                 if (amount > .93f && (s.region == 0 || s.region == 3 || s.region == 7 || s.region == 11)) {
@@ -375,6 +406,153 @@ void meadow(Raster& r, float t)
     }
 }
 
+// The approach to each southern gate passes between two gardens, with
+// space around the cub's nest for flyers arriving from the side.
+void gardens(Raster& r, Vec3 player, float t)
+{
+    int region = regionAt(r.eye);
+    auto city = nearRange(cityAt(region), r.eye);
+    if (rangeDistance(city, r.eye) > 266) return;
+    auto palette = flora[region];
+    auto accent = region == 0 ? 0xf02c6a : palette.light;
+    auto trim = region == 0 ? 0x20bba5 : palette.shade;
+    constexpr Vec3 east { 1, 0, 0 }, south { 0, 0, 1 };
+    for (int sign : { -1, 1 }) {
+        auto side = east * sign;
+        for (int start : { 80, 119, 145 }) {
+            Vec3 previous;
+            for (int i = 0; i <= 4; ++i) {
+                auto p = city + side * 5.7f + south * (start + 4.f * i);
+                p.y = landHeight(p.x, p.z);
+                auto last = previous;
+                previous = p;
+                float d = distance(r.eye, p);
+                if (d > 110 || !r.visible(p + Up, 5)) continue;
+                float gain = clearance(r, player, p, 1.3f) * clamp01((110 - d) / 20);
+                if (gain < .035f) continue;
+                if (d < 36) r.disc(p + Up * .035f, .59f, .42f, 0x21213f, int(117 * gain));
+                auto post = p + Up * 1.25f * gain;
+                r.pole(p - Up * .15f, post, .139f, .126f, palette.stem, 6);
+                r.pole(post - Up * .16f, post, .155f, .159f, Gold, 6, .5f);
+                if (i == 0 || i == 4) {
+                    auto lamp = p + Up * 2.9f * gain;
+                    r.pole(post, lamp, .082f, .069f, palette.stem, 6);
+                    r.orb(lamp, Vec3 { .214f, .336f, .214f } * gain, 0xffdb75, 6, 4, .96f);
+                    r.pole(lamp + Up * .22f * gain, lamp + Up * .48f * gain, .295f, .035f, trim, 6);
+                    r.sparkle(lamp, Gold, .97f * gain, int(83 + 125 * r.darkness));
+                    Vec3 joint = lamp - Up * .35f * gain;
+                    r.pole(joint, joint + side * 1.25f * gain, .053f, .043f, Gold, 5);
+                    auto a = joint + side * .14f * gain, b = joint + side * 1.13f * gain;
+                    auto c = (a + b) * .5f;
+                    auto hem = c - Up * 1.42f * gain + south * (.18f * std::sin(t * 2 + p.z));
+                    r.face(a, b, hem, accent, .44f);
+                    auto edge = c + (hem - c) * .797f;
+                    r.face(a + side * .14f * gain + south * .01f, b - side * .14f * gain + south * .01f,
+                        edge + south * .01f, Ivory, .75f);
+                    if (d < 34) {
+                        auto pin = c + (hem - c) * .228f + south * .026f;
+                        auto gem = (hem - c) * .126f;
+                        auto band = side * .141f * gain;
+                        r.face(pin + gem, pin - band, pin + band, accent, .68f);
+                        r.face(pin - gem, pin - band, pin + band, trim, .62f);
+                    }
+                }
+                if (!i) continue;
+                if (clearance(r, player, last, 1.1f) > .73f) {
+                    for (float h : { .43f, .91f }) {
+                        auto a = last + Up * h * gain, b = p + Up * h * gain;
+                        r.pole(a, b, .074f, .074f, h < .5f ? palette.stem : 0xbf6947, 4);
+                    }
+                }
+                if (d > 48) continue;
+                Seed seed(start + i, region, 1);
+                for (int j = 0; j < 6; ++j) {
+                    auto root = p - south * (j * .62f + .37f) - side * (.21f + .69f * seed.next());
+                    float height = (.37f + .3f * seed.next()) * gain * clamp01((48 - d) * .13f);
+                    if (height < .05f) continue;
+                    root.y = landHeight(root.x, root.z);
+                    auto head = root + Up * height + side * (.12f * std::sin(t * 1.6f + j + root.z));
+                    auto shade = j % 2 ? palette.shade : trim;
+                    r.orb(root + Up * .18f * gain, Vec3 { .43f, .31f, .51f } * gain,
+                        mix(shade, 0x168a51, .79f), 5, 3, .31f);
+                    Color flower = j % 3 == 0 ? accent : j % 3 == 1 ? Gold : Ivory;
+                    r.orb(head, Vec3 { .213f, .154f, .198f } * gain, flower, 6, 4, .62f);
+                    if (d < 19) {
+                        for (int n = 0; n < 5; ++n) {
+                            auto tip = head + forward(n * 2 * Pi / 5) * .16f * gain + Up * .084f * gain;
+                            r.orb(tip, Vec3 { .135f, .086f, .135f } * gain, flower, 5, 3, .62f);
+                        }
+                        r.orb(head + Up * .151f * gain, Vec3 { .097f, .062f, .097f } * gain, 0xffbc22, 5, 3,
+                            .9f);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Small schools live in the same patch of water on every visit. The splash
+// circles are centred on the actual launch and landing points of each leap.
+void koi(Raster& r, float t)
+{
+    constexpr int step = 12;
+    int x = int(std::floor(r.eye.x / step)), z = int(std::floor(r.eye.z / step));
+    for (int j = z - 3; j <= z + 3; ++j) {
+        for (int i = x - 3; i <= x + 3; ++i) {
+            Seed seed(i, j, step);
+            Vec3 p { (i + .25f + .5f * seed.next()) * step, 0, (j + .25f + .5f * seed.next()) * step };
+            float d = distance(p, r.eye);
+            if (d > 37 || d < 3 || !r.visible(p, 5)) continue;
+            auto s = sampleLand(p.x, p.z);
+            if (s.bed > -1.2f || s.region == 4) continue;
+            float yaw = seed.next() * 2 * Pi;
+            Vec3 dir = forward(yaw), across = right(yaw);
+            auto phase = std::fmod(t + seed.next() * 5.75f, 5.75f);
+            if (phase > 2.77f) continue;
+            float scale = clamp01((37 - d) * .2f);
+            auto ripple = [&](Vec3 center, float age) {
+                if (age < 0 || age >= 1.2f) return;
+                float radius = .23f + age * .98f;
+                float width = .066f * scale * clamp01(1 - age / 1.2f);
+                Vec3 last;
+                for (int n = 0; n <= 20; ++n) {
+                    auto q = center + forward(2 * Pi * n / 20) * radius + Up * .023f;
+                    if (n && (n % 5)) r.pole(last, q, width, width, 0xc3ffff, 3, .93f);
+                    last = q;
+                }
+                if (age < .44f) {
+                    for (int k = 0; k < 7; ++k) {
+                        auto q = center + forward(k * 2.4f) * radius + Up * (11 * age * (.44f - age));
+                        r.orb(q, Vec3 { .055f, .119f, .055f } * scale, 0xcaffff, 5, 3, .92f);
+                    }
+                }
+            };
+            for (int b = 0; b < 2; ++b) {
+                Vec3 start = p + across * b * 1.3f;
+                float u = (phase - b * .4f) * .98f;
+                ripple(start - dir * 1.6f, u);
+                ripple(start + dir * 1.6f, u - 1);
+                if (u < 0 || u >= 1) continue;
+                Vec3 head = start + dir * (3.2f * u - 1.6f) + Up * (5.8f * u * (1 - u));
+                Vec3 aim = normalized(dir * 3.2f + Up * (5.8f * (1 - 2 * u)));
+                auto top = cross(across, aim);
+                Vec3 mid = head - aim * (.31f * scale), tail = head - aim * (.63f * scale);
+                auto c = b ? 0xffbd20 : 0xf44134;
+                r.pole(mid, head, .17f * scale, .073f * scale, c, 6, .47f);
+                r.pole(tail, mid, .035f * scale, .17f * scale, Ivory, 6, .44f);
+                r.orb(head, Vec3 { .089f, .08f, .089f } * scale, c, 6, 3, .5f);
+                for (int side : { -1, 1 }) {
+                    auto fin = tail - aim * scale * .19f;
+                    r.face(tail, fin, fin + top * (.21f * side * scale) - aim * scale * .13f, c, .59f);
+                    r.face(mid, head, mid + across * (side * .27f * scale) - aim * .15f * scale, c, .45f);
+                    r.orb(head + (across * (side * .107f) - aim * .14f + top * .049f) * scale,
+                        Vec3 { .032f, .037f, .032f } * scale, Ink, 5, 3);
+                }
+            }
+        }
+    }
+}
+
 // A flock patrols the skyline of each region. Nearby butterflies flutter
 // about a fixed patch of blossom, independent of the player's position.
 void gliders(Raster& r, float t)
@@ -422,6 +600,8 @@ void drawRangeLand(Raster& r, float t, Vec3 player)
     hills(r, t);
     forest(r, player, t);
     meadow(r, t);
+    gardens(r, player, t);
+    koi(r, t);
     gliders(r, t);
 }
 } // namespace snakecraft::wild

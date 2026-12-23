@@ -8,7 +8,7 @@ enum class Cue {
     Select, Start, Bite, Gold, Poison, Mine, Build, Hit, Shield, Quest, Undo, Over, Save, Error,
     Jump, Fire, Howl, Hurt, Victory,
     Glide, Star, Hatch, Unlock, Photo, Pulse, Danger, Evolve, Town, Coins, Boss, Dash, Gate, Perfect, Frenzy, LowBell, MidBell, HighBell, SkyBell, Whale,
-    Sonar, Bubble, Rescue, Launch, Firebolt, Roar, Loop, Orbit, NovaBurst
+    Sonar, Bubble, Rescue, Launch, Firebolt, Roar, Loop, Orbit, NovaBurst, CountIn, Downbeat, Upbeat
 };
 
 // Construct after SDL audio initialization and destroy before SDL_Quit.
@@ -23,6 +23,7 @@ public:
     void setPaused(bool paused);
     void setWilderness(bool enabled);
     void setStory(bool enabled);
+    void setConcert(bool enabled);
     void setRacing(bool enabled);
     void setCosmos(int mode); // -1 off, 0 explore, 1 action, 2 guardian
     void setSky(int mode); // -1 off, 0 flight, 1 combat, 2 dragon

@@ -140,6 +140,7 @@ void Expedition::menu(Page next)
         sound_->setNight(0);
     }
     page_ = next;
+    sound_->setConcert(page_ == Page::RangeConcert);
     if (next != Page::Photo) divePhoto_ = skyPhoto_ = starPhoto_ = false;
     sound_->setOcean(underwater() || divePhoto_ ? dive_.zone : -1);
     sound_->setSky(inSky() || skyPhoto_ || inRange() ? 0 : -1);
@@ -177,6 +178,16 @@ void Expedition::begin(Survival run)
 void Expedition::activate(Action action)
 {
     switch (action) {
+    case Action::Concert:
+    case Action::Songs:
+    case Action::HavenMenu:
+    case Action::FlySong:
+    case Action::Bond:
+    case Action::BuildHaven:
+    case Action::TrackHaven:
+    case Action::CloseJournal:
+    case Action::RaceTogether:
+        return wildAction(action);
     case Action::RangeBegin:
     case Action::RangeDuo:
     case Action::RangeGuide:

@@ -1,0 +1,172 @@
+#include "WildSkies.hpp"
+#include "RangeLand.hpp"
+
+namespace snakecraft::wild {
+namespace {
+constexpr Vec3 East { 1, 0, 0 };
+constexpr Vec3 South { 0, 0, 1 };
+
+float fraction(float x)
+{
+    return x - std::floor(x);
+}
+
+// These gardens hang above the ridgelines. Their streams disperse into
+// droplets above the tree canopy, leaving the ground routes unobstructed.
+void skyGarden(Raster& r, Vec3 anchor, int region, float t, float size)
+{
+    auto p = nearRange(anchor, r.eye);
+    float distance = length(p - r.eye);
+    if (distance >= 840 || !r.visible(p, size * 66)) return;
+    size *= clamp01((840 - distance) / 220);
+    p += Up * (2.6f * std::sin(.33f * t + region));
+    auto at = [&](float x, float y, float z) { return p + (x * East + y * Up + z * South) * size; };
+    auto stone = [&](Vec3 a, Vec3 b, float wa, float wb, Color c) {
+        r.pole(a, b, wa * size, wb * size, c, 7, .12f);
+    };
+    Color leaf = region == 0 ? 0xf44592 : RegionColor[region];
+    Color grass = region == 0 ? 0x5ec249 : mix(leaf, 0x0b7d5b, .56f);
+    bool close = distance < 390 * size;
+    Vec3 base = at(0, -15, 0);
+    stone(base, p, 9, 30, 0x463361);
+    stone(base, at(-3, -34, 2), 9, 0, 0x2c2545);
+    for (int n = 0; n < 9; ++n) {
+        Vec3 v = forward(n * 2 * Pi / 9 + region);
+        Vec3 a = p + v * (size * 20);
+        Vec3 b = a - (v * 6 + Up * (13 + n % 4 * 5)) * size;
+        stone(a, b, 11, 0, n % 2 ? 0x5b4779 : 0x3e3668);
+        r.orb(a, Vec3 { 12, 5, 12 } * size, n % 2 ? grass : mix(grass, 0xf5dd79, .32f), 7, 3, .4f);
+        if (n % 3 == 0) {
+            auto end = b - Up * size * 4;
+            r.orb(end, Vec3 { 1.2f, 3, 1.2f } * size, leaf, 5, 3, .94f);
+            r.sparkle(end, leaf, size * 5, 162);
+        }
+    }
+    r.orb(p, Vec3 { 29, 6, 29 } * size, grass, 9, 4, .4f);
+    auto trunk = at(-5, 21, 0);
+    stone(p, trunk, 5, 2, 0x522547);
+    stone(trunk, at(2, 32, 1), 2.6f, 1, 0x4d2648);
+    for (int i = 0; i < 8; ++i) {
+        auto v = forward(i * 2.4f + region);
+        auto c = at(0, 24 + i * 2.3f, 0) + v * size * (16 - i * 1.65f);
+        stone(trunk, c, 1.8f, .45f, 0x522547);
+        Color hue = mix(leaf, Ivory, i * .071f);
+        r.orb(c, Vec3 { 14, 8, 11 } * size, hue, 8, 5, .61f);
+        if (close) {
+            for (int k = -1; k <= 1; ++k) {
+                auto b = c + (v * 10 + cross(v, Up) * k * 6 - Up * (2.f * k)) * size;
+                r.orb(b, Vec3 { 6, 4, 5 } * size, mix(hue, Ivory, .2f), 6, 3, .3f);
+            }
+        }
+    }
+    // The falling strands accelerate, then dissolve into sparkling mist.
+    for (int j = 0; j < 3; ++j) {
+        auto v = forward(region + 1.5f + j * 2.1f);
+        auto start = p + (v * 29 + Up * 1.9f) * size;
+        auto side = cross(v, Up);
+        auto stream = [&](float u) {
+            return start + (v * (8 * u) + side * (u * std::sin(7 * u + t)) - Up * (62 * u * u)) * size;
+        };
+        Color foam = region == 4 ? 0xffb232 : 0x8ffaff;
+        for (int i = 0; i < 7; ++i) {
+            float u = i / 7.f;
+            auto a = stream(u), b = stream(u + 1 / 7.f);
+            r.pole(a, b, size * 2.3f * (7 - i) / 7, size * 2.3f * (6 - i) / 7, foam, 5, .78f);
+        }
+        for (int i = 0; i < 11; ++i) {
+            auto u = fraction(t * .32f + i * .381f);
+            auto c = stream(u) + side * (size * (i % 3 - 1) * (2 + u));
+            r.sparkle(c, foam, 3.3f * size, int(169 * (1 - u * u)));
+            if (close) r.pole(c, c + Up * size * (1 + u * 3), size * .33f, size * .11f, Ivory, 4, .94f);
+        }
+    }
+    for (int j = 0; j < 3; ++j) {
+        auto v = forward(region + j * 2.1f + .06f * t);
+        auto moon = p + (v * (40 + j * 6) - Up * (j * 12.f - 2)) * size;
+        stone(moon, moon - Up * size * 11, 6, 0, 0x544775);
+        r.orb(moon, Vec3 { 6, 2.5f, 6 } * size, grass, 6, 3, .32f);
+    }
+}
+
+void meteors(Raster& r, float t, float strength)
+{
+    for (int i = 0; i < 11; ++i) {
+        float phase = fraction(t * .082f + i * .618f);
+        if (phase > .26f) continue;
+        float u = phase / .26f, a = i * 2.4f;
+        auto p = r.eye + forward(a) * 495 + right(a) * (240 * (u - .5f)) + Up * (162 - 126 * u);
+        Vec3 trail = Up * 47 - right(a) * 90;
+        if (!r.visible(p, 103)) continue;
+        float shine = std::sin(Pi * u) * strength;
+        r.sparkle(p, 0xe7ffff, 5.8f, int(209 * shine));
+        for (int n = 0; n < 53; ++n) {
+            float age = n / 53.f;
+            r.sparkle(
+                p + trail * age, n % 3 == 0 ? 0xc5d5ff : 0x8deeff, 2.54f - age, int(169 * shine * (1 - age)));
+        }
+    }
+}
+
+// Use a world-space lattice, independent of camera turns and split-screen
+// rendering order. Each sample wraps into the nearest copy of a 48 m cell.
+void air(Raster& r, Vec3 observer, float t)
+{
+    constexpr float pitch = 48;
+    constexpr int count = 860;
+    unsigned key = 518615;
+    auto unit = [&] {
+        key = 1664525u * key + 1013904223u;
+        return (key >> 8) / 16777216.f;
+    };
+    auto offset = [](float d) { return wrapAxis(d + pitch * .5f, pitch) - pitch * .5f; };
+    int region = regionAt(observer);
+    bool snow = region == 2;
+    bool embers = region == 4 || region == 5 || region == 7 || region == 10;
+    bool petal = region == 0 || region == 11;
+    constexpr Color hues[] { 0xff88ba, 0xffd236, 0xffffff, 0x86ffff, 0xff710c, 0xff96fc, 0xffb33a, 0xffef54,
+        0xffc959, 0xffe5fe, 0x5cffff, 0xffcea0 };
+    static_assert(std::size(hues) == RegionCount);
+    for (int i = 0; i < (snow ? count : count / 2); ++i) {
+        float x = pitch * unit(), y = pitch * unit(), z = pitch * unit();
+        float a = t * (1.2f + unit() * .78f) + z;
+        float sway = std::sin(a);
+        Vec3 delta { offset(x - r.eye.x + t * .87f + 1.5f * sway),
+            offset(y - r.eye.y
+                + (embers ? 1.35f
+                          : snow ? -1.65f
+                                 : -.82f)
+                    * t
+                + .39f * std::cos(a)),
+            offset(z - r.eye.z + std::cos(.82f * a)) };
+        if (dot(delta, r.aim) < 3.4f) continue;
+        Vec3 p = r.eye + delta;
+        if (!r.visible(p, .2f)) continue;
+        float d = length(delta);
+        float gain = clamp01((d - 4) / 6) * clamp01((24 - d) * .2f);
+        if (gain <= .02f) continue;
+        Color c = mix(hues[region], Ivory, .43f + .41f * std::sin(a * .8f));
+        if (embers || r.darkness > .46f || region == 1 || region == 3)
+            r.sparkle(p, hues[region], .18f * gain, int(gain * (110 + 65 * sway)));
+        float size = gain * (petal ? .105f : snow ? .048f : .052f);
+        Vec3 axis = r.side * std::cos(a) + r.up * sway;
+        Vec3 tip = axis * size;
+        Vec3 mid = cross(r.aim, axis) * (size * (.54f + .34f * std::cos(2.2f * a)));
+        r.face(p - tip, p + tip, p - mid, c, .92f);
+        r.face(p + tip, p - tip, p + mid, hues[region], .86f);
+    }
+}
+}
+
+void wildSkies(Raster& r, Vec3 observer, float t, float night, float dusk, bool motion)
+{
+    if (!motion) t = 0;
+    if (night > .32f) r.aurora(t);
+    if (motion && night + dusk * .47f > .1f) meteors(r, t, clamp01(night + dusk * .47f));
+    for (int n = 0; n < RegionCount; ++n) {
+        auto p = cityAt(n);
+        skyGarden(r, p + Vec3 { -188, n == 0 ? 86.f : 116.f, -302 }, n, t, 1.f);
+        skyGarden(r, p + Vec3 { 242, 100, 409 }, n, t, .72f);
+    }
+    if (motion) air(r, observer, t);
+}
+} // namespace snakecraft::wild

@@ -213,6 +213,201 @@ struct Journey {
         show(Page::RangeTitle, "save and leave");
     }
 
+    void skyTrails()
+    {
+        const auto& g = app.range();
+        const auto& snake = g.snakes[0];
+        auto start = snake.p;
+        show(Page::RangeTitle, "new profile starts on title");
+        tap(SDLK_j);
+        show(Page::RangeSongs, "J opens the sky trails");
+        auto briar = sample(295);
+        tap(SDLK_RIGHT);
+        show(Page::RangeSongs, "browse from Briar to Saffron");
+        check(briar != sample(295), "different guardians have different portraits");
+        tap(SDLK_b);
+        check(snake.spirit == -1 && g.songs() == 0, "locked guardian cannot be equipped");
+        click(131, 710);
+        show(Page::RangeSongs, "choose Briar by clicking the first trail");
+        tap(SDLK_RETURN);
+        show(Page::RangePlay, "fly Blossom Run solo");
+        check(g.players == 1 && snake.target.kind == RangeGoal::Song && snake.target.p == songGate(0, 0)
+                && snake.p == start,
+            "track the first gate without teleporting the player");
+
+        key(SDLK_e, true);
+        key(SDLK_w, true);
+        for (int n = 0; n < 160 && snake.target.index == 0; ++n) app.advance(.05);
+        check(snake.target.index == 1 && snake.lift > 10, "first gate starts the timer in flight");
+        app.advance(.1);
+        tap(SDLK_F5);
+        auto mid = Evercoil::load(dir);
+        check(mid && mid->snakes[0].target.p == songGate(0, 1) && mid->snakes[0].race == snake.race
+                && snake.race > 0,
+            "save the current gate and time");
+        auto time = snake.race;
+        tap(SDLK_h);
+        show(Page::RangePhoto, "view the current gate in photo mode");
+        app.advance(.5);
+        tap(SDLK_ESCAPE);
+        check(app.page() == Page::RangePlay && snake.race == time, "photo mode freezes the gate timer");
+
+        key(SDLK_e, true);
+        key(SDLK_w, true);
+        int gate = 1;
+        for (int n = 0; n < 900 && snake.target.kind == RangeGoal::Song; ++n) {
+            app.advance(.05);
+            if (snake.target.kind == RangeGoal::Song && gate != snake.target.index) {
+                ++gate;
+                check(snake.target.index == gate && snake.target.p == songGate(0, gate),
+                    "visit each gate in sequence");
+            }
+        }
+        key(SDLK_w, false);
+        key(SDLK_e, false);
+        check(gate == GateCount - 1 && snake.target.kind == RangeGoal::Nest && g.songs() == 1
+                && snake.spirit == 0 && g.best[0] > 0 && g.dust >= 18,
+            "finishing Briar's trail awards a bond and resumes rescues");
+        auto finish = Evercoil::load(dir);
+        check(finish && finish->snakes[0].spirit == 0 && finish->best[0] == g.best[0],
+            "finish autosaves the guardian and record");
+        tap(SDLK_j);
+        show(Page::RangeSongs, "return to the completed trail");
+        tap(SDLK_b);
+        auto rested = Evercoil::load(dir);
+        check(rested && rested->snakes[0].spirit == -1 && snake.spirit == -1, "B rests and saves the bond");
+        tap(SDLK_b);
+        tap(SDLK_n);
+        show(Page::RangeConcert, "visit the lantern concert with a bonded guardian");
+        int balance = g.dust;
+        auto play = [&](bool correct) {
+            tap(SDLK_RETURN);
+            for (int n = 0; n < 4; ++n)
+                app.advance(.2);
+            tap(SDLK_SPACE);
+            for (int n = 0; n < 6; ++n)
+                app.advance(.2);
+            tap(SDLK_SPACE);
+            for (int n = 0; n < 3; ++n)
+                app.advance(.2);
+            for (int n = 0; n < 4; ++n)
+                app.advance(.225);
+            for (auto note : std::string("1234321213234211")) {
+                tap(SDLK_1 + (note - '1' + !correct) % 4);
+                for (int n = 0; n < 3; ++n)
+                    app.advance(.575 / 3);
+            }
+            app.advance(.1);
+            show(Page::RangeConcert, "concert results");
+        };
+        play(false);
+        check(!g.chorus && g.dust == balance, "wrong notes cannot unlock a song");
+        play(true);
+        auto encore = Evercoil::load(dir);
+        check(g.chorus == 1 && encore && encore->chorus == 1 && g.dust == balance + 25,
+            "earn and save golden wings");
+        play(true);
+        check(g.dust == balance + 25, "replaying a song cannot duplicate its reward");
+        tap(SDLK_ESCAPE);
+        show(Page::RangeSongs, "concert returns to guardian gallery");
+        tap(SDLK_ESCAPE);
+        auto equipped = Evercoil::load(dir);
+        check(
+            app.page() == Page::RangePlay && snake.spirit == 0 && equipped && equipped->snakes[0].spirit == 0,
+            "equip the guardian and save the bond before returning to the world");
+    }
+
+    void haven()
+    {
+        const auto& g = app.range();
+        const auto& snake = g.snakes[0];
+        tap(SDLK_c);
+        show(Page::RangeHaven, "open Haven from title");
+        tap(SDLK_RETURN);
+        check(g.buildings == 0 && g.dust == 0, "locked lodge cannot spend stardust");
+        tap(SDLK_ESCAPE);
+        show(Page::RangeTitle, "leave Haven for title");
+        tap(SDLK_RETURN);
+        key(SDLK_w, true);
+        for (int n = 0; n < 30 && !g.cubs(); ++n) app.advance(.1);
+        key(SDLK_w, false);
+        check(g.cubs() == 1 && g.dust >= Projects[0].price, "Pip's rescue funds the hearth lodge");
+        auto balance = g.dust - Projects[0].price;
+        tap(SDLK_ESCAPE);
+        tap(SDLK_c);
+        show(Page::RangeHaven, "open Haven from pause");
+        tap(SDLK_RETURN);
+        show(Page::RangeHaven, "display newly built lodge");
+        tap(SDLK_RETURN);
+        auto saved = Evercoil::load(dir);
+        check(saved && saved->built(0) && saved->dust == balance && g.built(0) && g.dust == balance,
+            "build and autosave the lodge without charging twice");
+        tap(SDLK_ESCAPE);
+        show(Page::RangePause, "return to pause after building");
+        tap(SDLK_ESCAPE);
+        auto before = snake.p;
+        tap(SDLK_c);
+        tap(SDLK_t);
+        check(app.page() == Page::RangePlay && snake.target.kind == RangeGoal::Pin
+                && rangeDistance(snake.target.p, Haven) < .01f && snake.p == before,
+            "T marks Haven without moving the player");
+        key(SDLK_e, true);
+        key(SDLK_w, true);
+        for (int n = 0; n < 300 && !snake.arrived; ++n) app.advance(.1);
+        key(SDLK_w, false);
+        key(SDLK_e, false);
+        check(snake.arrived && rangeDistance(snake.p, Haven) < 4 && snake.energy == 100,
+            "fly home and recharge at the lodge");
+        show(Page::RangePlay, "render the lodge in the open world");
+    }
+
+    void raceTogether()
+    {
+        const auto& g = app.range();
+        const auto& one = g.snakes[0];
+        const auto& two = g.snakes[1];
+        tap(SDLK_j);
+        show(Page::RangeSongs, "open trails for two players");
+        tap(SDLK_DOWN);
+        tap(SDLK_RETURN);
+        show(Page::RangePlay, "race together from title");
+        check(g.players == 2 && one.target.kind == RangeGoal::Song && two.target.kind == RangeGoal::Song
+                && one.target.p == songGate(0, 0) && one.target.p == two.target.p,
+            "race together targets one starting gate");
+        tap(SDLK_j);
+        tap(SDLK_2);
+        tap(SDLK_RIGHT);
+        show(Page::RangeSongs, "select Saffron for player two");
+        tap(SDLK_RETURN);
+        check(app.page() == Page::RangePlay && one.target.p == songGate(0, 0)
+                && two.target.p == songGate(1, 0),
+            "second pilot can switch trails independently");
+        tap(SDLK_g);
+        tap(SDLK_2);
+        tap(SDLK_j);
+        tap(SDLK_1);
+        tap(SDLK_RIGHT);
+        show(Page::RangeSongs, "select Runa from player two's map selection for player one");
+        tap(SDLK_RETURN);
+        check(app.page() == Page::RangePlay && one.target.p == songGate(2, 0)
+                && two.target.p == songGate(1, 0),
+            "map preserves course selection while switching pilots");
+        tap(SDLK_RSHIFT);
+        app.advance(.1);
+        check(two.dash > 0 && !one.dash && !one.recharge, "right shift only dashes the second pilot");
+        tap(SDLK_LSHIFT);
+        app.advance(.1);
+        check(one.dash > 0 && two.dash > 0 && one.recharge > two.recharge, "dash cooldowns are independent");
+        show(Page::RangePlay, "render independent trail markers and dash effects");
+        tap(SDLK_c);
+        tap(SDLK_2);
+        tap(SDLK_t);
+        auto saved = Evercoil::load(dir, 2);
+        check(saved && saved->snakes[0].target.p == songGate(2, 0)
+                && rangeDistance(saved->snakes[1].target.p, Haven) < .01f,
+            "sending player two home preserves player one's trail");
+    }
+
     void together()
     {
         show(Page::RangeTitle, "relaunch");
@@ -279,6 +474,26 @@ int main(int argc, char** argv)
         {
             Expedition app(window.get(), canvas, session.dir, 1770);
             Journey { app, renderer.get(), session.dir }.together();
+        }
+        auto fresh = [&](const char* name) {
+            auto dir = session.dir / name;
+            check(fs::create_directory(dir), "create independent Wildsong profile");
+            return dir;
+        };
+        {
+            auto dir = fresh("trails");
+            Expedition app(window.get(), canvas, dir, 1770);
+            Journey { app, renderer.get(), dir }.skyTrails();
+        }
+        {
+            auto dir = fresh("haven");
+            Expedition app(window.get(), canvas, dir, 1770);
+            Journey { app, renderer.get(), dir }.haven();
+        }
+        {
+            auto dir = fresh("race");
+            Expedition app(window.get(), canvas, dir, 1770);
+            Journey { app, renderer.get(), dir }.raceTogether();
         }
         {
             auto broken = session.dir / "broken";

@@ -61,6 +61,9 @@ enum class Page {
     RangeShop,
     RangeMap,
     RangePhoto,
+    RangeConcert,
+    RangeSongs,
+    RangeHaven,
     RangeWin
 };
 
@@ -96,6 +99,15 @@ private:
         RangePhoto,
         RangeBack,
         RangeLegacy,
+        Concert,
+        Songs,
+        HavenMenu,
+        FlySong,
+        Bond,
+        BuildHaven,
+        TrackHaven,
+        CloseJournal,
+        RaceTogether,
         StarHub,
         StarDuo,
         Farfield,
@@ -250,6 +262,25 @@ private:
     void rangeRender();
     void rangeHud(int player);
     void rangeTitle();
+    void concertMenu();
+    void concertStep(float dt);
+    void concertKey(SDL_Keycode k);
+    void songMenu();
+    struct Performance {
+        float now = 0;
+        int next = 0, hits = 0, combo = 0, longest = 0, beat = -1;
+        bool live = false, award = false;
+        float feedback = 0;
+        int lane = -1;
+        bool paused = false;
+    } show_;
+    Page concertFrom_ = Page::RangeSongs;
+    void havenMenu();
+    void wildAction(Action action);
+    void browseSongs(int direction);
+    void wildParty(int player);
+    int songRegion_ = 0, songPlayer_ = 0;
+    Page journalFrom_ = Page::RangeTitle;
     void rangeDialog();
     void rangeChart();
     void chartPick(SDL_Point at, bool pin);

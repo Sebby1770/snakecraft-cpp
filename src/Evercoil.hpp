@@ -1,6 +1,6 @@
 #pragma once
 
-#include "RangeMap.hpp"
+#include "Wildsong.hpp"
 
 #include <array>
 #include <bit>
@@ -18,10 +18,10 @@ inline constexpr std::array<const char*, RegionCount> RangeGifts { "Rescues heal
 
 struct RangeKeys {
     bool left = false, right = false, fast = false, brake = false;
-    bool guide = false, soar = false, pulse = false;
+    bool guide = false, soar = false, pulse = false, dash = false;
 };
 
-enum class RangeGoal { Nest, Beacon, Town, Boss, Pin };
+enum class RangeGoal { Nest, Beacon, Town, Boss, Pin, Song };
 struct RangeTarget {
     RangeGoal kind = RangeGoal::Nest;
     int region = 0, index = 0;
@@ -34,7 +34,9 @@ struct RangeSnake {
     std::vector<Vec3> body;
     float yaw = 0, speed = 0, lift = 0, energy = 100;
     float cooldown = 0, pulse = 0, hurt = 0, down = 0;
-    int hp = 6;
+    int hp = 6, spirit = -1;
+    float race = 0, dash = 0, recharge = 0, flash = 0;
+    bool aspect(int family) const { return spirit >= 0 && spirit % 4 == family; }
     RangeTarget target;
     bool tired = false, arrived = false;
 };
@@ -63,7 +65,11 @@ enum class RangeEvent {
     Warning,
     Strike,
     Victory,
-    Arrive
+    Arrive,
+    Dash,
+    Gate,
+    Befriend,
+    FinishSong
 };
 struct RangeNotice {
     RangeEvent type;
@@ -79,6 +85,8 @@ struct Evercoil {
     std::array<RangeSnake, 2> snakes;
     std::array<unsigned, RegionCount> rescued { };
     unsigned visited = 1, beacons = 0, relics = 0;
+    std::array<int, RegionCount> best { };
+    unsigned buildings = 0, chorus = 0;
     int dust = 0, defeated = 0;
     std::array<int, 3> level { };
     std::vector<RangeHunter> hunters;
@@ -89,6 +97,12 @@ struct Evercoil {
     float bossTimer = 4, bossHurt = 0;
 
     int cubs() const;
+    int songs() const;
+    int medals() const;
+    bool built(int slot) const { return buildings & (1u << slot); }
+    bool build(int slot);
+    bool bond(int player, int region);
+    void startSong(int player, int region);
     int maxHp() const { return 6 + 2 * level[0]; }
     float pulseTime() const { return 2.8f - .4f * level[2]; }
     float pulseRange() const { return 24.f + 6 * level[2]; }
@@ -119,5 +133,6 @@ private:
     void gather(int player);
     void combat(float dt);
     void hurt(int player);
+    void songStep(int player, float dt);
 };
 } // namespace snakecraft::wild

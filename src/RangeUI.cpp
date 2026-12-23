@@ -95,6 +95,20 @@ void Expedition::rangeAction(Action action)
 
 bool Expedition::rangePointer(const SDL_Event& e)
 {
+    if (page_ == Page::RangeConcert) {
+        if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && show_.live)
+            show_.paused = true;
+        if (e.type == SDL_MOUSEBUTTONDOWN) {
+            int x = e.button.x, y = e.button.y;
+            if (x < 220 && y < 110)
+                concertKey(SDLK_ESCAPE);
+            else if (!show_.live || show_.paused)
+                concertKey(SDLK_RETURN);
+            else if (x >= 394 && x < 1046 && y >= 440)
+                concertKey(SDLK_1 + (x - 394) / 163);
+            return true;
+        }
+    }
     if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST
         && page_ == Page::RangePlay) {
         rangeSave();
@@ -122,6 +136,21 @@ bool Expedition::rangePointer(const SDL_Event& e)
         chartPick(p, e.button.button == SDL_BUTTON_RIGHT);
         return true;
     }
+    if (page_ == Page::RangeHaven && p.x >= 522 && p.x < 824 && p.y >= 51 && p.y <= 119 && range_.songs()) {
+        wildAction(Action::Concert);
+        return true;
+    }
+    if (page_ == Page::RangeSongs && p.x >= 46 && p.x <= 810 && p.y >= 681 && p.y <= 741) {
+        if (p.x < 104 || p.x >= 752)
+            browseSongs(p.x < 104 ? -1 : 1);
+        else
+            browseSongs((p.x - 104) / 54 - songRegion_);
+        return true;
+    }
+    if ((page_ == Page::RangeSongs || page_ == Page::RangeHaven) && p.x > 1185 && p.y > 60 && p.y < 165) {
+        wildParty(1 - songPlayer_);
+        return true;
+    }
     if (page_ == Page::RangeTitle && SDL_PointInRect(&p, &Skyline)) {
         panorama_ = (panorama_ + (p.x < Skyline.x + 65 ? RegionCount - 1 : 1)) % RegionCount;
         sound_->play(Cue::Select);
@@ -133,6 +162,28 @@ bool Expedition::rangePointer(const SDL_Event& e)
 void Expedition::rangeInput(SDL_Keycode k, bool down)
 {
     auto& g = range_;
+    if (page_ == Page::RangeConcert) {
+        if (down) concertKey(k);
+        return;
+    }
+    if (down
+        && (page_ == Page::RangePlay || page_ == Page::RangeTitle || page_ == Page::RangePause
+            || page_ == Page::RangeMap)) {
+        if (k == SDLK_j) return wildAction(Action::Songs);
+        if (k == SDLK_c) return wildAction(Action::HavenMenu);
+    }
+    if (down && (page_ == Page::RangeSongs || page_ == Page::RangeHaven)) {
+        if (k == SDLK_ESCAPE || (page_ == Page::RangeSongs ? k == SDLK_j : k == SDLK_c))
+            return wildAction(Action::CloseJournal);
+        if (k == SDLK_n) return wildAction(Action::Concert);
+        if (k == SDLK_1 || k == SDLK_2) return wildParty(k == SDLK_2);
+        if (page_ == Page::RangeSongs) {
+            if (k == SDLK_LEFT || k == SDLK_a) return browseSongs(-1);
+            if (k == SDLK_RIGHT || k == SDLK_d) return browseSongs(1);
+            if (k == SDLK_b) return wildAction(Action::Bond);
+        } else if (k == SDLK_t)
+            return wildAction(Action::TrackHaven);
+    }
     if (page_ == Page::RangePlay) {
         auto& one = rangeKeys_[0];
         auto& two = rangeKeys_[1];
@@ -143,8 +194,10 @@ void Expedition::rangeInput(SDL_Keycode k, bool down)
         case SDLK_s: one.brake = down; break;
         case SDLK_e: one.guide = down; break;
         case SDLK_SPACE: one.soar = down; break;
-        case SDLK_x:
         case SDLK_LSHIFT:
+            if (down) one.dash = true;
+            break;
+        case SDLK_x:
             if (down) one.pulse = true;
             break;
         case SDLK_TAB:
@@ -156,8 +209,10 @@ void Expedition::rangeInput(SDL_Keycode k, bool down)
         case SDLK_DOWN: (g.players == 2 ? two : one).brake = down; break;
         case SDLK_PERIOD: two.guide = down; break;
         case SDLK_SLASH: two.soar = down; break;
-        case SDLK_COMMA:
         case SDLK_RSHIFT:
+            if (down) (g.players == 1 ? one : two).dash = true;
+            break;
+        case SDLK_COMMA:
             if (down) two.pulse = true;
             break;
         case SDLK_RETURN:
@@ -239,7 +294,8 @@ void Expedition::rangeInput(SDL_Keycode k, bool down)
             sound_->play(Cue::Select);
             return;
         }
-    } else if (k == SDLK_ESCAPE || k == SDLK_p || (page_ == Page::RangeShop && (k == SDLK_t || k == SDLK_r))
+    } else if (k == SDLK_ESCAPE || (k == SDLK_p && page_ != Page::RangeSongs && page_ != Page::RangeHaven)
+        || (page_ == Page::RangeShop && (k == SDLK_t || k == SDLK_r))
         || (page_ == Page::RangeGuide && k == SDLK_i))
         return rangeAction(Action::RangeBack);
     if (buttons_.empty()) return;
@@ -254,13 +310,14 @@ void Expedition::rangeInput(SDL_Keycode k, bool down)
 
 void Expedition::rangeAdvance(float dt)
 {
-    if (page_ == Page::RangeTitle) time_ += dt;
+    if (page_ == Page::RangeConcert) return concertStep(dt);
+    if (page_ == Page::RangeTitle || page_ == Page::RangeSongs || page_ == Page::RangeHaven) time_ += dt;
     if (page_ != Page::RangePlay) return;
     time_ += dt;
     auto& g = range_;
     g.step(dt, rangeKeys_);
     for (int i = 0; i < g.players; ++i) {
-        rangeKeys_[i].pulse = false;
+        rangeKeys_[i].dash = rangeKeys_[i].pulse = false;
         auto angle = std::remainder(g.snakes[i].yaw - rangeYaw_[i], 2 * Pi);
         rangeYaw_[i] = std::remainder(rangeYaw_[i] + angle * (motion_ ? 1 - std::exp(-dt * 9) : 1), 2 * Pi);
     }
@@ -268,15 +325,32 @@ void Expedition::rangeAdvance(float dt)
     autosave_ += dt;
     bool save = autosave_ >= 20;
     bool nearBoss = g.bossActive() && rangeDistance(g.snakes[0].p, g.boss) < 130;
-    sound_->setSky(nearBoss ? 2 : g.snakes[0].lift > 4 ? 0 : -1);
+    bool racing = g.snakes[0].target.kind == RangeGoal::Song
+        || (g.players == 2 && g.snakes[1].target.kind == RangeGoal::Song);
+    sound_->setSky(nearBoss ? 2 : racing ? 1 : g.snakes[0].lift > 4 ? 0 : -1);
     int zone = g.region(0);
-    sound_->setCosmos(!nearBoss && g.snakes[0].lift < 4 && (zone == 5 || zone == 7 || zone == 10) ? 0 : -1);
+    sound_->setCosmos(
+        !nearBoss && !racing && g.snakes[0].lift < 4 && (zone == 5 || zone == 7 || zone == 10) ? 0 : -1);
     sound_->setOcean(landWater(g.snakes[0].p.x, g.snakes[0].p.z) ? 0 : -1);
     sound_->setNight(clamp01(-std::cos(g.elapsed * 2 * Pi / 360)));
     for (auto notice : g.events) {
         auto [type, player, region, nest] = notice;
         std::string who = g.players == 1 ? "" : player ? "P2   " : "P1   ";
         switch (type) {
+        case RangeEvent::Dash: sound_->play(Cue::Dash); break;
+        case RangeEvent::Gate:
+            sound_->play(nest % 4 == 1 ? Cue::LowBell
+                    : nest % 4 == 2    ? Cue::MidBell
+                    : nest % 4 == 3    ? Cue::HighBell
+                                       : Cue::SkyBell);
+            break;
+        case RangeEvent::Befriend:
+        case RangeEvent::FinishSong:
+            save = true;
+            sound_->play(nest <= goldTime(region) ? Cue::Victory : Cue::Unlock);
+            notify(who + Spirits[region].name + (type == RangeEvent::Befriend ? " joined you!    " : "    ")
+                + songTime(nest) + (nest <= goldTime(region) ? "    GOLD" : ""));
+            break;
         case RangeEvent::Collect: sound_->play(Cue::Star); break;
         case RangeEvent::Rescue:
             sound_->play(Cue::Rescue);
@@ -334,7 +408,7 @@ void Expedition::rangeTitle()
         c_.sparkle(cx + sign * 149, y + 274, 8, Ivory);
         c_.sparkle(cx + sign * 219, y + 274, 4, Gold);
     }
-    c_.text("E V E R C O I L", cx, y + 273, 43, Gold, Center, 275, 3);
+    c_.text("W I L D S O N G", cx, y + 273, 43, Gold, Center, 275, 3);
     auto label = range_.won ? "Explore the restored world" : rangeSaved_ ? "Continue journey" : "Enter world";
     button(Action::RangeBegin, { 77, 375, 464, 72 }, label, Sprite::Head, "Solo");
     button(Action::RangeDuo, { 77, 461, 464, 63 }, "Play together", Sprite::Shield, "Split screen");
@@ -360,14 +434,13 @@ void Expedition::rangeTitle()
         for (int v = -8; v <= 8; ++v)
             c_.fill({ x + side * (4 - std::abs(v)), Skyline.y + 27 + v, 5, 1 }, Gold);
     }
-    // One shared journal, whether one or two players set out.
-    glass({ 716, 675, 657, 90 }, 217);
-    c_.text(rangeSaved_ ? "Your journey" : "The twelve beacons", 1044, 699, 33, Gold, Center);
-    std::string subtitle = rangeSaved_
-        ? num(range_.cubs()) + " / 36 cubs     " + num(std::popcount(range_.beacons)) + " / 12 beacons     "
-            + num(std::popcount(range_.relics)) + " / 12 relics"
-        : "Bring the lost cubs home and wake the Heart Tree.";
-    c_.text(subtitle, 1044, 738, 28, Ivory, Center, 617);
+    button(Action::Songs, { 705, 681, 322, 66 }, "Sky trails", Sprite::Note, "J");
+    button(Action::HavenMenu, { 1041, 681, 316, 66 }, "Haven", Sprite::Wood, "C");
+    std::string progress = rangeSaved_ ? num(range_.cubs()) + " cubs       " + num(range_.songs())
+            + " bonds       " + num(std::popcount(range_.buildings)) + " buildings"
+                                       : "Outfly the guardians. Give the lost cubs a home.";
+    glass({ 740, 756, 584, 39 }, 191);
+    c_.text(progress, 1032, 774, 26, Ivory, Center, 552, 1);
 }
 
 void Expedition::rangeHud(int i)
@@ -422,12 +495,18 @@ void Expedition::rangeHud(int i)
     if (boss) {
         c_.text("Thornwing    " + num(g.bossHp) + " / 6", bx + 75, 42, 30, Coral, Left, bw - 173);
         auto tip = g.bossTimer < 1.1f ? "Shockwave!    Fly or pulse"
-            : gap <= g.pulseRange() ? "Pulse now to break a chain" : "Close in on Thornwing";
+            : gap <= g.pulseRange()   ? "Pulse now to break a chain"
+                                      : "Close in on Thornwing";
         c_.text(tip, bx + 75, 73, 25, Ivory, Left, bw - 92);
+    } else if (s.target.kind == RangeGoal::Song) {
+        auto time = s.target.index ? songTime(int(s.race * 100)) : "Start";
+        c_.text(destination(s.target), bx + 75, 42, 30, Aqua, Left, bw - 173);
+        c_.text(time + "     Gold   " + songTime(goldTime(s.target.region)), bx + 75, 73, 24, Gold, Left,
+            bw - 89);
     } else {
         c_.text(destination(s.target), bx + 75, 42, 31, Gold, Left, bw - 173);
-        c_.text(num(g.cubs()) + "/36 cubs     " + num(std::popcount(g.beacons)) + "/12 beacons",
-            bx + 75, 73, 24, Ivory, Left, bw - 92);
+        c_.text(num(g.cubs()) + "/36 cubs     " + num(std::popcount(g.beacons)) + "/12 beacons", bx + 75, 73,
+            24, Ivory, Left, bw - 92);
     }
     if (!split) {
         int x = ScreenW - 126, y = 122;
@@ -456,6 +535,10 @@ void Expedition::rangeHud(int i)
         }
         for (auto& h : g.hunters)
             if (!h.respawn) dotOnMap(h.p, Coral, 3);
+        dotOnMap(Haven, Rose, 6);
+        if (s.target.kind == RangeGoal::Song)
+            for (int j = s.target.index + 1; j < GateCount; ++j)
+                dotOnMap(songGate(s.target.region, j), Aqua, 4);
         dotOnMap(s.target.p, Gold, 6, true);
         arrow(x, y, s.yaw, Aqua);
         c_.text("N", x, y - 81, 20, Ivory, Center, 30, 1);
@@ -472,11 +555,25 @@ void Expedition::rangeHud(int i)
     c_.text(s.cooldown ? num(int(std::ceil(s.cooldown))) + " s" : "Ready", left + w - 98, bottom + 11, 26,
         s.cooldown ? Mist : Gold, Center);
 
+    glass({ left + 18, bottom - 90, 160, 49 }, 205);
+    c_.text(s.dash       ? "Dashing"
+            : s.recharge ? "Dash    " + num(int(std::ceil(s.recharge))) + " s"
+                         : "Shift    Dash",
+        left + 98, bottom - 66, 25,
+        s.dash           ? Gold
+            : s.recharge ? Mist
+                         : tint,
+        Center, 140);
     std::string hint;
     if (s.down)
         hint = "Recovering    " + num(int(std::ceil(s.down))) + " s";
     else if (s.tired)
         hint = "Rest to recover energy";
+    else if (s.target.kind == RangeGoal::Song)
+        hint = rangeKeys_[i].guide ? (s.target.index ? "Chase the gold time!" : "Flying to the first gate")
+                                   : (i ? "Hold . for flight assist" : "Hold E for flight assist");
+    else if (rangeDistance(s.p, Haven) < 70)
+        hint = "C    Build Haven";
     else if (town >= 0)
         hint = i ? "R    Visit workshop" : "T    Visit workshop";
     else if (!g.started || (!rangeKeys_[i].guide && g.cubs() < 2))
@@ -502,9 +599,10 @@ void Expedition::rangeHud(int i)
         hotkey(366, 766, "Space", "Fly");
         hotkey(537, 766, "Tab", "Target");
         hotkey(702, 766, "T", "City");
-        hotkey(838, 766, "I", "Guidebook");
-        hotkey(1045, 766, "H", "Photo");
-        hotkey(1222, 766, "Esc", "Pause");
+        hotkey(838, 766, "J", "Sky trails");
+        hotkey(1031, 766, "C", "Haven");
+        hotkey(1182, 766, "I", "Help");
+        hotkey(1290, 766, "Esc", "Pause");
     }
     c_.clip(nullptr);
 }
@@ -534,8 +632,8 @@ void Expedition::rangeDialog()
             c_.text(controls[j][1], 818, y, 30, Aqua, Center);
             c_.text(controls[j][2], 1106, y, 30, Rose, Center);
         }
-        c_.text("G   World map        F5   Save        Esc   Pause        H   Solo photo", 720, 617, 29, Gold,
-            Center);
+        c_.text("G   Map     J   Sky trails     C   Haven     Shift   Dash     F5   Save     H   Photo", 720,
+            617, 29, Gold, Center);
         button(Action::RangeBack, { 544, 663, 352, 59 }, "Back", Sprite::Head, "Esc");
     } else if (page_ == Page::RangePause) {
         glass({ 446, 107, 548, 596 }, 244);
@@ -578,7 +676,13 @@ void Expedition::rangeRender()
     buttons_.clear();
     auto t = motion_ ? time_ : 0;
     constexpr float zooms[] = { .77f, 1.f, 1.41f };
-    if (page_ == Page::RangeMap)
+    if (page_ == Page::RangeConcert)
+        concertMenu();
+    else if (page_ == Page::RangeSongs)
+        songMenu();
+    else if (page_ == Page::RangeHaven)
+        havenMenu();
+    else if (page_ == Page::RangeMap)
         rangeChart();
     else if (page_ == Page::RangeTitle)
         rangeTitle();
@@ -607,7 +711,10 @@ void Expedition::rangeRender()
         : clock_ < until_              ? notice_
                                        : "";
     if (!banner.empty()) {
-        int y = page_ == Page::RangePlay ? 609 : page_ == Page::RangeTitle ? 579 : 57;
+        int y = page_ == Page::RangePlay                               ? 609
+            : page_ == Page::RangeTitle                                ? 579
+            : (page_ == Page::RangeHaven || page_ == Page::RangeSongs) ? 539
+                                                                       : 57;
         glass({ 410, y - 24, 620, 48 }, 237);
         c_.text(banner, 720, y, 28, rangeError_ || rangeCorrupt_ ? Coral : Gold, Center, 598);
     }

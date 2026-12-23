@@ -90,7 +90,46 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
     if (!evercoil) key(SDLK_l);
     if (evercoil) {
         app.render();
-        if (opts.scene == "world-guide") select(2);
+        if (opts.scene == "world-songs")
+            key(SDLK_j);
+        else if (opts.scene == "world-spirit") {
+            key(SDLK_j);
+            key(SDLK_RIGHT);
+            key(SDLK_RIGHT);
+        } else if (opts.scene == "world-haven" || opts.scene == "world-village") {
+            key(SDLK_1);
+            key(SDLK_e);
+            key(SDLK_w);
+            run(opts.scene == "world-village" ? 6200 : 45);
+            key(SDLK_c);
+            for (int i = 0; i < (opts.scene == "world-village" ? 6 : 1); ++i) {
+                app.render();
+                key(SDLK_RETURN);
+                key(SDLK_DOWN);
+            }
+            run(85);
+        } else if (opts.scene == "world-race" || opts.scene == "world-pair" || opts.scene == "world-bond"
+            || opts.scene == "world-concert") {
+            key(SDLK_j);
+            app.render();
+            if (opts.scene == "world-pair") key(SDLK_DOWN);
+            key(SDLK_RETURN);
+            key(SDLK_e);
+            key(SDLK_w);
+            if (opts.scene == "world-pair") key(SDLK_PERIOD);
+            run(opts.scene == "world-pair" || opts.scene == "world-race" ? 118 : 638);
+            if (opts.scene == "world-concert") {
+                key(SDLK_j);
+                key(SDLK_n);
+                key(SDLK_RETURN);
+                run(69);
+                key(SDLK_1);
+                run(17);
+                key(SDLK_2);
+                run(17);
+            }
+        } else if (opts.scene == "world-guide")
+            select(2);
         else if (opts.scene == "world-sunset") {
             for (int i = 0; i < 5; ++i) key(SDLK_RIGHTBRACKET);
         } else if (opts.scene != "title") {

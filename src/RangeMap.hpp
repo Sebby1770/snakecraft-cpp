@@ -64,6 +64,7 @@ inline constexpr Vec3 beaconAt(int region)
 {
     return cityAt(region) + Vec3 { -147, 0, -399 };
 }
+inline constexpr Vec3 Haven { 1530, 0, 2130 };
 inline constexpr Vec3 HeartTree { 2130, 0, 2150 };
 inline constexpr Vec3 FirstTrail { 1800, 0, 1935 };
 } // namespace snakecraft::wild
