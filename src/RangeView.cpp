@@ -1,6 +1,10 @@
 #include "Island.hpp"
 #include "Evercoil.hpp"
 #include "RangeLand.hpp"
+#include "Sanctuary.hpp"
+#include "WildSpirits.hpp"
+#include "WildSkies.hpp"
+#include "Evolution.hpp"
 #include "RangeScape.hpp"
 #include "RangeTowns.hpp"
 #include "SkyBeasts.hpp"
@@ -68,6 +72,7 @@ namespace {
         float left = std::min(distance - 2, 120.f);
         for (float d = 5; d < left; d += d < 25 ? 4 : 8) {
             auto tip = surface(player.p + dir * d, .26f + player.lift * clamp01(1 - d / 92));
+            if (player.target.kind == RangeGoal::Song) tip.y += 21 * clamp01(d / 92);
             if (!r.visible(tip, 2)) continue;
             auto c = std::sin(d * .43f - time * 4) > .38f ? Ivory : Gold;
             for (int sign : { -1, 1 }) {
@@ -77,6 +82,7 @@ namespace {
             r.sparkle(tip, c, .5f, 152);
         }
         auto at = player.p + vector;
+        if (player.target.kind == RangeGoal::Song) return;
         if (distance < 360) {
             Vec3 p = surface(at, 0);
             float h = 7 + .15f * distance;
@@ -90,7 +96,98 @@ namespace {
             }
         }
     }
+    // The guide flies the route at the pace required for a gold medal.
+    // Both players see their own pace and their own next gate.
+    void raceView(Raster& r, const RangeSnake& s, int region, float t, bool restored)
+    {
+        int n = s.target.index;
+        float run = (s.target.index ? s.race : 0) * 100.f / goldTime(region);
+        float total = 0;
+        std::array<Vec3, GateCount> points;
+        for (int j = 0; j < GateCount; ++j) {
+            points[j] = nearRange(songGate(region, j), s.p);
+            if (j) total += length(Vec3 { points[j].x - points[j - 1].x, 0, points[j].z - points[j - 1].z });
+            if (j < n || j > n + 3 || length(points[j] - s.p) > 520 || !r.visible(points[j], 18)) continue;
+            drawSongGate(
+                r, points[j], gateNormal(region, j), GateRadius, region, t, j == n, j == GateCount - 1);
+        }
+        float at = clamp01(run) * total;
+        for (int j = 1; j < GateCount; ++j) {
+            Vec3 d = points[j] - points[j - 1];
+            float span = rangeDistance(points[j], points[j - 1]);
+            if (at > span && j < GateCount - 1) {
+                at -= span;
+                continue;
+            }
+            auto center = points[j - 1] + d * (at / span);
+            float yaw = std::atan2(d.x, -d.z);
+            if (!n || run >= 1) yaw = t * .32f;
+            center.y
+                = std::max(center.y, landHeight(center.x, center.z) + 20) + 12 + 1.6f * std::sin(t * 1.9f);
+            center += right(yaw) * 13;
+            if (r.visible(center, 15) && length(center - s.p) < 540)
+                drawSpirit(r, center, yaw, 17, region, t, restored);
+            break;
+        }
+    }
+
+    void awaken(Raster& r, const RangeSnake& s, Vec3 at, Color tone, float t)
+    {
+        if (s.aspect(0)) {
+            auto side = right(s.yaw), f = forward(s.yaw);
+            for (int sign : { -1, 1 }) {
+                auto base = at + side * (.35f * sign) + Up * .68f;
+                for (int j = 0; j < 3; ++j) {
+                    auto branch = base + side * (.18f * sign) + Up * (j == 2 ? .36f : .23f) - f * .12f;
+                    r.pole(base, branch, .087f, .045f, Gold, 6, .72f);
+                    auto bud = branch + side * (sign * -.1f) + Up * .21f;
+                    r.pole(branch, bud, .058f, .02f, Gold, 5, .7f);
+                    r.orb(bud, { .085f, .139f, .085f }, j == 1 ? Pink : Ivory, 5, 3, .8f);
+                    if (j == 2) r.sparkle(bud, Gold, .45f, 192);
+                    base = branch;
+                }
+            }
+        }
+        if (s.dash || s.flash) {
+            float length = s.dash ? 9 : 4;
+            for (int sign : { -1, 1 })
+                for (int j = 0; j < 8; ++j) {
+                    float phase = std::fmod(t * 2 + j / 8.f, 1.f);
+                    auto p = at - forward(s.yaw) * (phase * length)
+                        + right(s.yaw) * (sign * (1.f + phase * 1.5f))
+                        + Up * (.52f + .43f * std::sin(phase * 12));
+                    r.sparkle(p, j % 2 ? tone : Ivory, .5f, 205, true);
+                    if (s.dash) r.pole(p, p - forward(s.yaw) * 1.1f, .036f, .009f, tone, 4, 1);
+                }
+        }
+    }
 } // namespace
+
+void Island::songView(const Evercoil& world, float t, int region)
+{
+    Vec3 city = cityAt(region);
+    float yaw = .095f * std::sin(t * .28f);
+    Vec3 eye = city + Vec3 { 0, 98, 141 };
+    float night = (region == 5 || region == 10 || region == 7) ? .86f : .15f;
+    r.beginRange(eye, eye + forward(yaw) * 50 - Up * 7, 49, night, .43f, t);
+    wildSkies(r, eye, t, night, .43f, t != 0);
+    drawRangeLand(r, t, eye);
+    drawRangeTowns(r, eye, t, world);
+    auto center = eye + r.aim * 30 - r.side * 9 + r.up * (.18f + std::sin(t * 1.55f) * .48f);
+    drawSpirit(
+        r, center, yaw + Pi + .61f + .22f * std::sin(t * .67f), 24, region, t, world.best[region] != 0);
+    r.finish();
+}
+void Island::havenView(const Evercoil& world, float t)
+{
+    auto center = surface(Haven, 0);
+    auto eye = center + Vec3 { 20.f + 9.f * std::sin(t * .17f), 65, 111 };
+    r.beginRange(eye, center + Vec3 { 32, 6, 0 }, 50, .13f, .32f, t);
+    wildSkies(r, center, t, .13f, .32f, t != 0);
+    drawRangeLand(r, t, center);
+    drawSanctuary(r, center, t, world);
+    r.finish();
+}
 
 void Island::rangeCover(const Evercoil& world, float t, std::size_t outfit, int region)
 {
@@ -103,12 +200,16 @@ void Island::rangeCover(const Evercoil& world, float t, std::size_t outfit, int 
     float turn = .105f * std::sin(t * .22f);
     Vec3 eye = city + Vec3 { 0, 33.f + .99f * std::sin(.44f * t), 106 };
     auto gaze = eye + forward(turn - .31f) * 47.f - Up * 11.7f;
-    r.beginRange(eye, gaze, 49, region == 5 || region == 7 || region == 10 ? .79f : .035f, .24f, t);
+    float night = region == 5 || region == 7 || region == 10 ? .79f : .035f;
+    r.beginRange(eye, gaze, 49, night, .33f, t);
+    wildSkies(r, eye, t, night, .33f, t != 0);
     drawRangeLand(r, t, eye);
     drawRangeTowns(r, eye, t, world);
     // Fly the snake in front of the real skyline. The local frame keeps the
     // actors inside the safe area as the camera pans over each city.
     auto position = [&](float x, float y, float z) { return eye + r.side * x + r.up * y + r.aim * z; };
+    drawSpirit(
+        r, position(3.65f, 4.95f + .26f * std::sin(t * 1.7f), 21), turn + Pi + .6f, 12.f, region, t, true);
     auto head = position(1.15f, -.62f + .08f * std::sin(t * 1.66f), 5.08f);
     std::vector<Vec3> path;
     for (int j = 0; j < 57; ++j) {
@@ -173,7 +274,20 @@ void Island::rangeScene(
         look = ahead + Up * (.35f + slope * (1 - fly) - 1.5f * fly);
     }
     r.beginRange(eye, look, lens ? 52 : (g.players == 2 ? 69 : 60) + 6 * fly, night, dusk, t);
+    wildSkies(r, p, t, night, dusk, t != 0);
     drawRangeLand(r, t, p);
+    drawSanctuary(r, p, t, g);
+    bool racing = player.target.kind == RangeGoal::Song;
+    if (racing)
+        raceView(r, player, player.target.region, t, g.best[player.target.region] != 0);
+    else {
+        int zone = g.region(i);
+        float a = t * .083f + zone * .63f;
+        auto center = nearRange(cityAt(zone), p) + forward(a) * 126;
+        center.y = landHeight(center.x, center.z) + 51 + 5 * std::sin(2 * a);
+        if (length(center - p) < 580 && r.visible(center, 35))
+            drawSpirit(r, center, a + Pi / 2, 43, zone, t, g.best[zone] != 0);
+    }
     drawRangeTowns(r, p, t, g);
     if (!lens) trailLights(r, player, t);
     for (int region = 0; region < RegionCount; ++region) {
@@ -222,7 +336,16 @@ void Island::rangeScene(
         for (auto v : s.body)
             body.push_back(v + offset);
         suit_ = Outfits.at(j ? (outfit == 2 ? 1 : 2) : outfit);
-        auto color = j ? Pink : Aqua;
+        form_ = s.aspect(1) ? Form::Tempest
+            : s.aspect(2)   ? Form::Glacier
+            : s.aspect(3)   ? Form::Ember
+                            : Form::Hatchling;
+        ascended_ = s.spirit >= 0 && g.songs() == RegionCount;
+        applyForm(suit_, form_, ascended_);
+        auto color = s.spirit >= 0 && (g.chorus & (1u << s.spirit)) ? Gold
+            : s.spirit >= 0                                         ? RegionColor[s.spirit]
+                                                                    : (j ? Pink : Aqua);
+        awaken(r, s, at, color, t);
         if (s.down > 0) r.sparkle(at + Up, Gold, 2.2f, 209, true);
         if (s.lift > .6f) wings(r, body[std::min<std::size_t>(3, body.size() - 1)], s.yaw, t, color);
         for (std::size_t n = 0; n < body.size(); n += 2) {
@@ -234,6 +357,12 @@ void Island::rangeScene(
             ripple(r, at, size, color, s.lift > 2);
         }
         snake(body, s.yaw, s.pulse > 0, s.hurt > 0);
+        if (s.spirit >= 0 && !racing) {
+            auto pet = at - forward(s.yaw) * 1.6f - right(s.yaw) * 2.15f
+                + Up * (1.18f + .23f * std::sin(2.22f * t));
+            pet.y = std::max(pet.y, landHeight(pet.x, pet.z) + 1);
+            drawSpirit(r, pet, s.yaw - .38f, 1.97f, s.spirit, t, true);
+        }
         // The local cub flies beside you after the first rescue in its region.
         int region = g.region(j);
         if (g.rescued[region]) {

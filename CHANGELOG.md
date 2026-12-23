@@ -2,6 +2,17 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [11.0.0] - 2026-12-23
+
+### Wildsong
+
+- Race twelve guardians through 108 gates in Evercoil. Chase gold times, save your records and share the sky in local split-screen.
+- Befriend a stag, manta, wyrm or phoenix to change your snake’s appearance and abilities. Dash with Shift.
+- Build Haven from a single flowering tree into a village with six buildings and up to 36 rescued cubs.
+- Play twelve lantern concerts. Earn golden wings by matching at least twelve notes in a song.
+- Look for floating gardens, auroras, meteor showers, jumping koi and lanterns on the roads into town.
+- Read existing Evercoil saves and retain the original journal as `evercoil-v1.txt` when upgrading.
+
 ## [10.0.0] - 2026-12-20
 
 ### Evercoil

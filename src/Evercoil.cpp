@@ -59,6 +59,7 @@ bool pending(const Evercoil& g, const RangeTarget& goal)
 }
 RangeTarget location(RangeGoal kind, int region, int index = 0, Vec3 pin = { })
 {
+    if (kind == RangeGoal::Song) return { kind, region, index, songGate(region, index) };
     Vec3 p = kind == RangeGoal::Nest ? nestAt(region, index)
         : kind == RangeGoal::Town    ? cityAt(region)
         : kind == RangeGoal::Beacon  ? beaconAt(region)
@@ -206,6 +207,7 @@ void Evercoil::setPlayers(int count)
         secondJoined_ = true;
         place(1, snakes[0].p + forward(snakes[0].yaw + Pi / 2) * 3, snakes[0].yaw);
         snakes[1].target = snakes[0].target;
+        if (snakes[0].target.kind == RangeGoal::Song) startSong(1, snakes[0].target.region);
     }
     trail(1);
     if (!pending(*this, snakes[1].target)) choose(1);
@@ -286,11 +288,11 @@ void Evercoil::mark(int i, Vec3 p)
 void Evercoil::move(int i, float dt, RangeKeys k)
 {
     auto& s = snakes[i];
-    for (auto v : { &s.cooldown, &s.pulse, &s.hurt, &protection_[i] })
+    for (auto v : { &s.cooldown, &s.pulse, &s.hurt, &s.dash, &s.recharge, &s.flash, &protection_[i] })
         decay(*v, dt);
     if (s.down) {
         bool helped = players == 2 && !snakes[1 - i].down && rangeDistance(snakes[1 - i].p, s.p) < 10;
-        decay(s.down, helped ? 4 * dt : dt);
+        decay(s.down, (helped ? 4 : 1) * (built(3) ? 2 : 1) * dt);
         if (!s.down) {
             s.hp = maxHp();
             s.energy = 100;
@@ -300,8 +302,15 @@ void Evercoil::move(int i, float dt, RangeKeys k)
         return;
     }
     int r = region(i);
+    if (k.dash && !s.recharge && !k.brake) {
+        s.dash = .75f;
+        s.recharge = built(2) ? 3.f : 4.f;
+        if (s.spirit >= 0 && (chorus & (1u << s.spirit))) s.recharge -= .5f;
+        if (s.aspect(0)) s.hp = std::min(s.hp + 1, maxHp());
+        events.push_back({ RangeEvent::Dash, i, r });
+    }
     if (k.pulse && !s.cooldown) {
-        s.cooldown = pulseTime() * (gifted(*this, r, 4) ? .8f : 1.f);
+        s.cooldown = pulseTime() * (s.aspect(3) ? .5f : 1.f) * (gifted(*this, r, 4) ? .8f : 1.f);
         s.pulse = gifted(*this, r, 2) ? 1.1f : .8f;
         if (gifted(*this, r, 5)) s.energy = std::min(100.f, s.energy + 12);
         events.push_back({ RangeEvent::Pulse, i, r });
@@ -324,7 +333,8 @@ void Evercoil::move(int i, float dt, RangeKeys k)
     // bonuses a glide can cover 107 m. Leave room to level the tail behind
     // the camera before stopping at a workshop or facing Thornwing.
     float approach = stop + (s.lift > 0 ? 130.f : 200.f);
-    bool cruise = autoPilot && (gap > approach || relic);
+    bool racing = s.target.kind == RangeGoal::Song;
+    bool cruise = autoPilot && (gap > approach || relic || racing);
     float turn = k.right - k.left;
     float speed = s.lift > 1 ? 1.72f : 2.42f;
     bool holding = false;
@@ -338,10 +348,11 @@ void Evercoil::move(int i, float dt, RangeKeys k)
     }
     s.yaw = std::remainder(s.yaw + speed * turn * dt, 2 * Pi);
     if (s.energy >= 40) s.tired = false;
-    bool fly = !s.tired && !k.brake && (k.soar || (cruise && (!holding || relic)));
+    bool fly = !s.tired && !k.brake && (k.soar || (cruise && (!holding || relic || racing)));
     bool fast = !s.tired && !k.brake && !holding && k.fast;
     bool water = landWater(s.p.x, s.p.z);
     float change = fly ? (fast ? -6.f : -4.f) : fast ? -3.f : k.brake || holding ? 19.f : 10.f;
+    if (fly && s.aspect(1)) change *= .5f;
     if (change < 0) change *= 1.f - .08f * level[1];
     s.energy = std::clamp(s.energy + change * dt, 0.f, 100.f);
     if (s.energy == 0) s.tired = true;
@@ -353,9 +364,11 @@ void Evercoil::move(int i, float dt, RangeKeys k)
     float air = (fast ? 54.f : 43.f) * (gifted(*this, r, 9) ? 1.14f : 1.f);
     pace += (air - pace) * std::min(1.f, s.lift / 8.f);
     pace *= 1 + level[1] * .06f;
-    if (autoPilot) pace = std::min(pace, std::max(0.f, 3 * (gap - stop + .5f)));
+    if (s.dash > 0) pace += 34;
+    if (autoPilot && !racing) pace = std::min(pace, std::max(0.f, 3 * (gap - stop + .5f)));
+    if (autoPilot && racing && gap < 3 && s.lift < 12) holding = true;
     if (k.brake || holding) pace = 0;
-    float accel = (pace > s.speed ? 44.f : 116.f) * dt;
+    float accel = (pace > s.speed ? (s.dash ? 150.f : 44.f) : 116.f) * dt;
     s.speed += std::clamp(pace - s.speed, -accel, accel);
     s.p = raised(s.p + forward(s.yaw) * (s.speed * dt), .5f + s.lift);
     if (s.target.kind == RangeGoal::Town || s.target.kind == RangeGoal::Pin) {
@@ -376,7 +389,7 @@ void Evercoil::gather(int i)
         visited |= bit;
         events.push_back({ RangeEvent::Visit, i, r });
     }
-    if (town(i) >= 0) {
+    if (town(i) >= 0 || (built(0) && rangeDistance(s.p, Haven) <= 70)) {
         s.hp = maxHp();
         s.energy = 100;
     }
@@ -402,13 +415,13 @@ void Evercoil::gather(int i)
         reward(RangeEvent::Relic, 10);
     }
 
-    float reach = gifted(*this, r, 7) ? 16 : 6;
+    float reach = built(4) ? 24 : gifted(*this, r, 7) ? 16 : 6;
     auto grab = [&](int index) {
         if (index >= int(sparks.size())) return;
         auto& star = sparks[index];
         if (star.respawn || rangeDistance(s.p, star.p) > reach) return;
         star.respawn = Respawn;
-        s.energy = std::min(100.f, s.energy + 12);
+        s.energy = std::min(100.f, s.energy + (built(1) ? 24 : 12));
         if (gifted(*this, r, 10)) decay(s.cooldown, .7f);
         if (gifted(*this, r, 11)) s.hp = std::min(maxHp(), s.hp + 1);
         reward(RangeEvent::Collect, gifted(*this, r, 1) ? 2 : 1);
@@ -427,7 +440,7 @@ void Evercoil::gather(int i)
 void Evercoil::hurt(int i)
 {
     auto& s = snakes[i];
-    if (s.down || protection_[i] || s.pulse || town(i) >= 0) return;
+    if (s.down || protection_[i] || s.pulse || s.dash || town(i) >= 0) return;
     protection_[i] = 1.9f;
     s.hurt = .4f;
     events.push_back({ RangeEvent::Hit, i, region(i) });
@@ -459,7 +472,7 @@ void Evercoil::combat(float dt)
                 best = d;
                 target = i;
             }
-            if (!s.pulse || d > pulseRange()) continue;
+            if (!(s.aspect(2) && s.dash && d < 16) && (!s.pulse || d > pulseRange())) continue;
             h.respawn = Respawn;
             dust = std::min(MaxDust, dust + (gifted(*this, region(i), 8) ? 4 : 2));
             defeated = std::min(MaxDefeats, defeated + 1);
@@ -508,6 +521,7 @@ void Evercoil::tick(float dt, std::array<RangeKeys, 2> keys)
     for (int i = 0; i < players; ++i) {
         move(i, dt, keys[i]);
         if (!snakes[i].down) gather(i);
+        songStep(i, dt);
     }
     combat(dt);
     for (int i = 0; i < players; ++i)
@@ -520,7 +534,7 @@ void Evercoil::step(float seconds, std::array<RangeKeys, 2> keys)
     if (!std::isfinite(seconds) || seconds <= 0) return;
     for (int i = 0; i < players; ++i) {
         auto k = keys[i];
-        if (k.left || k.right || k.fast || k.brake || k.guide || k.soar || k.pulse) started = true;
+        if (k.left || k.right || k.fast || k.brake || k.guide || k.soar || k.pulse || k.dash) started = true;
     }
     if (!started) return;
     seconds = std::min(1.f, seconds);
@@ -529,7 +543,7 @@ void Evercoil::step(float seconds, std::array<RangeKeys, 2> keys)
     int steps = int(std::ceil(seconds * 60));
     for (int j = 0; j < steps; ++j) {
         tick(seconds / steps, keys);
-        keys[0].pulse = keys[1].pulse = false;
+        keys[0].pulse = keys[1].pulse = keys[0].dash = keys[1].dash = false;
     }
 }
 
@@ -540,6 +554,17 @@ bool valid(const Evercoil& g)
         || g.defeated < 0 || g.defeated > MaxDefeats || !inside(g.elapsed, 0, 1.e9f) || g.bossHp < 0
         || g.bossHp > 6 || (g.bossHp < 6 && g.beacons != All) || g.won != (g.bossHp == 0))
         return false;
+    if ((g.buildings & ~AllBuildings) || (g.chorus & ~All)) return false;
+    for (int k = 0; k < RegionCount; ++k)
+        if ((g.chorus & (1u << k)) && !g.best[k]) return false;
+    for (int j = 0; j < int(std::size(Projects)); ++j)
+        if (g.built(j) && g.cubs() < Projects[j].cubs) return false;
+    for (int t : g.best)
+        if (t < 0 || t > 8640000) return false;
+    for (auto& s : g.snakes)
+        if (s.spirit < -1 || s.spirit >= RegionCount || (s.spirit >= 0 && !g.best[s.spirit])
+            || !inside(s.race, 0, 86400) || !inside(s.recharge, 0, 4))
+            return false;
     for (int q : g.level)
         if (q < 0 || q > 3) return false;
     for (int i = 0; i < RegionCount; ++i)
@@ -551,8 +576,9 @@ bool validSnake(const RangeSnake& s, int hp)
     const auto& target = s.target;
     return point(s.p) && inside(s.yaw, -Pi, Pi) && inside(s.lift, 0, 22) && inside(s.energy, 0, 100)
         && s.hp >= 0 && s.hp <= hp && inside(s.down, 0, 6) && (s.hp == 0) == (s.down > 0)
-        && inside(s.cooldown, 0, 3) && district(target.region) && target.index >= 0 && target.index < 3
-        && point(target.p) && regionAt(target.p) == target.region;
+        && inside(s.cooldown, 0, 3) && district(target.region) && target.index >= 0
+        && target.index < (target.kind == RangeGoal::Song ? GateCount : 3) && point(target.p)
+        && regionAt(target.p) == target.region;
 }
 template <typename T> bool writeTimers(std::ostream& out, const std::vector<T>& objects)
 {
@@ -594,7 +620,7 @@ bool Evercoil::save(const std::filesystem::path& dir) const
     if (!out) return false;
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<float>::max_digits10);
-    out << "EVERCOIL 1 " << visited << ' ' << beacons << ' ' << relics << ' ' << dust << ' ' << defeated
+    out << "EVERCOIL 2 " << visited << ' ' << beacons << ' ' << relics << ' ' << dust << ' ' << defeated
         << ' ' << bossHp << ' ' << elapsed << '\n';
     for (auto bits : rescued)
         out << bits << ' ';
@@ -611,9 +637,32 @@ bool Evercoil::save(const std::filesystem::path& dir) const
             << ' ' << t.index << ' ' << t.p.x << ' ' << t.p.z << '\n';
     }
     bool written = writeTimers(out, sparks) && writeTimers(out, hunters);
+    out << buildings << ' ' << chorus << '\n';
+    for (int t : best)
+        out << t << ' ';
+    out << '\n';
+    for (int i = 0; i <= int(secondJoined_); ++i) {
+        const auto& s = snakes[i];
+        out << s.spirit << ' ' << s.recharge << ' ' << (s.target.kind == RangeGoal::Song ? s.race : 0)
+            << '\n';
+    }
     out.close();
     std::error_code ec;
     if (written && out) {
+        // Retain the original journal when the player first upgrades from v10.
+        // Older builds cannot read the new fields. Never overwrite a backup.
+        std::ifstream original(dir / File);
+        std::string magic;
+        int version;
+        if ((original >> magic >> version) && magic == "EVERCOIL" && version == 1) {
+            std::filesystem::copy_file(
+                dir / File, dir / "evercoil-v1.txt", std::filesystem::copy_options::skip_existing, ec);
+            if (ec) {
+                std::filesystem::remove(tmp, ec);
+                return false;
+            }
+        }
+        original.close();
         std::filesystem::rename(tmp, dir / File, ec);
         if (!ec) return true;
     }
@@ -627,7 +676,7 @@ std::optional<Evercoil> Evercoil::load(const std::filesystem::path& dir, int par
     in.imbue(std::locale::classic());
     std::string magic;
     int version;
-    if (!(in >> magic >> version) || magic != "EVERCOIL" || version != 1) return { };
+    if (!(in >> magic >> version) || magic != "EVERCOIL" || (version != 1 && version != 2)) return { };
     Evercoil g;
     if (!(in >> g.visited >> g.beacons >> g.relics >> g.dust >> g.defeated >> g.bossHp >> g.elapsed))
         return { };
@@ -643,9 +692,10 @@ std::optional<Evercoil> Evercoil::load(const std::filesystem::path& dir, int par
         int kind;
         if (!(in >> s.p.x >> s.p.z >> s.yaw >> s.lift >> s.energy >> s.tired >> s.hp >> s.down >> s.cooldown
                 >> kind >> t.region >> t.index >> t.p.x >> t.p.z)
-            || kind < 0 || kind > int(RangeGoal::Pin) || !validSnake(s, g.maxHp()))
+            || kind < 0 || kind > int(version == 1 ? RangeGoal::Pin : RangeGoal::Song))
             return { };
         t.kind = RangeGoal(kind);
+        if (!validSnake(s, g.maxHp())) return { };
         auto expected = location(t.kind, t.region, t.index, t.p);
         if (t.p.x != expected.p.x || t.p.z != expected.p.z) return { };
         t = expected;
@@ -654,6 +704,17 @@ std::optional<Evercoil> Evercoil::load(const std::filesystem::path& dir, int par
         g.trail(i);
     }
     if (!readTimers(in, g.sparks) || !readTimers(in, g.hunters)) return { };
+    if (version == 2) {
+        if (!(in >> g.buildings >> g.chorus)) return { };
+        for (int& t : g.best)
+            if (!(in >> t)) return { };
+        for (int i = 0; i <= int(g.secondJoined_); ++i) {
+            auto& s = g.snakes[i];
+            if (!(in >> s.spirit >> s.recharge >> s.race)) return { };
+            if ((s.target.kind != RangeGoal::Song || !s.target.index) && s.race != 0) return { };
+        }
+        if (!valid(g)) return { };
+    }
     in >> std::ws;
     if (!in.eof()) return { };
     g.setPlayers(party);

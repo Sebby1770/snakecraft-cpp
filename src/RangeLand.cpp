@@ -116,8 +116,9 @@ RangeSample sampleLand(float x, float z)
     for (int k = 0; k < 3; ++k)
         nest = std::min(nest, rangeDistance(p, nestAt(biome, k)));
     float tree = rangeDistance(p, HeartTree) - 100;
-    float open = std::min({ plaza, nest - 12, tree });
-    float flat = smooth(0, 106, std::min(plaza, tree)) * smooth(12, 130, nest);
+    float haven = rangeDistance(p, Haven) - 78;
+    float open = std::min({ plaza, nest - 12, tree, haven });
+    float flat = smooth(0, 106, std::min({ plaza, tree, haven })) * smooth(12, 130, nest);
     bed = blend(12, bed, flat);
     float tone = .53f + .33f * hills + .21f * detail + .15f * speckle;
     auto dye = paint(biome, bed, tone, path);

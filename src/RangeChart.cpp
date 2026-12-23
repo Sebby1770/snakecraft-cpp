@@ -167,6 +167,19 @@ void Expedition::rangeChart()
             c_.circle(xj, yj, 4, Ivory);
         }
     }
+    auto [vx, vy] = chartPosition(Haven);
+    c_.circle(vx, vy, 10, Ink);
+    c_.facet({ vx - 6, vy - 7, 13, 15 }, Ivory, Rose, 6);
+    if (pilot.target.kind == RangeGoal::Song) {
+        auto r = pilot.target.region;
+        auto prev = chartPosition(songGate(r, 0));
+        for (int n = 0; n < GateCount; ++n) {
+            auto pt = chartPosition(songGate(r, n));
+            c_.line(prev.x, prev.y, pt.x, pt.y, Gold);
+            c_.circle(pt.x, pt.y, 4, n < pilot.target.index ? Lime : Gold);
+            prev = pt;
+        }
+    }
     auto [hx, hy] = chartPosition(HeartTree);
     c_.circle(hx, hy, 11, Ink);
     c_.sparkle(hx, hy, 9, g.bossActive() ? Coral : Lime);
@@ -195,7 +208,7 @@ void Expedition::rangeChart()
         if (g.players == 2) c_.text(i ? "2" : "1", x + 14, y - 12, 22, hue, Center, 20, 2);
     }
     c_.clip(nullptr);
-    c_.text("Arrows or click   Select region      Right-click   Drop pin      G   Return", 483, 788, 24,
+    c_.text("Arrows   Select    Right-click   Pin    J   Sky trails    C   Haven    G   Return", 483, 788, 24,
         Ivory, Center, 872);
 
     c_.text("Set course", 975, 59, 42, Ivory);

@@ -1,12 +1,56 @@
-# Snakecraft · Evercoil
+# Snakecraft · Wildsong
 
-Pip is waiting a few steps down the road. Behind him, the windmills of Bloomhaven are still turning, but the beacon on the hill has gone quiet. Find his two siblings and bring their song back to the tower.
+A winged stag circles Bloomhaven. Somewhere behind the windmills, Briar has lost the sound of spring. Follow him through nine gates, learn his song and bring it back to the cubs at Haven.
 
-![The winged snake and Pip flying over Bloomhaven](docs/evercoil-title.png)
+![Wildsong with Briar flying over the rooftops of Bloomhaven](docs/wildsong-title.png)
 
-**Enter world** starts a solo journey. **Play together** brings a second snake into the same world on a split screen. You can switch between the two on the title screen. Use **[** and **]** to preview the twelve cities.
+**Enter world** to begin the rescue journey. **Play together** brings a second snake into the same world on a split screen. **Sky trails** takes you straight to the guardian gallery. Both paths use the same continuous world and share your progress.
 
-## One world, twelve regions
+## Meet the guardians
+
+Press **J** from the title screen, world or map. Browse all twelve sky trails with **Left / Right** or click a numbered light. Pick **Fly the trail** and hold **E** to reach the first gate. The clock starts when you pass through it.
+
+![Briar and the Blossom Run course card, with twelve selectable trails](docs/wildsong-songs.png)
+
+Fly through nine gates in order. Steer with **A / D** and hold **Space** to climb, or keep **E** down for flight assistance. Each gate refills your energy. Hold **W** for speed and tap **Shift** on the straights. The guardian flies at the gold time. Your fastest finish stays in the gallery.
+
+![Following the gate trail through the orchards](docs/wildsong-race.png)
+
+In **Race together**, both players fly the same course, each with a separate clock. For separate routes, open **J** during split-screen play and use **1** or **2** to choose whose trail to set.
+
+Finish a course to befriend the guardian. Your new companion flies beside you. Return to the gallery and press **B** to equip or rest a guardian. Each player can choose a different one.
+
+| Guardian family | Ability |
+| --- | --- |
+| Bloom stag | Dash to recover one heart. |
+| Tide manta | Spend half as much energy in flight. |
+| Frost wyrm | Dash to drive off nearby hunters. |
+| Sun phoenix | Recharge your pulse twice as fast. |
+
+## Build Haven
+
+Press **C** to see your village. Rescue Pip on the road to Bloomhaven and gather the stars along the way. Spend five stardust to build a hearth lodge. Press **T** here to set a course for Haven and hold **E** in the world to travel there.
+
+![Haven with all six buildings, the central flowering tree and rescued cubs](docs/wildsong-village.png)
+
+| Building | Cubs rescued | Stardust | Benefit |
+| --- | ---: | ---: | --- |
+| Hearth lodge | 1 | 5 | Heal and recharge at Haven. |
+| Orchard | 2 | 10 | Each star restores 12 extra energy. |
+| Windmill | 4 | 15 | Dash recharges a second faster. |
+| Bathhouse | 6 | 20 | Recover from a fall twice as fast. |
+| Observatory | 9 | 25 | Collect stars up to 24 metres away. |
+| Concert hall | 12 | 30 | Double stardust from sky trails. |
+
+### Play a lantern concert
+
+Select a guardian you have befriended and press **N**. Press **Enter** to start. When a note touches the gold line, press its number from **1** to **4** or click its lane. Press **Space** to pause. The numbers and colours work with the sound off.
+
+![Briar conducting the lantern concert beneath a moving aurora](docs/wildsong-concert.png)
+
+Hit at least twelve of the sixteen notes to earn golden wings and 25 stardust. While that guardian is equipped your dash recharges half a second sooner. Each guardian has its own melody and awards its bonus once.
+
+## Explore Evercoil
 
 Evercoil spans **4.8 × 3.6 km**. Follow a winding road through the orchards, swim across a river or fly over the mountains. Keep going east and you’ll approach home from the west. The landscape wraps north to south too. There are no level changes between regions.
 
@@ -36,6 +80,7 @@ In local co-op, each snake has its own camera and destination. Set routes for **
 | Follow the trail | Hold E | Hold period |
 | Fly | Hold Space | Hold slash |
 | Pulse | X | Comma |
+| Dash | Left Shift | Right Shift |
 | Cycle destinations | Tab | Enter |
 | Track the local city or visit its workshop | T | R |
 
@@ -474,7 +519,7 @@ Both editions support `--seed 1770` for repeatable runs on the same build.
 
 ## Saves and preferences
 
-**Evercoil** keeps one shared journey in `~/.snakecraft/evercoil.txt`. It saves every 20 seconds of active play, at major discoveries, after upgrades and when you pause. Positions and destinations are kept separately for each player. If the file is unreadable, the game leaves it untouched and warns you that progress will stay in memory.
+**Evercoil** keeps one shared journey in `~/.snakecraft/evercoil.txt`. It saves every 20 seconds of active play, at major discoveries, after upgrades and when you pause. Positions and destinations are kept separately for each player. Wildsong reads version 10 saves. On the first successful upgrade the original journal is kept at `~/.snakecraft/evercoil-v1.txt` unless a backup already exists. Version 10 cannot load the new format. If the file is unreadable, the game leaves it untouched and warns you that progress will stay in memory.
 
 **Starcoil** records rescues, guardian locks, stardust, Workshop upgrades, your companion, endings and the best Star Rally score in `~/.snakecraft/starcoil.txt`. Solo and co-op share campaign progress. Version 9 reads version 8 Starcoil saves. Saving upgrades the journal to the two-campaign format. Make a copy of the old file first if you also play on version 8. Earlier modes still use their original files.
 
@@ -498,7 +543,7 @@ Version 1 Classic saves load with defaults for fields the previous format omitte
 ctest --test-dir build --output-on-failure
 ```
 
-Evercoil tests complete the journey solo and in co-op, cross the world seams, collect sky relics, upgrade the snakes and fight Thornwing. Desktop tests drive the menus, map, city shop, photo mode and save recovery using temporary profiles.
+Wildsong tests cover all 108 gates, gold times, shared and independent flights, guardian powers, all six buildings, concerts and save migration. Evercoil tests complete the journey solo and in co-op, cross the world seams, collect sky relics, upgrade the snakes and fight Thornwing. Desktop tests drive the menus, map, city shop, photo mode and save recovery using temporary profiles.
 
 Starcoil tests cover the interactive title, both campaign endings in each sector, version 8 save migration, movement on both sizes of sphere, solo and two-player rescues, guardian locks, reviving a teammate, upgrades, Star Rally and saved progress.
 
@@ -506,13 +551,15 @@ Skyhold tests cover flight, all six buildings, treasure tracking, rescues in dif
 
 Tidebound tests cover all nine pearls, both endings, air and sonar, Riptide charges and scoring, photo export and preservation of Survival and Whalesong saves. The Whalesong tests follow both routes, check pause and replay, verify musical input and make sure the campaign preserves an existing Survival save. One test steers through all three settlements, completes the gate quest, evolves, upgrades Pulse, defeats the King Cobra and ascends using earned XP. Another hatches Nova and checks that she collects distant fruit. The simulation tests cover terrain, movement, jumping, hunger, crafting, wolf encounters, victory, endless play and save recovery. Desktop tests use SDL’s dummy video and audio drivers and temporary data to check menus, camera controls, gameplay, focus loss, outfit selection, reloading and the pixels of exported photos. Sky Rush tests drive all three courses, check medals, reload personal bests, toggle the ghost and unlock the Aurora outfit. Tests also cover dash collisions, fruit chains, save migration and damaged replay files. Classic has its own simulation and desktop tests.
 
-Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Evercoil scenes include `title`, `evercoil`, `world-start`, `world-map`, `world-city`, `world-shop`, `world-guide`, `world-sunset`, `world-flight`, `world-photo` and `world-duo`. Farfield scenes include `farfield-cover`, `farfield-atlas`, `sunspoke`, `farfield`, `farfield-duo`, `farfield-crew` and `farfield-maker`. Other Starcoil scenes include `starcoil`, `planets`, `planet`, `star-intro`, `restored`, `duo`, `guardian`, `rally`, `crew`, `workshop` and `maker`. Skyhold scenes include `sky`, `flight`, `isles`, `town`, `dragon`, `sky-photo`, `patrol`, `post` and `mail`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
+Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Wildsong scenes include `world-songs`, `world-spirit`, `world-race`, `world-pair`, `world-bond`, `world-concert`, `world-haven` and `world-village`. Evercoil scenes include `title`, `evercoil`, `world-start`, `world-map`, `world-city`, `world-shop`, `world-guide`, `world-sunset`, `world-flight`, `world-photo` and `world-duo`. Farfield scenes include `farfield-cover`, `farfield-atlas`, `sunspoke`, `farfield`, `farfield-duo`, `farfield-crew` and `farfield-maker`. Other Starcoil scenes include `starcoil`, `planets`, `planet`, `star-intro`, `restored`, `duo`, `guardian`, `rally`, `crew`, `workshop` and `maker`. Skyhold scenes include `sky`, `flight`, `isles`, `town`, `dragon`, `sky-photo`, `patrol`, `post` and `mail`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
 
 ```sh
 SDL_VIDEODRIVER=dummy ./build/Snakecraft.app/Contents/MacOS/Snakecraft --scene title --screenshot build/title.png
 ```
 
 ## Artwork and licenses
+
+The [guardians](src/WildSpirits.cpp), [sky gardens](src/WildSkies.cpp) and [village](src/Sanctuary.cpp) are animated 3D meshes. The [sky trails](src/Wildsong.cpp) and [lantern concerts](src/Concert.cpp) share progression with the rescue journey.
 
 Evercoil uses a [continuous height field](src/RangeLand.cpp) for its [landscape](src/RangeScape.cpp), [flight and swimming](src/Evercoil.cpp) and [world map](src/RangeChart.cpp). The [cities and landmarks](src/RangeTowns.cpp) use the same wrapped coordinates as the [cameras](src/RangeView.cpp).
 

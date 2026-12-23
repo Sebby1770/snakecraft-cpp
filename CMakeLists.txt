@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(SnakecraftCpp
-    VERSION 10.0.0
-    DESCRIPTION "Evercoil, an open-world 3D snake adventure"
+    VERSION 11.0.0
+    DESCRIPTION "Wildsong, an open-world 3D snake adventure"
     LANGUAGES CXX
 )
 
@@ -19,6 +19,7 @@ add_library(snakecraft_core
     src/Riptide.cpp
     src/Starcoil.cpp
     src/Evercoil.cpp
+    src/Wildsong.cpp
     src/RangeLand.cpp
     src/PlanetCode.cpp
     src/Skyhold.cpp
@@ -70,6 +71,11 @@ if(SNAKECRAFT_BUILD_DESKTOP)
             src/StarWorld.cpp
             src/StarUI.cpp
             src/RangeScape.cpp
+            src/WildSpirits.cpp
+            src/WildSkies.cpp
+            src/Sanctuary.cpp
+            src/WildMenu.cpp
+            src/Concert.cpp
             src/RangeTowns.cpp
             src/RangeView.cpp
             src/RangeUI.cpp
@@ -179,6 +185,10 @@ if(BUILD_TESTING)
     add_executable(planet_code_tests tests/test_planet_code.cpp)
     target_link_libraries(planet_code_tests PRIVATE snakecraft_core)
     add_test(NAME planet_code COMMAND planet_code_tests)
+
+    add_executable(wildsong_tests tests/test_wildsong.cpp)
+    target_link_libraries(wildsong_tests PRIVATE snakecraft_core)
+    add_test(NAME wildsong COMMAND wildsong_tests)
 
     add_executable(evercoil_tests tests/test_evercoil.cpp)
     target_link_libraries(evercoil_tests PRIVATE snakecraft_core)

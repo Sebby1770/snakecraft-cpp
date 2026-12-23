@@ -637,6 +637,7 @@ struct Audio::Mixer {
     std::atomic<bool> music { true }, effects { true }, paused { false };
     std::atomic<bool> wilderness { false };
     std::atomic<bool> story{false};
+    std::atomic<bool> concert { false };
     std::atomic<bool> racing { false };
     std::atomic<float> night { 0 };
     Voices<20> track;
@@ -898,6 +899,19 @@ struct Audio::Mixer {
             sfx.note(Wave::Rustle, 57, 805, .25f, 110, -.27f, 74);
             sfx.note(Wave::Air, 51, 1540, .14f, 81, .33f, 36);
             break;
+        case Cue::CountIn:
+            sfx.note(Wave::Bell, 77, 110, .078f);
+            sfx.note(Wave::Noise, 46, 38, .027f);
+            break;
+        case Cue::Downbeat:
+            sfx.note(Wave::Bass, 46, 270, .15f, 0, 0, 36);
+            sfx.note(Wave::Pad, 55, 930, .039f, 0, -.17f);
+            sfx.note(Wave::Pad, 64, 870, .034f, 0, .17f);
+            break;
+        case Cue::Upbeat:
+            sfx.note(Wave::Rustle, 73, 96, .041f, 0, .29f);
+            sfx.note(Wave::Bass, 43, 172, .081f);
+            break;
         case Cue::LowBell: case Cue::MidBell: case Cue::HighBell: case Cue::SkyBell:{
             constexpr int notes[]{72,76,79,81};
             int pitch=notes[int(cue)-int(Cue::LowBell)];
@@ -976,7 +990,7 @@ struct Audio::Mixer {
         auto& mixer = *static_cast<Mixer*>(userdata);
         auto* out = reinterpret_cast<float*>(stream);
         const float ambienceTarget = mixer.paused ? 0.32f : 1.0f;
-        const float musicTarget = mixer.music ? ambienceTarget : 0.0f;
+        const float musicTarget = mixer.music && !mixer.concert ? ambienceTarget : 0.0f;
         const float effectsTarget = mixer.effects ? 1.0f : 0.0f;
         const float wildernessTarget = mixer.wilderness ? 1.0f : 0.0f;
         const int cosmosMode = mixer.cosmosMode;
@@ -1076,6 +1090,7 @@ void Audio::setMusic(bool enabled) { mixer_->music = enabled; }
 void Audio::setEffects(bool enabled) { mixer_->effects = enabled; }
 void Audio::setPaused(bool paused) { mixer_->paused = paused; }
 void Audio::setWilderness(bool enabled) { mixer_->wilderness = enabled; }
+void Audio::setConcert(bool enabled) { mixer_->concert = enabled; }
 void Audio::setStory(bool enabled){mixer_->story=enabled;}
 void Audio::setRacing(bool enabled) { mixer_->racing = enabled; }
 void Audio::setCosmos(int mode) { mixer_->cosmosMode = std::clamp(mode, -1, 2); }
