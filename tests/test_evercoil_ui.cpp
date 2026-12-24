@@ -77,9 +77,9 @@ struct Journey {
         check(app.page() == expected, message);
         app.render();
     }
-    std::vector<Uint32> sample(int x)
+    std::vector<Uint32> sample(int x, int y = 260)
     {
-        SDL_Rect area { x, 260, 220, 180 };
+        SDL_Rect area { x, y, 220, 180 };
         std::vector<Uint32> pixels(area.w * area.h);
         if (SDL_RenderReadPixels(renderer, &area, SDL_PIXELFORMAT_ARGB8888, pixels.data(), area.w * 4))
             throw std::runtime_error(SDL_GetError());
@@ -153,6 +153,130 @@ struct Journey {
         check(photos != fs::directory_iterator() && photos->path().extension() == ".png", "write a PNG");
         Surface photo(IMG_Load(photos->path().string().c_str()));
         check(photo && photo->w == ScreenW && photo->h == ScreenH, "decode full-size Evercoil photo");
+    }
+
+    int photos() const
+    {
+        if (!fs::exists(dir / "photos")) return 0;
+        int count = 0;
+        for (const auto& entry : fs::directory_iterator(dir / "photos")) {
+            if (entry.path().extension() != ".png") continue;
+            Surface image(IMG_Load(entry.path().string().c_str()));
+            check(image && image->w == ScreenW && image->h == ScreenH, "decode a full-size studio PNG");
+            ++count;
+        }
+        return count;
+    }
+
+    void studio(Page page)
+    {
+        const bool album = page == Page::RangeWonders;
+        show(page, "open the studio");
+        auto controls = sample(1120, 610);
+        tap(SDLK_TAB);
+        show(page, "hide the studio controls");
+        check(controls != sample(1120, 610), "Tab clears the shutter button from the preview");
+
+        // Compare the scene away from controls and notices. Keep the clock
+        // fixed between renders so animations cannot masquerade as a filter.
+        auto original = sample(610);
+        auto change = [&](SDL_Keycode key, const char* message) {
+            auto before = sample(610);
+            tap(key);
+            show(page, "remain in the studio while composing");
+            check(before != sample(610), message);
+        };
+        if (!album) change(SDLK_v, "portrait framing changes the camera");
+        change(SDLK_b, "a film changes the rendered pixels");
+        change(SDLK_t, "a lighting preset changes the rendered pixels");
+        tap(SDLK_r);
+        show(page, "reset framing, lighting and film");
+        check(sample(610) == original, "reset recovers the initial composition");
+        app.advance(.5);
+        show(page, "hold the preview open");
+        check((sample(610) != original) == album, "only the album panorama animates");
+        tap(album ? SDLK_SPACE : SDLK_RETURN);
+        check(photos() == (album ? 1 : 2), "save one clean PNG from each studio");
+        tap(SDLK_ESCAPE);
+        check(app.page() == Page::RangePlay, "leave the studio for the world");
+    }
+
+    void wonders()
+    {
+        const auto& g = app.range();
+        const auto& pilot = g.snakes[0];
+        Vec3 start = pilot.p;
+        tap(SDLK_o);
+        show(Page::RangeWonders, "open the album from the title");
+        auto first = sample(610);
+        tap(SDLK_RIGHT);
+        show(Page::RangeWonders, "browse the next wonder");
+        check(sample(610) != first, "browsing the album changes the landmark");
+        tap(SDLK_LEFT);
+        show(Page::RangeWonders, "return to the first wonder");
+        check(sample(610) == first, "restore the first panorama");
+        tap(SDLK_SPACE);
+        tap(SDLK_ESCAPE);
+        check(app.page() == Page::RangeTitle && !g.started && !g.wonders && !photos(),
+            "an undiscovered postcard cannot be saved from the title");
+
+        tap(SDLK_o);
+        tap(SDLK_RETURN);
+        check(app.page() == Page::RangePlay && g.players == 1 && pilot.target.kind == RangeGoal::Pin
+                && rangeDistance(pilot.target.p, lookoutAt(0)) == 0 && pilot.p == start,
+            "start solo with a route to the first lookout without teleporting");
+        key(SDLK_e, true);
+        for (int n = 0; n < 600 && !pilot.arrived; ++n) app.advance(.1);
+        key(SDLK_e, false);
+        auto saved = Evercoil::load(dir);
+        check(pilot.arrived && rangeDistance(pilot.p, lookoutAt(0)) < 3 && g.wonders == 1
+                && saved && saved->wonders == 1,
+            "guidance reaches the lookout and discovery autosaves");
+
+        auto at = pilot.p;
+        float elapsed = g.elapsed;
+        int dust = g.dust;
+        tap(SDLK_o);
+        tap(SDLK_RIGHT);
+        tap(SDLK_SPACE);
+        check(!photos(), "the first discovery does not unlock neighbouring postcards");
+        tap(SDLK_LEFT);
+        studio(Page::RangeWonders);
+        tap(SDLK_h);
+        studio(Page::RangePhoto);
+        tap(SDLK_ESCAPE);
+        tap(SDLK_o);
+        show(Page::RangeWonders, "inspect wonders from pause");
+        app.advance(.5);
+        tap(SDLK_ESCAPE);
+        check(app.page() == Page::RangePause, "return to pause from the album");
+        tap(SDLK_ESCAPE);
+        check(app.page() == Page::RangePlay && g.elapsed == elapsed && pilot.p == at && g.dust == dust
+                && g.wonders == 1 && rangeDistance(pilot.target.p, lookoutAt(0)) == 0,
+            "composing, exporting and browsing preserve the journey");
+    }
+
+    void wonderTogether()
+    {
+        tap(SDLK_2);
+        const auto& g = app.range();
+        const auto& one = g.snakes[0];
+        const auto& two = g.snakes[1];
+        auto original = one.target;
+        auto start = two.p;
+        tap(SDLK_g);
+        tap(SDLK_2);
+        tap(SDLK_RIGHT);
+        tap(SDLK_o);
+        show(Page::RangeWonders, "open player two's selected map region");
+        tap(SDLK_ESCAPE);
+        check(app.page() == Page::RangeMap, "return to the map without dropping a pin");
+        tap(SDLK_o);
+        tap(SDLK_RETURN);
+        check(app.page() == Page::RangePlay && g.players == 2 && two.p == start
+                && two.target.kind == RangeGoal::Pin && rangeDistance(two.target.p, lookoutAt(7)) == 0
+                && one.target.kind == original.kind && one.target.p == original.p,
+            "tracking Wickwater from the map changes only player two's route");
     }
 
     void map()
@@ -480,6 +604,16 @@ int main(int argc, char** argv)
             check(fs::create_directory(dir), "create independent Wildsong profile");
             return dir;
         };
+        {
+            auto dir = fresh("wonders");
+            Expedition app(window.get(), canvas, dir, 1770);
+            Journey { app, renderer.get(), dir }.wonders();
+        }
+        {
+            auto dir = fresh("wonder-duo");
+            Expedition app(window.get(), canvas, dir, 1770);
+            Journey { app, renderer.get(), dir }.wonderTogether();
+        }
         {
             auto dir = fresh("trails");
             Expedition app(window.get(), canvas, dir, 1770);

@@ -1,12 +1,48 @@
-# Snakecraft · Wildsong
+# Snakecraft · Lumina
 
-A winged stag circles Bloomhaven. Somewhere behind the windmills, Briar has lost the sound of spring. Follow him through nine gates, learn his song and bring it back to the cubs at Haven.
+A river spills out of a bell shrine in the sky. On the far side of the mountains, a whale carries an orchard on its back. Follow the lights around Evercoil to find all twelve wonders.
 
-![Wildsong with Briar flying over the rooftops of Bloomhaven](docs/wildsong-title.png)
+![The Lumina title screen above Skybell Falls with a winged snake, Briar and Pip](docs/lumina-title.png)
 
-**Enter world** to begin the rescue journey. **Play together** brings a second snake into the same world on a split screen. **Sky trails** takes you straight to the guardian gallery. Both paths use the same continuous world and share your progress.
+Choose **Enter world** to meet the first lost cub, or **Play together** for local split-screen. Both snakes explore one continuous world. Use **[** and **]** or the arrows above the skyline to change the title scene.
+
+## Your first flight over Skybell Falls
+
+Press **O** for the Wonder Album. Browse with the arrow keys or click a numbered stamp. **Enter** sets a course for the selected lookout. Choosing a route from the title starts solo play. In co-op, use **G**, choose **1** or **2**, then press **O** to set that pilot’s course.
+
+![The Wonder Album overlooking Skybell Falls and its hanging gardens](docs/lumina-album.png)
+
+1. Hold **E** to follow the trail. Player two holds **period**. Keep holding through the last turn to face the falls.
+2. The first visit to each lookout refills your energy, awards **12 stardust** and unlocks its postcard. Both players share the collection.
+3. Release the guide and hold **Space** on the pad to ride the updraft. Player two uses **slash**. You can climb to **116 metres** above the land. Release to descend.
+4. Press **O** again and **Space** to save a postcard. Visit all twelve lookouts to give both snakes rainbow trails in flight.
+
+![A snake rising through the updraft above the waterfalls](docs/lumina-updraft.png)
+
+## Take a picture
+
+Press **U** to hide or restore the display while playing. For a still shot in solo play, press **H**. This freezes the action, including race clocks. Drag to orbit the snake and scroll to zoom. The album keeps its panoramas moving while the game is paused.
+
+| Key | Photo studio | Wonder Album |
+| --- | --- | --- |
+| V | Orbit, portrait, overhead or glider | |
+| T | Local light, daylight, golden hour or midnight | Same lighting controls |
+| B | Natural, Honey, Blue hour or Silver | Same film choices |
+| Tab | Hide controls | Hide controls |
+| R | Reset the camera, light and film | Reset light and film |
+| Enter | Save a photo | Track the lookout |
+| Space | Save a photo | Save an unlocked postcard |
+| Esc | Back to the world | Back to the previous screen |
+
+The studio saves clean 1440 × 810 PNGs to `~/Pictures/Snakecraft`. Lighting changes in the studio leave the world clock alone.
+
+![A golden-hour portrait of the hatchling by the flower-lined road to Bloomhaven](docs/lumina-portrait.png)
+
+![The phoenix unfurls its wings in Everdawn](docs/lumina-wonder-12.png)
 
 ## Meet the guardians
+
+A winged stag circles Bloomhaven. Somewhere behind the windmills, Briar has lost the sound of spring. Follow him through nine gates, learn his song and bring it back to the cubs at Haven.
 
 Press **J** from the title screen, world or map. Browse all twelve sky trails with **Left / Right** or click a numbered light. Pick **Fly the trail** and hold **E** to reach the first gate. The clock starts when you pass through it.
 
@@ -519,7 +555,7 @@ Both editions support `--seed 1770` for repeatable runs on the same build.
 
 ## Saves and preferences
 
-**Evercoil** keeps one shared journey in `~/.snakecraft/evercoil.txt`. It saves every 20 seconds of active play, at major discoveries, after upgrades and when you pause. Positions and destinations are kept separately for each player. Wildsong reads version 10 saves. On the first successful upgrade the original journal is kept at `~/.snakecraft/evercoil-v1.txt` unless a backup already exists. Version 10 cannot load the new format. If the file is unreadable, the game leaves it untouched and warns you that progress will stay in memory.
+**Evercoil** keeps one shared journey in `~/.snakecraft/evercoil.txt`. It saves every 20 seconds of active play, at major discoveries, after upgrades and when you pause. Positions and destinations are kept separately for each player. Lumina saves the shared lookout collection in version 3 of the journal. When first saving a world from Snakecraft 10 or 11, it preserves the original at `~/.snakecraft/evercoil-v1.txt` or `~/.snakecraft/evercoil-v2.txt` respectively. Existing backups stay untouched. Older builds cannot load a version 3 journal. If the file is unreadable, the game leaves it untouched and warns you that progress will stay in memory.
 
 **Starcoil** records rescues, guardian locks, stardust, Workshop upgrades, your companion, endings and the best Star Rally score in `~/.snakecraft/starcoil.txt`. Solo and co-op share campaign progress. Version 9 reads version 8 Starcoil saves. Saving upgrades the journal to the two-campaign format. Make a copy of the old file first if you also play on version 8. Earlier modes still use their original files.
 
@@ -543,7 +579,7 @@ Version 1 Classic saves load with defaults for fields the previous format omitte
 ctest --test-dir build --output-on-failure
 ```
 
-Wildsong tests cover all 108 gates, gold times, shared and independent flights, guardian powers, all six buildings, concerts and save migration. Evercoil tests complete the journey solo and in co-op, cross the world seams, collect sky relics, upgrade the snakes and fight Thornwing. Desktop tests drive the menus, map, city shop, photo mode and save recovery using temporary profiles.
+Lumina tests cover all twelve routes, shared rewards, launch and landing, high-altitude saves, journal migration, the album and the photo studio. Wildsong tests cover all 108 gates, gold times, shared and independent flights, guardian powers, all six buildings, concerts and save migration. Evercoil tests complete the journey solo and in co-op, cross the world seams, collect sky relics, upgrade the snakes and fight Thornwing. Desktop tests drive the menus, map, city shop, photo mode and save recovery using temporary profiles.
 
 Starcoil tests cover the interactive title, both campaign endings in each sector, version 8 save migration, movement on both sizes of sphere, solo and two-player rescues, guardian locks, reviving a teammate, upgrades, Star Rally and saved progress.
 
@@ -551,13 +587,15 @@ Skyhold tests cover flight, all six buildings, treasure tracking, rescues in dif
 
 Tidebound tests cover all nine pearls, both endings, air and sonar, Riptide charges and scoring, photo export and preservation of Survival and Whalesong saves. The Whalesong tests follow both routes, check pause and replay, verify musical input and make sure the campaign preserves an existing Survival save. One test steers through all three settlements, completes the gate quest, evolves, upgrades Pulse, defeats the King Cobra and ascends using earned XP. Another hatches Nova and checks that she collects distant fruit. The simulation tests cover terrain, movement, jumping, hunger, crafting, wolf encounters, victory, endless play and save recovery. Desktop tests use SDL’s dummy video and audio drivers and temporary data to check menus, camera controls, gameplay, focus loss, outfit selection, reloading and the pixels of exported photos. Sky Rush tests drive all three courses, check medals, reload personal bests, toggle the ghost and unlock the Aurora outfit. Tests also cover dash collisions, fruit chains, save migration and damaged replay files. Classic has its own simulation and desktop tests.
 
-Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Wildsong scenes include `world-songs`, `world-spirit`, `world-race`, `world-pair`, `world-bond`, `world-concert`, `world-haven` and `world-village`. Evercoil scenes include `title`, `evercoil`, `world-start`, `world-map`, `world-city`, `world-shop`, `world-guide`, `world-sunset`, `world-flight`, `world-photo` and `world-duo`. Farfield scenes include `farfield-cover`, `farfield-atlas`, `sunspoke`, `farfield`, `farfield-duo`, `farfield-crew` and `farfield-maker`. Other Starcoil scenes include `starcoil`, `planets`, `planet`, `star-intro`, `restored`, `duo`, `guardian`, `rally`, `crew`, `workshop` and `maker`. Skyhold scenes include `sky`, `flight`, `isles`, `town`, `dragon`, `sky-photo`, `patrol`, `post` and `mail`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
+Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Lumina scenes include `world-album`, `world-wonder-1` through `world-wonder-12`, `world-lookout`, `world-updraft` and `world-portrait`. Wildsong scenes include `world-songs`, `world-spirit`, `world-race`, `world-pair`, `world-bond`, `world-concert`, `world-haven` and `world-village`. Evercoil scenes include `title`, `evercoil`, `world-start`, `world-map`, `world-city`, `world-shop`, `world-guide`, `world-sunset`, `world-flight`, `world-photo` and `world-duo`. Farfield scenes include `farfield-cover`, `farfield-atlas`, `sunspoke`, `farfield`, `farfield-duo`, `farfield-crew` and `farfield-maker`. Other Starcoil scenes include `starcoil`, `planets`, `planet`, `star-intro`, `restored`, `duo`, `guardian`, `rally`, `crew`, `workshop` and `maker`. Skyhold scenes include `sky`, `flight`, `isles`, `town`, `dragon`, `sky-photo`, `patrol`, `post` and `mail`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
 
 ```sh
 SDL_VIDEODRIVER=dummy ./build/Snakecraft.app/Contents/MacOS/Snakecraft --scene title --screenshot build/title.png
 ```
 
 ## Artwork and licenses
+
+The [twelve wonders](src/Lumina.cpp) use the same animated geometry in the album, on the title screen and during flight. The [studio](src/LuminaUI.cpp) renders the scene again without overlays for photo exports.
 
 The [guardians](src/WildSpirits.cpp), [sky gardens](src/WildSkies.cpp) and [village](src/Sanctuary.cpp) are animated 3D meshes. The [sky trails](src/Wildsong.cpp) and [lantern concerts](src/Concert.cpp) share progression with the rescue journey.
 

@@ -326,6 +326,8 @@ void Evercoil::move(int i, float dt, RangeKeys k)
     float gap = rangeDistance(s.p, s.target.p);
     bool relicPin
         = s.target.kind == RangeGoal::Pin && rangeDistance(s.target.p, relicAt(s.target.region)) <= 10;
+    bool lookout = s.target.kind == RangeGoal::Pin
+        && rangeDistance(s.target.p, lookoutAt(s.target.region)) < 10;
     bool relic = relicPin && !(relics & (1u << s.target.region));
     float stop = s.target.kind == RangeGoal::Town ? 44.f : s.target.kind == RangeGoal::Boss ? 16.f : 2.f;
     bool autoPilot = k.guide && !k.left && !k.right;
@@ -340,6 +342,7 @@ void Evercoil::move(int i, float dt, RangeKeys k)
     bool holding = false;
     if (autoPilot) {
         float error = gap > stop ? std::remainder(facing(rangeDelta(s.p, s.target.p)) - s.yaw, 2 * Pi) : 0;
+        if (lookout && gap <= stop) error = -s.yaw; // Face the landmark on arrival.
         speed = 3.25f;
         turn = std::clamp(error / (speed * dt), -1.f, 1.f);
         // Hold position while aligning or at a destination. The pilot can
@@ -358,10 +361,23 @@ void Evercoil::move(int i, float dt, RangeKeys k)
     if (s.energy == 0) s.tired = true;
     // Glide up and down relative to the local surface. Even a high ridge
     // never requires a loading zone, landing strip or separate movement mode.
-    s.lift = std::clamp(s.lift + dt * (fly ? 13.f : -15.f), 0.f, 22.f);
+    // Only manual flight can catch the column of air above a discovered
+    // lookout. Let go to descend. Course guidance stays at gate height.
+    bool high = s.lift > CruiseHeight;
+    bool launch = fly && k.soar && !racing
+        && (high || ((wonders & (1u << r)) && rangeDistance(s.p, lookoutAt(r)) < 31));
+    if (launch) {
+        s.lift = std::min(SummitHeight, s.lift + dt * 62);
+        if (!high && s.lift > CruiseHeight) events.push_back({ RangeEvent::Updraft, i, r });
+    } else if (high) {
+        s.lift = std::max(CruiseHeight, s.lift - dt * 42);
+    } else {
+        s.lift = std::clamp(s.lift + dt * (fly ? 13.f : -15.f), 0.f, CruiseHeight);
+    }
     float pace = fast ? (gifted(*this, r, 6) ? 33.f : 28.f) : 13.f;
     if (water) pace *= gifted(*this, r, 3) ? 1.3f : .82f;
     float air = (fast ? 54.f : 43.f) * (gifted(*this, r, 9) ? 1.14f : 1.f);
+    if (launch) air += 24 * std::clamp((s.lift - 65) / 45, 0.f, 1.f);
     pace += (air - pace) * std::min(1.f, s.lift / 8.f);
     pace *= 1 + level[1] * .06f;
     if (s.dash > 0) pace += 34;
@@ -373,7 +389,7 @@ void Evercoil::move(int i, float dt, RangeKeys k)
     s.p = raised(s.p + forward(s.yaw) * (s.speed * dt), .5f + s.lift);
     if (s.target.kind == RangeGoal::Town || s.target.kind == RangeGoal::Pin) {
         bool reached = gap <= stop + 1;
-        if (reached && !s.arrived && !relicPin) events.push_back({ RangeEvent::Arrive, i, s.target.region });
+        if (reached && !s.arrived && !relicPin && !lookout) events.push_back({ RangeEvent::Arrive, i, s.target.region });
         s.arrived = reached;
     } else
         s.arrived = false;
@@ -415,6 +431,11 @@ void Evercoil::gather(int i)
         reward(RangeEvent::Relic, 10);
     }
 
+    if (!(wonders & bit) && rangeDistance(s.p, lookoutAt(r)) <= 14) {
+        wonders |= bit;
+        s.energy = 100;
+        reward(RangeEvent::Wonder, 12);
+    }
     float reach = built(4) ? 24 : gifted(*this, r, 7) ? 16 : 6;
     auto grab = [&](int index) {
         if (index >= int(sparks.size())) return;
@@ -550,7 +571,9 @@ void Evercoil::step(float seconds, std::array<RangeKeys, 2> keys)
 namespace {
 bool valid(const Evercoil& g)
 {
-    if ((g.beacons | g.visited | g.relics) & ~All || !g.visited || g.dust < 0 || g.dust > MaxDust
+    if (!g.wonders && (g.snakes[0].lift > CruiseHeight || g.snakes[1].lift > CruiseHeight)) return false;
+    if ((g.beacons | g.visited | g.relics) & ~All || (g.wonders & ~g.visited)
+        || !g.visited || g.dust < 0 || g.dust > MaxDust
         || g.defeated < 0 || g.defeated > MaxDefeats || !inside(g.elapsed, 0, 1.e9f) || g.bossHp < 0
         || g.bossHp > 6 || (g.bossHp < 6 && g.beacons != All) || g.won != (g.bossHp == 0))
         return false;
@@ -574,7 +597,7 @@ bool valid(const Evercoil& g)
 bool validSnake(const RangeSnake& s, int hp)
 {
     const auto& target = s.target;
-    return point(s.p) && inside(s.yaw, -Pi, Pi) && inside(s.lift, 0, 22) && inside(s.energy, 0, 100)
+    return point(s.p) && inside(s.yaw, -Pi, Pi) && inside(s.lift, 0, SummitHeight) && inside(s.energy, 0, 100)
         && s.hp >= 0 && s.hp <= hp && inside(s.down, 0, 6) && (s.hp == 0) == (s.down > 0)
         && inside(s.cooldown, 0, 3) && district(target.region) && target.index >= 0
         && target.index < (target.kind == RangeGoal::Song ? GateCount : 3) && point(target.p)
@@ -620,7 +643,7 @@ bool Evercoil::save(const std::filesystem::path& dir) const
     if (!out) return false;
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<float>::max_digits10);
-    out << "EVERCOIL 2 " << visited << ' ' << beacons << ' ' << relics << ' ' << dust << ' ' << defeated
+    out << "EVERCOIL 3 " << visited << ' ' << beacons << ' ' << relics << ' ' << dust << ' ' << defeated
         << ' ' << bossHp << ' ' << elapsed << '\n';
     for (auto bits : rescued)
         out << bits << ' ';
@@ -646,17 +669,19 @@ bool Evercoil::save(const std::filesystem::path& dir) const
         out << s.spirit << ' ' << s.recharge << ' ' << (s.target.kind == RangeGoal::Song ? s.race : 0)
             << '\n';
     }
+    out << wonders << '\n';
     out.close();
     std::error_code ec;
     if (written && out) {
-        // Retain the original journal when the player first upgrades from v10.
+        // Retain the original journal when the player first upgrades from v10 or v11.
         // Older builds cannot read the new fields. Never overwrite a backup.
         std::ifstream original(dir / File);
         std::string magic;
         int version;
-        if ((original >> magic >> version) && magic == "EVERCOIL" && version == 1) {
+        if ((original >> magic >> version) && magic == "EVERCOIL" && (version == 1 || version == 2)) {
             std::filesystem::copy_file(
-                dir / File, dir / "evercoil-v1.txt", std::filesystem::copy_options::skip_existing, ec);
+                dir / File, dir / (version == 1 ? "evercoil-v1.txt" : "evercoil-v2.txt"),
+                std::filesystem::copy_options::skip_existing, ec);
             if (ec) {
                 std::filesystem::remove(tmp, ec);
                 return false;
@@ -676,7 +701,7 @@ std::optional<Evercoil> Evercoil::load(const std::filesystem::path& dir, int par
     in.imbue(std::locale::classic());
     std::string magic;
     int version;
-    if (!(in >> magic >> version) || magic != "EVERCOIL" || (version != 1 && version != 2)) return { };
+    if (!(in >> magic >> version) || magic != "EVERCOIL" || (version < 1 || version > 3)) return { };
     Evercoil g;
     if (!(in >> g.visited >> g.beacons >> g.relics >> g.dust >> g.defeated >> g.bossHp >> g.elapsed))
         return { };
@@ -695,7 +720,7 @@ std::optional<Evercoil> Evercoil::load(const std::filesystem::path& dir, int par
             || kind < 0 || kind > int(version == 1 ? RangeGoal::Pin : RangeGoal::Song))
             return { };
         t.kind = RangeGoal(kind);
-        if (!validSnake(s, g.maxHp())) return { };
+        if (!validSnake(s, g.maxHp()) || (version < 3 && s.lift > CruiseHeight)) return { };
         auto expected = location(t.kind, t.region, t.index, t.p);
         if (t.p.x != expected.p.x || t.p.z != expected.p.z) return { };
         t = expected;
@@ -704,7 +729,7 @@ std::optional<Evercoil> Evercoil::load(const std::filesystem::path& dir, int par
         g.trail(i);
     }
     if (!readTimers(in, g.sparks) || !readTimers(in, g.hunters)) return { };
-    if (version == 2) {
+    if (version >= 2) {
         if (!(in >> g.buildings >> g.chorus)) return { };
         for (int& t : g.best)
             if (!(in >> t)) return { };
@@ -713,6 +738,7 @@ std::optional<Evercoil> Evercoil::load(const std::filesystem::path& dir, int par
             if (!(in >> s.spirit >> s.recharge >> s.race)) return { };
             if ((s.target.kind != RangeGoal::Song || !s.target.index) && s.race != 0) return { };
         }
+        if (version == 3 && !(in >> g.wonders)) return { };
         if (!valid(g)) return { };
     }
     in >> std::ws;

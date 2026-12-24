@@ -90,7 +90,34 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
     if (!evercoil) key(SDLK_l);
     if (evercoil) {
         app.render();
-        if (opts.scene == "world-songs")
+        if (opts.scene == "world-album" || opts.scene.starts_with("world-wonder-")) {
+            key(SDLK_o);
+            if (opts.scene != "world-album") {
+                for (int j = 1; j <= wild::RegionCount; ++j) {
+                    if (opts.scene == "world-wonder-" + std::to_string(j)) break;
+                    key(SDLK_RIGHT);
+                }
+                key(SDLK_TAB);
+            }
+            run(41);
+        } else if (opts.scene == "world-updraft" || opts.scene == "world-lookout") {
+            key(SDLK_o);
+            key(SDLK_RETURN);
+            key(SDLK_e);
+            run(625);
+            if (opts.scene == "world-updraft") {
+                key(SDLK_e, SDL_KEYUP);
+                key(SDLK_SPACE);
+                run(42);
+            }
+        } else if (opts.scene == "world-portrait") {
+            key(SDLK_1);
+            key(SDLK_h);
+            key(SDLK_v);
+            key(SDLK_t);
+            key(SDLK_t);
+            key(SDLK_b);
+        } else if (opts.scene == "world-songs")
             key(SDLK_j);
         else if (opts.scene == "world-spirit") {
             key(SDLK_j);

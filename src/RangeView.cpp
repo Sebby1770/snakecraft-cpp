@@ -1,4 +1,5 @@
 #include "Island.hpp"
+#include "Lumina.hpp"
 #include "Evercoil.hpp"
 #include "RangeLand.hpp"
 #include "Sanctuary.hpp"
@@ -161,6 +162,25 @@ namespace {
                 }
         }
     }
+    // Lay tapered streamers along the real flight path, including turns,
+    // dives and crossings of the seam between the outermost regions.
+    void windTrails(Raster& r, const std::vector<Vec3>& body, float t, Color hue, bool rainbow)
+    {
+        int count = std::min(36, int(body.size()) - 1);
+        for (int side : { -1, 1 }) {
+            Vec3 last;
+            for (int i = 4; i < count; ++i) {
+                float u = (i - 4.f) / (count - 4.f);
+                auto across = normalized(cross(body[i - 1] - body[i + 1], Up));
+                auto q = body[i] + across * (side * (3.24f + .6f * std::sin(u * 6 - t * 3)))
+                    + Up * (1.2f + .3f * std::sin(u * 7 + t * 4));
+                auto color = rainbow ? RegionColor[(i / 3) % RegionCount] : mix(hue, Ivory, u);
+                if (i > 4) r.pole(last, q, .084f * (1 - u), .078f * (1 - u), color, 4, .87f);
+                if (i % 4 == 0) r.sparkle(q, color, .36f, int(185 * (1 - u)), true);
+                last = q;
+            }
+        }
+    }
 } // namespace
 
 void Island::songView(const Evercoil& world, float t, int region)
@@ -196,42 +216,42 @@ void Island::rangeCover(const Evercoil& world, float t, std::size_t outfit, int 
     form_ = Form::Hatchling;
     ascended_ = false;
     suit_ = Outfits.at(outfit);
-    auto city = cityAt(region);
-    float turn = .105f * std::sin(t * .22f);
-    Vec3 eye = city + Vec3 { 0, 33.f + .99f * std::sin(.44f * t), 106 };
-    auto gaze = eye + forward(turn - .31f) * 47.f - Up * 11.7f;
-    float night = region == 5 || region == 7 || region == 10 ? .79f : .035f;
-    r.beginRange(eye, gaze, 49, night, .33f, t);
-    wildSkies(r, eye, t, night, .33f, t != 0);
-    drawRangeLand(r, t, eye);
-    drawRangeTowns(r, eye, t, world);
-    // Fly the snake in front of the real skyline. The local frame keeps the
-    // actors inside the safe area as the camera pans over each city.
+    drawPanorama(r, world, region, t, true, 0, 0);
+    auto eye = r.eye;
+    float turn = std::atan2(r.aim.x, -r.aim.z);
+    // Place the cast in the foreground of the animated overlook.
     auto position = [&](float x, float y, float z) { return eye + r.side * x + r.up * y + r.aim * z; };
     drawSpirit(
-        r, position(3.65f, 4.95f + .26f * std::sin(t * 1.7f), 21), turn + Pi + .6f, 12.f, region, t, true);
-    auto head = position(1.15f, -.62f + .08f * std::sin(t * 1.66f), 5.08f);
+        r, position(2.68f, 4.23f + .26f * std::sin(t * 1.7f), 21), turn + Pi + .6f, 10.8f, region, t, true);
+    auto head = position(.99f, -.58f + .08f * std::sin(t * 1.66f), 5.55f);
     std::vector<Vec3> path;
     for (int j = 0; j < 57; ++j) {
         float u = j * .32f;
         path.push_back(head + r.side * (.63f * u + .33f * std::sin(u * 1.3f)) + r.aim * (.95f * u)
             + Up * (.34f * (std::sin(1.3f * u - t) + std::sin(t)) + .12f * u));
     }
-    float yaw = turn - 2.78f;
+    float yaw = turn - 2.46f;
     wings(r, path[4], yaw, t, Aqua);
     snake(path, yaw, false, false);
-    starCub(r, position(4.56f, -2.12f + .1f * std::sin(1.65f * t), 7.5f), Up,
+    starCub(r, position(4.32f, -1.9f + .1f * std::sin(1.65f * t), 7.5f), Up,
         normalized(-r.aim - r.side * .75f), region, 1.04f, t, .7f);
     for (int i = 0; i < 5; ++i) {
         float a = i * .47f - .42f;
-        auto p = position(.35f - 1.85f * std::cos(a), 1.f + 1.26f * std::sin(a), 8.4f + .54f * i);
-        starGem(r, p, .19f + .065f * i, t + i);
+        auto p = position(.2f - 1.85f * std::cos(a), .74f + 1.26f * std::sin(a), 8.4f + .54f * i);
+        starGem(r, p, .16f + .055f * i, t + i);
     }
     r.finish();
 }
 
+void Island::panorama(const Evercoil& world, float t, int region, int hour, int film)
+{
+    drawPanorama(r, world, region, t, false, hour, film);
+    r.finish();
+}
+
 void Island::rangeScene(
-    const Evercoil& g, float t, std::size_t outfit, int i, float yaw, float zoom, const PhotoLens* lens)
+    const Evercoil& g, float t, std::size_t outfit, int i, float yaw, float zoom, const PhotoLens* lens,
+    int hour, int film)
 {
     time_ = t;
     preview_ = false;
@@ -240,12 +260,23 @@ void Island::rangeScene(
     const auto& player = g.snakes[i];
     auto p = player.p;
     float fly = clamp01(player.lift / 18);
+    float high = clamp01((player.lift - CruiseHeight) / (SummitHeight - CruiseHeight));
+    // Frame the skyline as the pilot slows beside a lookout. Ease back to
+    // the chase view with distance, speed or altitude, including in co-op.
+    auto pad = lookoutAt(g.region(i));
+    float vista = lens || player.target.kind != RangeGoal::Pin || rangeDistance(pad, player.target.p) >= 10
+        ? 0.f : clamp01((35 - rangeDistance(pad, p)) / 28) * clamp01((25 - player.speed) / 21)
+            * (1 - fly);
+    vista *= vista * (3 - 2 * vista);
     float night = clamp01((-.31f - std::cos(g.elapsed * 2 * Pi / 360)) * 2.15f);
     float dusk = std::pow(std::abs(std::sin(g.elapsed * 2 * Pi / 360)), 9.f);
+    lightPreset(hour, night, dusk);
     auto f = forward(lens ? lens->yaw : yaw);
-    float distance = lens ? lens->distance * std::cos(lens->pitch) : zoom * (8.55f + fly * 5.4f);
-    float height = lens ? lens->distance * std::sin(lens->pitch) : zoom * (4.45f + fly * 4.65f);
+    float distance = lens ? lens->distance * std::cos(lens->pitch) : zoom * (8.55f + fly * 5.4f + high * 2);
+    float height = lens ? lens->distance * std::sin(lens->pitch) : zoom * (4.45f + fly * 4.65f + high * 4.5f);
     if (!lens) {
+        distance += (16 - distance) * vista;
+        height += (8 - height) * vista;
         // The head can touch down while the tail is still in the air.
         // Follow the slope of the trailing links through the landing, so
         // the chase camera never descends straight through the snake.
@@ -271,11 +302,15 @@ void Island::rangeScene(
     if (!lens) {
         auto ahead = p + f * (5.2f + fly * 5);
         float slope = std::clamp(landHeight(ahead.x, ahead.z) - landHeight(p.x, p.z), -1.9f, 2.6f);
-        look = ahead + Up * (.35f + slope * (1 - fly) - 1.5f * fly);
+        look = ahead + Up * (.35f + slope * (1 - fly) - 1.5f * fly - 3 * high);
+        look.y += (eye.y + 1 - look.y) * vista;
     }
-    r.beginRange(eye, look, lens ? 52 : (g.players == 2 ? 69 : 60) + 6 * fly, night, dusk, t);
+    float fov = lens ? 52 : (g.players == 2 ? 69 : 60) + 6 * fly;
+    r.beginRange(eye, look, fov + (78 - fov) * vista, night, dusk, t, g.players == 2);
+    r.grade(film);
     wildSkies(r, p, t, night, dusk, t != 0);
     drawRangeLand(r, t, p);
+    drawWonders(r, g, p, t);
     drawSanctuary(r, p, t, g);
     bool racing = player.target.kind == RangeGoal::Song;
     if (racing)
@@ -347,7 +382,12 @@ void Island::rangeScene(
                                                                     : (j ? Pink : Aqua);
         awaken(r, s, at, color, t);
         if (s.down > 0) r.sparkle(at + Up, Gold, 2.2f, 209, true);
-        if (s.lift > .6f) wings(r, body[std::min<std::size_t>(3, body.size() - 1)], s.yaw, t, color);
+        if (s.lift > .6f) {
+            bool rainbow = std::popcount(g.wonders) == RegionCount;
+            wings(r, body[std::min<std::size_t>(3, body.size() - 1)], s.yaw, t, color);
+            if (rainbow || s.lift > CruiseHeight)
+                windTrails(r, body, t, color, rainbow);
+        }
         for (std::size_t n = 0; n < body.size(); n += 2) {
             auto q = surface(body[n], .065f);
             r.disc(q, .58f, .52f, 0x101934, n ? 59 : 117);

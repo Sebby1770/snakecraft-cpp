@@ -53,7 +53,8 @@ Raster::Raster(Canvas& canvas)
 
 void Raster::setup(Vec3 from, Vec3 look, float fov)
 {
-    range_ = cosmos_ = sky_ = false;
+    grade_ = 0;
+    split_ = range_ = cosmos_ = sky_ = false;
     scale_ = 1;
     eye = from;
     aim = normalized(look - from);
@@ -215,32 +216,53 @@ struct CloudSea {
             b.center.y = std::min(b.center.y, -16 - b.size);
     }
 
-    float sample(float x, float z) const
+    float sample(float x, float z, int mask = 127) const
     {
         int i = int(std::floor(x)), j = int(std::floor(z));
         auto row = [&](int k) {
-            const auto* r = &noise[128 * (k & 127)];
-            return (1 - (x - i)) * r[i & 127] + (x - i) * r[(i + 1) & 127];
+            const auto* r = &noise[128 * (k & mask)];
+            return (1 - (x - i)) * r[i & mask] + (x - i) * r[(i + 1) & mask];
         };
         return (1 - (z - j)) * row(j) + (z - j) * row(j + 1);
     }
 };
+
+const CloudSea& cloudSea()
+{
+    static const CloudSea clouds;
+    return clouds;
+}
 } // namespace
 
-void Raster::beginRange(Vec3 from, Vec3 look, float fov, float night, float sunfall, float time)
+void Raster::beginRange(Vec3 from, Vec3 look, float fov, float night, float sunfall, float time, bool split)
 {
     // The upper atmosphere moves with the sky. Keep its horizon fixed as the
     // camera climbs from river level over the highlands.
-    beginSky({ 0, 16, 0 }, look - from + Up * 16, fov, night, sunfall, time);
+    atmosphere({ 0, 16, 0 }, look - from + Up * 16, fov, night, sunfall, time, true, split);
     for (auto& glow : glows_)
         glow.p += from - eye;
     eye = from;
-    range_ = true;
+    skyTime_ = time;
+    slope_ = { sun_.x / sun_.y, 0, sun_.z / sun_.y };
+    auto anchor = [&](float distance) {
+        Vec3 p = eye + aim * distance;
+        return p - slope_ * p.y;
+    };
+    close_.reset(anchor(11), 8);
+    distant_.reset(anchor(93), 1.5f);
 }
 
 void Raster::beginSky(Vec3 from, Vec3 look, float fov, float night, float sunfall, float time)
 {
+    atmosphere(from, look, fov, night, sunfall, time, false, false);
+}
+
+void Raster::atmosphere(
+    Vec3 from, Vec3 look, float fov, float night, float sunfall, float time, bool range, bool split)
+{
     setup(from, look, fov);
+    range_ = range;
+    split_ = split;
     sky_ = true;
     ocean_ = -1;
     darkness = night;
@@ -253,14 +275,26 @@ void Raster::beginSky(Vec3 from, Vec3 look, float fov, float night, float sunfal
     horizon = tint(0xb5ebff, 0xffc24d, 0x8457c8);
     Vec3 zenith = channels(tint(0x144abb, 0x392080, 0x050733));
     Vec3 mid = channels(tint(0x3fb6fa, 0xc06593, 0x191d69));
+    if (range) {
+        sun_ = normalized({ .58f, 1.04f - .51f * dusk, -.91f });
+        mist_ = channels(tint(0x65b4e9, 0xff8979, 0x5351b5));
+        horizon = tint(0xbafafa, 0xffb759, 0x833ec4);
+        zenith = channels(tint(0x192ca1, 0x261375, 0x050a2e));
+        mid = channels(tint(0x1084e5, 0x9c3685, 0x162272));
+    }
     Vec3 skyLine = channels(horizon);
     Vec3 sea = channels(tint(0x3081c9, 0x654489, 0x151c57));
     Vec3 cloud = channels(tint(0xe5f4fe, 0xffc49b, 0x969cec));
     Vec3 shadow = channels(tint(0x5695de, 0x683994, 0x1e1e5a));
     Vec3 edge = channels(tint(0xffefbf, 0xffdf79, 0x8cf1ff));
+    if (range) {
+        cloud = channels(tint(0xfffcf9, 0xffad88, 0x93abfe));
+        shadow = channels(tint(0x416bc8, 0x4f288e, 0x1b1a64));
+        edge = channels(tint(0xffe89d, 0xffd25a, 0x66eaff));
+    }
     Vec3 sun = normalized({ .38f, .204f - .082f * dusk + .068f * night, -1 });
 
-    static const CloudSea clouds;
+    const auto& clouds = cloudSea();
     // Rasterise the visible caps directly into a small floating point
     // buffer. Solve the perspective silhouette once per row. This gives
     // true parallax even when diving, with no volume marching per pixel.
@@ -268,6 +302,9 @@ void Raster::beginSky(Vec3 from, Vec3 look, float fov, float night, float sunfal
     static_assert(Width % 3 == 0 && Height % 3 == 0);
     float focus = focus_ / 3, scale = 1 / focus;
     std::fill(ambient_.begin(), ambient_.end(), LightSample { 999.f, 0 });
+    // The guard band covers postprocessing taps and off-centre glow tests.
+    // Allow two more low-resolution texels for the sky interpolator.
+    const int border = std::max(0, margin() / 3 - 2);
     auto puff = [&](Vec3 v, float r) {
         Vec3 p { dot(v, side), dot(v, up), dot(v, aim) };
         if (p.z < -r || std::abs(p.x) > p.z * cx * scale + 2 * r || std::abs(p.y) > p.z * cy * scale + 2 * r)
@@ -297,7 +334,7 @@ void Raster::beginSky(Vec3 from, Vec3 look, float fov, float night, float sunfal
             }
             auto* row = &ambient_[GridWidth * y];
             float l0 = dot(aim + up * t, sun_);
-            for (int x = x0; x < x1; ++x) {
+            for (int x = std::max(x0, border); x < std::min(x1, GridWidth - border); ++x) {
                 float u = (x - cx) * scale;
                 float w = b + p.x * u;
                 float d = w * w - l * (a + u * u);
@@ -338,7 +375,7 @@ void Raster::beginSky(Vec3 from, Vec3 look, float fov, float night, float sunfal
     auto blend = [](Vec3 a, Vec3 b, float f) { return a + (b - a) * clamp01(f); };
     for (int y = 0; y < GridHeight; ++y) {
         Vec3 base = aim + up * ((cy - y) * scale);
-        for (int x = 0; x < GridWidth; ++x) {
+        for (int x = border; x < GridWidth - border; ++x) {
             Vec3 ray = base + side * ((x - cx) * scale);
             Vec3 dir = normalized(ray);
             float height = dir.y;
@@ -366,13 +403,22 @@ void Raster::beginSky(Vec3 from, Vec3 look, float fov, float night, float sunfal
                 float l = sample.bloom;
                 float intensity = clamp01((high ? .35f : .26f) + .41f * l + .5f * h + .15f * noise);
                 intensity += .095f * clouds.sample(.18f * a, .18f * b);
+                if (range) {
+                    // Layer violet undersides and sunlit cream along the billow crests.
+                    intensity = clamp01((intensity - .48f) * 1.34f + .44f);
+                }
                 auto col = blend(shadow, cloud, intensity);
                 col = blend(col, edge, (intensity - .78f) * 2.55f);
                 float fog =
                     high ? .13f + .79f * clamp01(.29f - 5 * height) : clamp01((length(p) - 64) * .0091f);
+                if (range) {
+                    col = blend(col, cloud, (intensity - .97f) * 19);
+                    fog *= .66f;
+                }
                 hue = blend(col, hue, fog);
             }
             float strength = .24f * glow + .29f * square(square(glow));
+            if (range) strength = .13f * glow + .48f * square(square(square(glow)));
             hue = blend(hue, edge, strength * (1 - .69f * night));
             float d = length(dir - sun);
             float radius = .057f + night * .015f;
@@ -406,16 +452,16 @@ void Raster::beginSky(Vec3 from, Vec3 look, float fov, float night, float sunfal
     for (int y = 0; y < Height; ++y) {
         int u = y / 3, v = std::clamp(u + y % 3 - 1, 0, GridHeight - 1);
         auto* row = &pixels_[y * Width];
-        auto last = third(resolved_[u * GridWidth], resolved_[v * GridWidth]);
-        row[0] = row[1] = last;
-        for (int x = 1; x < GridWidth; ++x) {
+        auto last = third(resolved_[u * GridWidth + border], resolved_[v * GridWidth + border]);
+        row[3 * border] = row[3 * border + 1] = last;
+        for (int x = border + 1; x < GridWidth - border; ++x) {
             auto c = third(resolved_[u * GridWidth + x], resolved_[v * GridWidth + x]);
             row[3 * x - 1] = third(last, c);
             row[3 * x] = third(c, last);
             row[3 * x + 1] = c;
             last = c;
         }
-        row[Width - 1] = last;
+        row[Width - 3 * border - 1] = last;
     }
     sparkle(eye + sun * 380, night > .5f ? 0x51d6ff : 0xffd260, 85, int(61 - 28 * night));
     if (night > .11f) {
@@ -804,6 +850,17 @@ Vec3 Raster::lightSurface(Color base, Vec3 n, Vec3 p, float emission, float dept
     factor.y *= (1 - .16f * dusk) * (1 - .57f * darkness);
     factor.z *= (1 - .26f * dusk * diffuse) * (1 - .17f * darkness);
     Vec3 shine { 2 + 3 * darkness, 5 + 6 * darkness, 15 + 13 * darkness };
+    if (range_) {
+        // Blue sky, warm ground bounce and a directional golden key. Keep
+        // saturated reds in shade and leave emissive materials independent.
+        factor = { (.38f + .16f * sky + .89f * diffuse) * (1 + .31f * dusk * diffuse) * (1 - .71f * darkness),
+            (.31f + .27f * sky + .69f * diffuse) * (1 - .14f * dusk) * (1 - .6f * darkness),
+            (.48f + .34f * sky + .18f * diffuse) * (1 - .41f * dusk * diffuse) * (1 - .10f * darkness) };
+        float edge = square(1 - clamp01(dot(n, normalized(eye - p))));
+        shine = Vec3 { 7, 4, 14 } + Vec3 { 5, 8, 19 } * darkness;
+        shine += Vec3 { 1, .74f, .34f } * (diffuse * (5 + 28 * edge) * (1 - darkness));
+        shine += Vec3 { .16f, .59f, 1 } * (edge * sky * (9 + 22 * darkness));
+    }
     if (polished && emission < .98f) {
         // Smooth ellipsoids and the snake's curved spine take a broad key
         // highlight and a thin reflected edge, even in a moonlit portrait.
@@ -820,6 +877,11 @@ Vec3 Raster::lightSurface(Color base, Vec3 n, Vec3 p, float emission, float dept
         Vec3 bounce = Vec3 { 1, .88f, .44f } + Vec3 { -.79f, .016f, .56f } * darkness;
         shine += Vec3 { .42f, .92f, 1 } * (rim * (12 + 81 * sky));
         shine += bounce * (diffuse * (9 + 107 * rim));
+        if (range_) {
+            float glint = square(square(specular));
+            shine += Vec3 { 1, .93f, .82f } * (28 * glint + 45 * square(glint));
+            shine += Vec3 { .37f, .78f, 1 } * (rim * (27 + 37 * darkness));
+        }
         fire *= .32f;
         emission *= .12f;
     }
@@ -846,8 +908,11 @@ Vec3 Raster::lightSurface(Color base, Vec3 n, Vec3 p, float emission, float dept
     if (range_) {
         // Air over the continent is clear enough to see the next ridge.
         float d = std::max(0.f, depth - 12);
-        float fog = d / (d + 165.f) + .14f * clamp01(d / 700);
-        return surface + (mist_ - surface) * (fog * (1 - .33f * emission));
+        // A cool veil over the valley floor leaves high ridges distinct.
+        float low = clamp01((42 - p.y) / 42);
+        float fog = d * (d + 65) / (d * (d + 65) + 66000.f);
+        fog *= .77f + .15f * low + .08f * clamp01(d / 530);
+        return surface + (mist_ - surface) * (fog * (1 - .38f * emission));
     }
     if (sky_) {
         // Keep the silhouettes of other islands readable across the archipelago.
@@ -862,6 +927,16 @@ Vec3 Raster::lightSurface(Color base, Vec3 n, Vec3 p, float emission, float dept
     return surface + (mist_ - surface) * (haze * (.52f + .35f * low) * (1 - .93f * emission));
 }
 
+// Alpha is free until the final resolve. Use it for the amount of sunlight
+// the material receives, keeping self-lit windows and shaded normals luminous.
+Uint32 Raster::receiver(Vec3 normal, float emission, bool polished) const
+{
+    if (!range_) return 0xff000000u;
+    float direct = clamp01((dot(normal, sun_) - .08f) * 2.55f);
+    float material = clamp01((.91f - emission) * 1.92f);
+    return Uint32(direct * material * (polished ? 136 : 255)) << 24;
+}
+
 void Raster::face(Vec3 a, Vec3 b, Vec3 c, Color color, float emission)
 {
     Vec3 n = cross(b - a, c - a);
@@ -869,7 +944,10 @@ void Raster::face(Vec3 a, Vec3 b, Vec3 c, Color color, float emission)
     auto p = (a + b + c) / 3;
     float distance = dot(p - eye, aim) * scale_;
     if (distance < -4) return;
-    polygon(a, b, c, rgb(lightSurface(color, normalized(n), p, emission, distance, false)));
+    if (range_ && emission < .89f && distance < 225) castShadow(a, b, c);
+    n = normalized(n);
+    auto light = rgb(lightSurface(color, n, p, emission, distance, false));
+    polygon(a, b, c, light | receiver(n, emission));
 }
 
 // Blend contrasting materials along shorelines and paths without smoothing
@@ -883,8 +961,10 @@ void Raster::tintedFace(Vec3 a, Vec3 b, Vec3 c, Color ca, Color cb, Color cc, fl
     }
     auto n = normalized(cross(b - a, c - a));
     if (dot(n, eye - a) < 0) n = -n;
+    if (range_ && emission < .89f && u.z < 225) castShadow(a, b, c);
     shaded(screen(u), screen(v), screen(w), lightSurface(ca, n, a, emission, u.z, false),
-        lightSurface(cb, n, b, emission, v.z, false), lightSurface(cc, n, c, emission, w.z, false));
+        lightSurface(cb, n, b, emission, v.z, false), lightSurface(cc, n, c, emission, w.z, false),
+        receiver(n, emission));
 }
 
 void Raster::smoothFace(Vec3 a, Vec3 b, Vec3 c, Vec3 na, Vec3 nb, Vec3 nc, Color color, float emission)
@@ -894,8 +974,10 @@ void Raster::smoothFace(Vec3 a, Vec3 b, Vec3 c, Vec3 na, Vec3 nb, Vec3 nc, Color
         face(a, b, c, color, emission);
         return;
     }
+    if (range_ && emission < .89f && u.z < 225) castShadow(a, b, c);
     shaded(screen(u), screen(v), screen(w), lightSurface(color, na, a, emission, u.z, true),
-        lightSurface(color, nb, b, emission, v.z, true), lightSurface(color, nc, c, emission, w.z, true));
+        lightSurface(color, nb, b, emission, v.z, true), lightSurface(color, nc, c, emission, w.z, true),
+        receiver((na + nb + nc) / 3, emission, true));
 }
 
 // Clip against the near plane before dividing by z. The other four planes
@@ -924,10 +1006,10 @@ void Raster::polygon(Vec3 a, Vec3 b, Vec3 c, Color color, int opacity)
 
 namespace {
 // Both flat and smoothly lit geometry share the same coverage and reciprocal depth.
-template <class Span> void scan(Vec3 a, Vec3 b, Vec3 c, Span draw)
+template <int Width = ScreenW, int Height = ScreenH, class Span>
+void scan(Vec3 a, Vec3 b, Vec3 c, int margin, Span draw)
 {
-    constexpr int Width = ScreenW, Height = ScreenH;
-    if (std::max({ a.x, b.x, c.x }) < 0 || std::min({ a.x, b.x, c.x }) >= Width) return;
+    if (std::max({ a.x, b.x, c.x }) < margin || std::min({ a.x, b.x, c.x }) >= Width - margin) return;
     if (a.y > b.y) std::swap(a, b);
     if (a.y > c.y) std::swap(a, c);
     if (b.y > c.y) std::swap(b, c);
@@ -945,8 +1027,8 @@ template <class Span> void scan(Vec3 a, Vec3 b, Vec3 c, Span draw)
         for (int y = first; y < last; ++y) {
             float x1 = a.x + (y + .5f - a.y) * edge.x;
             float x2 = v.x + (y + .5f - v.y) * slope;
-            int lo = std::max(0, int(std::ceil(std::min(x1, x2) - .5f)));
-            int hi = std::min(Width, int(std::ceil(std::max(x1, x2) - .5f)));
+            int lo = std::max(margin, int(std::ceil(std::min(x1, x2) - .5f)));
+            int hi = std::min(Width - margin, int(std::ceil(std::max(x1, x2) - .5f)));
             float z = a.z + (y + .5f - a.y) * edge.z;
             if (hi > lo) draw(y, lo, hi, z + (lo + .5f - x1) * dz, dz);
         }
@@ -958,10 +1040,70 @@ template <class Span> void scan(Vec3 a, Vec3 b, Vec3 c, Span draw)
 
 }
 
+void Raster::SunMap::reset(Vec3 origin, float density)
+{
+    scale = density;
+    x = MapSize * .5f - std::floor(origin.x * scale);
+    z = MapSize * .5f - std::floor(origin.z * scale);
+    height.assign(MapSize * MapSize, -100.f);
+}
+
+void Raster::SunMap::cast(Vec3 a, Vec3 b, Vec3 c)
+{
+    // A large majority of distant trees miss the close cascade entirely.
+    // Reject whole rows before sorting vertices or calculating scan slopes.
+    if (std::max({ a.z, b.z, c.z }) * scale + z <= 0 ||
+        std::min({ a.z, b.z, c.z }) * scale + z >= MapSize)
+        return;
+    auto texel = [&](Vec3 p) { return Vec3 { p.x * scale + x, p.z * scale + z, p.y }; };
+    // Keep the full light frustum. Casters outside a cropped camera
+    // view can still project a shadow onto the visible ground.
+    scan<MapSize, MapSize>(texel(a), texel(b), texel(c), 0, [&](int row, int lo, int hi, float h, float dh) {
+        float* top = height.data() + row * MapSize;
+        for (int i = lo; i < hi; ++i)
+            top[i] = std::max(top[i], h + (i - lo) * dh);
+    });
+}
+
+void Raster::castShadow(Vec3 a, Vec3 b, Vec3 c)
+{
+    // Shear by the light direction, retaining world height as depth.
+    auto project = [&](Vec3 p) { return (p - slope_ * p.y) * scale_; };
+    a = project(a);
+    b = project(b);
+    c = project(c);
+    close_.cast(a, b, c);
+    distant_.cast(a, b, c);
+}
+
+float Raster::SunMap::sample(Vec3 p) const
+{
+    float u = p.x * scale + x - .5f, v = p.z * scale + z - .5f;
+    float border = std::min({ u, v, MapSize - 1 - u, MapSize - 1 - v });
+    if (border <= 1) return 0;
+    const auto* top = &height[int(v) * MapSize + int(u)];
+    float fx = u - int(u), fz = v - int(v);
+    // Filter comparisons, not heights, so a treetop cannot stretch to
+    // the ground. A texel-sized bias suppresses self-shadowing on slopes.
+    auto tap = [&](int i) { return clamp01((top[i] - p.y) * scale - .68f); };
+    if (scale < 2) {
+        // Distant canopies need a narrower kernel to retain thin trunks.
+        float a = tap(0) * (1 - fx) + tap(1) * fx;
+        float b = tap(MapSize) * (1 - fx) + tap(MapSize + 1) * fx;
+        return (a + (b - a) * fz) * clamp01((border - 1) / 24);
+    }
+    auto row = [&](int i) {
+        return (1 - fx) * (tap(i - 1) + tap(i)) + tap(i) + tap(i + 1) + fx * (tap(i + 1) + tap(i + 2));
+    };
+    float a = row(0), b = row(MapSize);
+    float shadow = (1 - fz) * (row(-MapSize) + a) + a + b + fz * (b + row(2 * MapSize));
+    return shadow * (1.f / 16) * clamp01((border - 1) / 24);
+}
+
 void Raster::triangle(Vec3 a, Vec3 b, Vec3 c, Color color, int opacity)
 {
-    const auto pixel = 0xff000000 | color;
-    scan(a, b, c, [&](int y, int lo, int hi, float z, float dz) {
+    const auto pixel = color;
+    scan(a, b, c, margin(), [&](int y, int lo, int hi, float z, float dz) {
         int row = y * Width;
         if (opacity == 255) {
             for (int x = lo; x < hi; ++x) {
@@ -984,21 +1126,21 @@ void Raster::triangle(Vec3 a, Vec3 b, Vec3 c, Color color, int opacity)
     });
 }
 
-void Raster::shaded(Vec3 a, Vec3 b, Vec3 c, Vec3 ca, Vec3 cb, Vec3 cc)
+void Raster::shaded(Vec3 a, Vec3 b, Vec3 c, Vec3 ca, Vec3 cb, Vec3 cc, Uint32 receiver)
 {
     Vec3 u = b - a, v = c - a;
     float det = u.x * v.y - u.y * v.x;
     if (std::abs(det) < .0001f) return;
     Vec3 dx = ((cb - ca) * v.y - (cc - ca) * u.y) / det;
     Vec3 dy = ((cc - ca) * u.x - (cb - ca) * v.x) / det;
-    scan(a, b, c, [&](int y, int lo, int hi, float z, float dz) {
+    scan(a, b, c, margin(), [&](int y, int lo, int hi, float z, float dz) {
         int row = y * Width;
         Vec3 start = ca + dx * (lo + .5f - a.x) + dy * (y + .5f - a.y);
         for (int x = lo; x < hi; ++x) {
             float d = z + (x - lo) * dz;
             if (d > depth_[row + x]) {
                 depth_[row + x] = d;
-                pixels_[row + x] = 0xff000000 | rgb(start + dx * float(x - lo));
+                pixels_[row + x] = receiver | rgb(start + dx * float(x - lo));
             }
         }
     });
@@ -1024,7 +1166,7 @@ void Raster::disc(Vec3 p, float rx, float rz, Color tint, int opacity)
             float area = a.x * b.y - a.y * b.x;
             if (std::abs(area) > .001f) {
                 float dx = -a.y / area, dy = a.x / area;
-                scan(center, last, next, [&](int y, int lo, int hi, float z, float dz) {
+                scan(center, last, next, margin(), [&](int y, int lo, int hi, float z, float dz) {
                     float start = .5f - last.x;
                     for (int x = lo; x < hi; ++x) {
                         int idx = y * Width + x;
@@ -1033,7 +1175,8 @@ void Raster::disc(Vec3 p, float rx, float rz, Color tint, int opacity)
                         int alpha = std::min(255, int(opacity * 1.2f * fade * fade * (3 - 2 * fade)));
                         int old = shade_[idx];
                         if (alpha <= old) continue;
-                        pixels_[idx] = rgba(mix(pixels_[idx], tint, float(alpha - old) / (255 - old)));
+                        pixels_[idx] = (pixels_[idx] & 0xff000000)
+                            | mix(pixels_[idx], tint, float(alpha - old) / (255 - old));
                         shade_[idx] = Uint8(alpha);
                     }
                 });
@@ -1069,9 +1212,15 @@ void Raster::orb(Vec3 p, Vec3 size, Color color, int sides, int rings, float emi
     };
     Vertex last[MaxSides + 1];
     auto draw = [&](const Vertex& a, const Vertex& b, const Vertex& c) {
-        if (dot(cross(b.point - a.point, c.point - a.point), eye - a.point) <= 0) return;
-        if (smooth && a.screen.z > 0 && b.screen.z > 0 && c.screen.z > 0)
-            shaded(a.screen, b.screen, c.screen, a.color, b.color, c.color);
+        auto normal = cross(b.point - a.point, c.point - a.point);
+        bool hidden = dot(normal, eye - a.point) <= 0;
+        bool lit = smooth && a.screen.z > 0 && b.screen.z > 0 && c.screen.z > 0;
+        if (range_ && (hidden || lit) && emission < .89f && depth * scale_ < 225 && dot(normal, sun_) > 0)
+            castShadow(a.point, b.point, c.point);
+        if (hidden) return;
+        if (lit)
+            shaded(a.screen, b.screen, c.screen, a.color, b.color, c.color,
+                receiver(normalized(normal), emission, true));
         else
             face(a.point, b.point, c.point, color, emission);
     };
@@ -1109,6 +1258,8 @@ void Raster::pole(Vec3 a, Vec3 b, float ra, float rb, Color color, int sides, fl
     Vec3 axis = normalized(span);
     Vec3 x = normalized(cross(axis, std::abs(axis.y) > .9f ? Vec3 { 0, 0, 1 } : Up));
     Vec3 z = cross(axis, x), lo { }, hi { };
+    const bool caster = range_ && emission < .89f && dot(a - eye, aim) * scale_ < 225;
+    const bool lightAbove = caster && dot(axis, sun_) > 0;
     const bool base = ra > 0 && dot(axis, eye - a) < 0;
     const bool top = rb > 0 && dot(axis, eye - b) > 0;
     for (int i = 0; i <= sides; ++i) {
@@ -1117,11 +1268,21 @@ void Raster::pole(Vec3 a, Vec3 b, float ra, float rb, Color color, int sides, fl
         if (i) {
             // Closed solids have consistent winding. Cull the hidden half and
             // the opposite cap before lighting, clipping and scan conversion.
-            if (base) face(a, v, lo, color, emission);
-            if (top) face(b, hi, u, color, emission);
-            if (dot(cross(ra > 0 ? v - lo : u - hi, hi - lo), eye - lo) > 0) {
+            if (base)
+                face(a, v, lo, color, emission);
+            else if (caster && !lightAbove && ra > 0)
+                castShadow(a, v, lo);
+            if (top)
+                face(b, hi, u, color, emission);
+            else if (lightAbove && rb > 0)
+                castShadow(b, hi, u);
+            auto normal = cross(ra > 0 ? v - lo : u - hi, hi - lo);
+            if (dot(normal, eye - lo) > 0) {
                 if (ra > 0) face(lo, v, u, color, emission);
                 if (rb > 0) face(lo, u, hi, color, emission);
+            } else if (caster && dot(normal, sun_) > 0) {
+                if (ra > 0) castShadow(lo, v, u);
+                if (rb > 0) castShadow(lo, u, hi);
             }
         }
         lo = v;
@@ -1137,16 +1298,16 @@ void Raster::sparkle(Vec3 p, Color color, float radius, int brightness, bool sta
 namespace {
 // Preserve straight edges. Colour breaks along both axes mark the stair
 // steps on a diagonal contour, where a small coverage blend is useful.
-Uint32 smoothStep(const Uint32* pixel)
+Uint32 smoothStep(const Uint32* pixel, int threshold)
 {
     auto luma = [](Uint32 c) { return int(((c >> 8) & 255) * 2 + ((c >> 16) & 255) + (c & 255)); };
     const int center = luma(*pixel);
     const int top = luma(pixel[-ScreenW]) - center;
     const int bottom = luma(pixel[ScreenW]) - center;
-    bool strongV = std::max(std::abs(top), std::abs(bottom)) >= 64;
+    bool strongV = std::max(std::abs(top), std::abs(bottom)) >= threshold;
     const int west = luma(pixel[-1]) - center;
     const int east = luma(pixel[1]) - center;
-    bool strongH = std::max(std::abs(west), std::abs(east)) >= 64;
+    bool strongH = std::max(std::abs(west), std::abs(east)) >= threshold;
     bool up = std::abs(top) > std::abs(bottom);
     bool left = std::abs(west) > std::abs(east);
     bool same = ((up ? top : bottom) ^ (left ? west : east)) >= 0;
@@ -1164,6 +1325,7 @@ Uint32 smoothStep(const Uint32* pixel)
 
 void Raster::resolve(bool split)
 {
+    const auto* clouds = range_ ? &cloudSea() : nullptr;
     const int firstColumn = split ? GridWidth / 4 - 2 : 0;
     const int lastColumn = GridWidth - firstColumn;
     // Project visible surfaces onto a world-aligned grid perpendicular to
@@ -1181,15 +1343,18 @@ void Raster::resolve(bool split)
     Vec3 across = projectSun(side) * (3 / focus_), down = projectSun(-up) * (3 / focus_);
     Vec3 first = projectSun(aim) - across * (GridWidth * .5f - .5f) - down * (GridHeight * .5f - .5f);
     auto lightCoord = [&](int x, int y, float inv) { return origin + (first + across * x + down * y) / inv; };
-    std::fill(shadows_.begin(), shadows_.end(), -100.f);
-    for (int y = 0; y < GridHeight; ++y) {
-        for (int x = 0; x < GridWidth; ++x) {
-            float z = depth_[(3 * y + 1) * Width + 3 * x + 1];
-            if (z < .027f) continue;
-            auto p = lightCoord(x, y, z);
-            if (p.x < 0 || p.z < 0 || p.x >= ShadowSize || p.z >= ShadowSize) continue;
-            auto& blocker = shadows_[int(p.z) * ShadowSize + int(p.x)];
-            blocker = std::max(blocker, p.y);
+    // Other scenes still estimate light blockers from the screen depth.
+    if (!range_) {
+        std::fill(shadows_.begin(), shadows_.end(), -100.f);
+        for (int y = 0; y < GridHeight; ++y) {
+            for (int x = 0; x < GridWidth; ++x) {
+                float z = depth_[(3 * y + 1) * Width + 3 * x + 1];
+                if (z < .027f) continue;
+                auto p = lightCoord(x, y, z);
+                if (p.x < 0 || p.z < 0 || p.x >= ShadowSize || p.z >= ShadowSize) continue;
+                auto& blocker = shadows_[int(p.z) * ShadowSize + int(p.x)];
+                blocker = std::max(blocker, p.y);
+            }
         }
     }
 
@@ -1268,7 +1433,8 @@ void Raster::resolve(bool split)
                 float weight = clamp01((margin - 6) * .15f) * clamp01((center - .025f) * 36);
                 occlusion = (contact * .063f + ambient * .059f) * weight;
                 Vec3 p = lightCoord(x, y, center);
-                if ((sky_ || p.y < 4.6f) && p.x >= 2 && p.z >= 2 && p.x < ShadowSize - 2 && p.z < ShadowSize - 2) {
+                if (!range_ && (sky_ || p.y < 4.6f) && p.x >= 2 && p.z >= 2 && p.x < ShadowSize - 2
+                    && p.z < ShadowSize - 2) {
                     // Bilinear sampling softens contacts at the texel boundaries.
                     int ax = int(p.x - .5f), az = int(p.z - .5f);
                     float fx = p.x - ax - .5f, fz = p.z - az - .5f;
@@ -1285,12 +1451,34 @@ void Raster::resolve(bool split)
                     occlusion += shadow * fade * (.30f - .21f * darkness) * weight;
                 }
             }
+            if (range_ && center > 1.f / 550 && (pixels_[i] >> 24) != 0) {
+                auto projected = lightCoord(x, y, center);
+                Vec3 p { (projected.x - ox) / scale, projected.y, (projected.z - oz) / scale };
+                float distance = 1 / center;
+                float blend = clamp01((distance - 14) * .11f);
+                float shadow = blend < 1 ? close_.sample(p) * (1 - blend) : 0;
+                if (blend > 0 && distance < 218) shadow += distant_.sample(p) * blend;
+                float strength = (.335f - .175f * darkness) * clamp01((218 - distance) * .014f);
+                // Slow cloud banks drift through the valley. Both noise
+                // periods tile across each 1200 m region of the wrapped map.
+                float u = (p.x - skyTime_ * 1.5f) * (128.f / 1200);
+                float v = (p.z + skyTime_ * .5f) * (128.f / 1200);
+                float cover = clouds->sample(u * .25f, v * .25f, 31) + .45f * clouds->sample(u, v);
+                float broken = (.21f - clamp01(.39f + cover) * .58f) * (1 - darkness);
+                broken *= .29f * clamp01((550 - distance) * .004f);
+                float sunlight = float(pixels_[i] >> 24) / 255;
+                occlusion = occlusion * 1.23f + sunlight * (strength * shadow + broken * (1 - shadow));
+            }
             float d2 =
                 square((x - GridWidth * .5f) / GridWidth) + square((y - GridHeight * .5f) / GridHeight);
             float vignette = d2 * d2 * .66f;
             auto rgb = channels(pixels_[i]);
             float energy = std::max(0.f, (rgb.x + rgb.y - 432.f) * .35f) + scatter(x, y, center);
             float intensity = 1.045f - std::min(.48f, occlusion) - vignette;
+            if (range_) {
+                intensity = 1.015f - std::min(.55f, occlusion) - vignette * 1.19f;
+                energy *= .78f;
+            }
             if (pattern) {
                 energy += shafts(x, y, center);
                 if (center > .033f) {
@@ -1343,7 +1531,7 @@ void Raster::resolve(bool split)
         int offset = y * Width;
         auto* src = pixels_.data() + offset;
         auto* dst = resolved_.data() + offset;
-        auto grade = [&](Uint32 pixel, int x) {
+        auto illuminate = [&](Uint32 pixel, int x) {
             auto source = channels(pixel);
             float shade = 1.f - values[x];
             Vec3 tint { source.x * 1.22f, source.y, source.z * .62f - 22.f };
@@ -1351,21 +1539,50 @@ void Raster::resolve(bool split)
         };
         if (y == 0 || y == Height - 1) {
             for (int x = split ? Width / 4 : 0; x < (split ? 3 * Width / 4 : Width); ++x)
-                dst[x] = grade(src[x], x);
+                dst[x] = illuminate(src[x], x);
             continue;
         }
-        dst[0] = grade(src[0], 0);
-        dst[Width - 1] = grade(src[Width - 1], Width - 1);
+        dst[0] = illuminate(src[0], 0);
+        dst[Width - 1] = illuminate(src[Width - 1], Width - 1);
+        const int threshold = range_ ? 42 : 64;
         for (int x = split ? Width / 4 : 1; x < (split ? 3 * Width / 4 : Width - 1); ++x)
-            dst[x] = grade(smoothStep(src + x), x);
+            dst[x] = illuminate(smoothStep(src + x, threshold), x);
     }
 }
+
+namespace {
+Color film(Color pixel, int style)
+{
+    Vec3 c = channels(pixel);
+    float y = dot(c, { .27f, .61f, .12f });
+    if (style == 1) {
+        // Honeyed highlights over a muted blue toe.
+        return rgb({ 8 + c.x * .91f + y * .17f, 3 + c.y * .87f + y * .106f, 14 + c.z * .66f + y * .12f });
+    }
+    if (style == 2) {
+        // Cool teal shadows with silver highlights.
+        float silver = square(y / 255);
+        return rgb({ 6 + c.x * .56f + 79 * silver, 12 + c.y * .74f + 54 * silver,
+            30 + c.z * .76f + y * .24f });
+    }
+    if (style == 3) {
+        // Lifted blacks, a steeper midtone and a soft paper white.
+        float x = y / 255;
+        return Uint32(13 + 233 * x * x * (3 - 2 * x)) * 0x010101;
+    }
+    return pixel;
+}
+} // namespace
 
 void Raster::finish(int half)
 {
     modelScale(1);
     const bool split = half == 1 || half == 2;
     resolve(split);
+    if (range_ && grade_ != 0) {
+        for (auto& pixel : resolved_)
+            pixel = 0xff000000 | film(pixel, grade_);
+    }
     const SDL_Rect crop { Width / 4, 0, Width / 2, Height };
     const SDL_Rect viewport { half == 1 ? 0 : Width / 2, 0, Width / 2, Height };
     int offset = split ? viewport.x - crop.x : 0;
@@ -1376,13 +1593,18 @@ void Raster::finish(int half)
     canvas_.blit(frame_.get(), { offset, 0, ScreenW, ScreenH });
     for (const auto& s : glows_) {
         auto pos = project(s.p);
-        if (pos.z <= 0 || pos.x < 0 || pos.y < 0 || pos.x >= Width || pos.y >= Height) continue;
+        if (pos.z <= 0 || pos.x < margin() || pos.y < 0 || pos.x >= Width - margin() || pos.y >= Height)
+            continue;
         if (depth_[int(pos.y) * Width + int(pos.x)] > pos.z * (1 + 1.3f * pos.z)) continue;
         int size = std::clamp(int(s.radius * pos.z * focus_), 2, 320);
         int x = int(pos.x) + offset;
         if (split && (x + size < viewport.x || x - size >= viewport.x + viewport.w)) continue;
-        canvas_.glow(x, int(pos.y), size, s.color, s.brightness);
-        if (s.star) canvas_.sparkle(x, int(pos.y), std::max(2, size / 5), s.color);
+        Color tint = range_ ? film(s.color, grade_) : s.color;
+        canvas_.glow(x, int(pos.y), size, tint, s.brightness);
+        if (s.star) {
+            canvas_.sparkle(x, int(pos.y), std::max(2, size / 5), tint);
+            if (range_ && grade_ == 3 && size >= 25) canvas_.fill({ x - 2, int(pos.y) - 2, 4, 4 }, 0xffffff);
+        }
     }
     if (split) canvas_.clip(nullptr);
 }

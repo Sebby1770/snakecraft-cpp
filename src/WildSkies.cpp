@@ -43,20 +43,39 @@ void skyGarden(Raster& r, Vec3 anchor, int region, float t, float size)
         }
     }
     r.orb(p, Vec3 { 29, 6, 29 } * size, grass, 9, 4, .4f);
-    auto trunk = at(-5, 21, 0);
-    stone(p, trunk, 5, 2, 0x522547);
-    stone(trunk, at(2, 32, 1), 2.6f, 1, 0x4d2648);
-    for (int i = 0; i < 8; ++i) {
+    // A swept crown like a windswept mountain cedar. The fine tips hang
+    // below each branch and carry small moving lanterns after sunset.
+    auto trunk = at(-6, 17, 0);
+    stone(p, trunk, 5, 2.8f, 0x522547);
+    auto kink = at(1, 28, 2);
+    stone(trunk, kink, 3, 1.8f, 0x4d2648);
+    stone(kink, at(-4, 39, 1), 2, 1, 0x4d2648);
+    for (int i = 0; i < 9; ++i) {
         auto v = forward(i * 2.4f + region);
-        auto c = at(0, 24 + i * 2.3f, 0) + v * size * (16 - i * 1.65f);
-        stone(trunk, c, 1.8f, .45f, 0x522547);
-        Color hue = mix(leaf, Ivory, i * .071f);
-        r.orb(c, Vec3 { 14, 8, 11 } * size, hue, 8, 5, .61f);
-        if (close) {
-            for (int k = -1; k <= 1; ++k) {
-                auto b = c + (v * 10 + cross(v, Up) * k * 6 - Up * (2.f * k)) * size;
-                r.orb(b, Vec3 { 6, 4, 5 } * size, mix(hue, Ivory, .2f), 6, 3, .3f);
+        auto c = at(-3, 21 + i * 2.55f, 0) + v * size * (20 - i * 2.36f);
+        auto joint = c - (v * 7 + Up * 6) * size;
+        stone(i < 4 ? trunk : kink, joint, 1.9f, 1.17f, 0x522547);
+        stone(joint, c, 1.21f, .57f, 0x522547);
+        auto peach = region == 0 ? 0xffd690 : Ivory;
+        Color hue = mix(leaf, peach, i * .071f);
+        auto crown = c + Up * size * 7;
+        Vec3 last;
+        for (int j = 0; j <= 14; ++j) {
+            int n = j % 14;
+            auto dir = forward(n * Pi / 7 + i);
+            auto rim = c + (dir * (n % 2 ? 13 : 17) - Up * (n % 2 ? 0.f : 2.6f)) * size;
+            if (j) {
+                r.tintedFace(last, rim, crown, hue, hue, mix(hue, Ivory, .51f), .55f);
+                r.face(last, rim, c - Up * size * 4, mix(0x45114b, leaf, .5f), .33f);
             }
+            if (close && n % 2 == 0 && j) {
+                auto knot = rim + dir * size - Up * size * (4 + n % 4);
+                knot += v * (size * .67f * std::sin(t * 1.7f + n + i));
+                stone(rim, knot, .27f, .11f, Gold);
+                r.orb(knot, Vec3 { .85f, 1.67f, .85f } * size, Ivory, 5, 3, .92f);
+                r.sparkle(knot, peach, 2.6f * size, int(83 + 117 * r.darkness));
+            }
+            last = rim;
         }
     }
     // The falling strands accelerate, then dissolve into sparkling mist.
@@ -71,7 +90,15 @@ void skyGarden(Raster& r, Vec3 anchor, int region, float t, float size)
         for (int i = 0; i < 7; ++i) {
             float u = i / 7.f;
             auto a = stream(u), b = stream(u + 1 / 7.f);
-            r.pole(a, b, size * 2.3f * (7 - i) / 7, size * 2.3f * (6 - i) / 7, foam, 5, .78f);
+            auto left = side * (size * 4.7f * (7 - i) / 7);
+            auto right = side * (size * 4.7f * (6 - i) / 7);
+            auto hue = region == 4 ? 0xff411f : 0x1e9bd5;
+            for (float sign : { -1.f, 1.f }) {
+                auto m = a + left * sign, n = b + right * sign;
+                r.tintedFace(m, n, a, foam, foam, hue, .81f);
+                if (i < 6) r.tintedFace(n, a, b, foam, hue, hue, .81f);
+            }
+            r.pole(a, b, size * 1.43f * (7 - i) / 7, size * 1.43f * (6 - i) / 7, foam, 5, .89f);
         }
         for (int i = 0; i < 11; ++i) {
             auto u = fraction(t * .32f + i * .381f);
@@ -85,6 +112,11 @@ void skyGarden(Raster& r, Vec3 anchor, int region, float t, float size)
         auto moon = p + (v * (40 + j * 6) - Up * (j * 12.f - 2)) * size;
         stone(moon, moon - Up * size * 11, 6, 0, 0x544775);
         r.orb(moon, Vec3 { 6, 2.5f, 6 } * size, grass, 6, 3, .32f);
+        auto root = moon + Up * size * 1.5f;
+        auto spire = root + Up * size * (6 + j * 2);
+        stone(root, spire, 2.17f, 1.36f, 0x704c72);
+        r.pole(spire, spire + Up * size * 4, size * 3.37f, 0, leaf, 6, .41f);
+        r.orb(spire + Up * size * 4, Vec3 { .89f, 1.59f, .89f } * size, Gold, 5, 3, .9f);
     }
 }
 

@@ -25,12 +25,13 @@ public:
         const FlightRecord* ghost = nullptr, bool nori = false, const Whalesong* story = nullptr, bool tavi = false);
     void ocean(const Dive& dive, float time, float yaw, std::size_t outfit, DiveView view,
         const PhotoLens* lens = nullptr);
+    void panorama(const Evercoil& world, float t, int region, int hour, int film);
     void rangeCover(const Evercoil& world, float t, std::size_t outfit, int region);
     void concertView(const Evercoil& world,float t,int region,float beat,bool finale);
     void songView(const Evercoil& world, float t, int region);
     void havenView(const Evercoil& world, float t);
     void rangeScene(const Evercoil& world, float t, std::size_t outfit, int player, float yaw, float zoom,
-        const PhotoLens* lens = nullptr);
+        const PhotoLens* lens = nullptr, int hour = 0, int film = 0);
     void raceCover(float time, std::size_t outfit);
     void launchScene(float t, std::size_t outfit, int world, float rotation, bool duo);
     void previewCourse(const PlanetCode& course,int cursor,int nest,float time);

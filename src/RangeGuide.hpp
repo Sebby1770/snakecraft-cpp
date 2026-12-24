@@ -10,7 +10,8 @@ inline constexpr SDL_Rect ChartPlayer { 1195, 37, 202, 49 };
 inline constexpr SDL_Rect ChartGo { 978, 547, 406, 55 };
 inline constexpr SDL_Rect ChartTown { 978, 613, 198, 51 };
 inline constexpr SDL_Rect ChartRelic { 1186, 613, 198, 51 };
-inline constexpr SDL_Rect ChartBack { 978, 684, 406, 56 };
+inline constexpr SDL_Rect ChartBack { 1186, 684, 198, 56 };
+inline constexpr SDL_Rect ChartWonders { 978, 684, 198, 56 };
 inline std::string songTime(int score)
 {
     if (!score) return "--";
@@ -44,6 +45,7 @@ inline std::string destination(const RangeTarget& target)
             + std::to_string(GateCount);
     case RangeGoal::Boss: return "The Heart Tree";
     case RangeGoal::Pin:
+        if (rangeDistance(target.p, lookoutAt(target.region)) < 10) return WonderNames[target.region];
         if (rangeDistance(target.p, Haven) < 4) return "Haven";
         return rangeDistance(target.p, relicAt(target.region)) < 10 ? "Sky relic" : "Your marker";
     }

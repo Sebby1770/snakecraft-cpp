@@ -744,8 +744,9 @@ void Island::fire(Vec3 p, float s)
 
 void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool hit)
 {
+    const bool range = r.isRange();
     const Vec3 f = forward(yaw), x = right(yaw);
-    const Vec3 head = body.front() + Up * (preview_ ? 0.f : .27f);
+    const Vec3 head = body.front() + Up * ((preview_ ? 0.f : .27f) + (range ? .035f * std::sin(time_ * 2.5f) : 0.f));
     const Color skin = hit ? 0xff9754 : suit_.scales;
     const Color belly = suit_.belly;
     constexpr int sides = 20;
@@ -791,6 +792,7 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
                 int stamp = i % 4;
                 bool flip = k >= sides / 2;
                 auto section = [&](bool high) {
+                    if (range) return tone;
                     if (arc == 3 && stamp == 2) return suit_.highlight;
                     if (arc >= 3) return tone;
                     if (stamp == 0 && arc == 0) return high ? suit_.highlight : suit_.spots;
@@ -806,6 +808,39 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
                 r.smoothFace(prev[a], ring[b], ring[a], lastNormal[a], normal[b], normal[a],
                     section(stamp != 1), emission);
             }
+            // Each scale follows the same two transported rings as the skin.
+            // Fade between its four rim points and a raised, polished keel.
+            // Limit fine geometry to the part of the trail visible up close.
+            if (range && i >= 2 && radius > .21f && distance(center, r.eye) < 15.f && r.visible(center, 1.f)) {
+                for (int k : { 0, 2, 4, 16, 18 }) {
+                    int left = (k + sides - 1) % sides, right = (k + 1) % sides;
+                    Vec3 n = normalized(lastNormal[k] + normal[k]);
+                    if (dot(n, r.eye - center) < 0) continue;
+                    Vec3 a = prev[k] + lastNormal[k] * .007f;
+                    Vec3 b = ring[k] + normal[k] * .009f;
+                    float arc = k ? .44f : .34f;
+                    auto rim = [&](int j) {
+                        return prev[j] + (ring[j] - prev[j]) * arc + (normal[j] + lastNormal[j]) * .006f;
+                    };
+                    auto l = rim(left), h = rim(right);
+                    auto crest = a + (b - a) * .39f + n * .024f;
+                    bool mark = !k || (k % 4 && i % 3 == 0);
+                    Color base = mark ? mix(suit_.spots, skin, .14f) : mix(skin, suit_.flank, .36f);
+                    float sheen = .5f + .5f * std::cos(.83f * i - 2.3f * time_ + dot(n, r.aim));
+                    Color tip = mix(suit_.highlight, 0xfaffea, .11f + .24f * sheen);
+                    Color gleam = mix(base, tip, mark ? .32f : .54f);
+                    float light = preview_ ? .54f : .28f;
+                    r.tintedFace(a, l, crest, base, base, gleam, light);
+                    r.tintedFace(a, h, crest, base, base, gleam, light);
+                    r.tintedFace(b, l, crest, gleam, base, gleam, light);
+                    r.tintedFace(b, h, crest, tip, base, gleam, light);
+                    if (k == 0 && i % 3 == 0) {
+                        Vec3 point = crest + (b - crest) * .64f + n * .01f;
+                        r.tintedFace(crest + (l - crest) * .43f, crest + (h - crest) * .43f,
+                            point, tip, tip, 0xfff4b9, .74f);
+                    }
+                }
+            }
         }
         prev = ring;
         lastNormal = normal;
@@ -817,7 +852,7 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
         r.orb(p, size, color, n, n / 2,
             preview_ ? std::max(glow, .58f) : glow + (1 - glow) * .12f * r.darkness, yaw);
     };
-    int detail = preview_ ? 32 : 18;
+    int detail = preview_ ? 32 : (range && distance(head, r.eye) < 4.8f ? 26 : 18);
     ball(local(0, 0, 0), { .81f, .708f, .82f }, skin, .19f, detail);
     ball(local(0, -.22f, .33f), { .75f, .46f, .85f }, belly, .35f, detail);
     ball(local(0, -.05f, .49f), { .743f, .415f, .77f }, skin, .2f, detail);
@@ -827,6 +862,40 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
         float open = .12f + .88f * clamp01(std::abs(blink - 2.65f) * 13);
         Vec3 eye = local(.506f * sign, .344f, .394f);
         ball(eye - f * .105f, { .315f, .356f, .269f }, skin, .2f, detail);
+        if (range) {
+            if (dot(normalized(r.eye - head), f) < -.76f) continue;
+            // The iris sits a little in front of the limbal ring. Offset the
+            // pupil upwards to leave a turquoise crescent under the gaze.
+            float phase = std::fmod(time_ + .41f, 6.7f);
+            float blinkAt = std::min(
+                { std::abs(phase - 2.47f), std::abs(phase - 5.8f), std::abs(phase - 6.1f) });
+            open = .045f + .955f * smooth((blinkAt - .016f) * 9.f);
+            Vec3 gaze = x * (.025f * std::sin(1.75f * time_) - .012f * sign)
+                + Up * (.016f * open * std::cos(2.3f * time_));
+            Vec3 pupil = eye + f * .115f + gaze;
+            ball(eye, { .286f, .32f * open, .262f }, 0xfcfff3, .48f, detail);
+            ball(pupil, { .25f, .30f * open, .224f }, 0x131735, .39f, detail);
+            if (open > .12f) {
+                ball(pupil + f * .028f - Up * (.012f * open), { .232f, .265f * open, .224f }, 0x007e88, .61f, detail);
+                ball(pupil + f * .051f - Up * (.048f * open), { .204f, .219f * open, .21f }, 0x28d8bc, .72f, detail);
+                ball(pupil + f * .079f + Up * (.039f * open), { .204f, .228f * open, .212f }, 0x10132f, .28f, detail);
+                Vec3 shine = pupil + f * .259f + Up * (.114f * open) + x * .058f;
+                ball(shine, { .078f, .081f * open, .074f }, 0xfffefa, 1);
+                ball(pupil + f * .248f + Up * (.059f * open) + x * .142f,
+                    { .023f, .024f * open, .024f }, 0xecffff, 1, 8);
+                ball(pupil + f * .26f - Up * (.062f * open) - x * .077f,
+                    { .035f, .035f * open, .035f }, 0xfff2bf, 1, 10);
+                if (open > .85f) r.sparkle(shine + f * .068f, 0xffffff, .137f, 78);
+            }
+            // Tiny sunlit freckles follow the curved cheek.
+            ball(local(sign * .673f, -.094f, .746f), { .073f, .079f, .135f }, 0xff8270, .64f);
+            ball(local(sign * .707f, -.068f, .806f), { .017f, .02f, .026f }, 0xffdbab, .87f, 8);
+            for (int j = 0; j < 3; ++j) {
+                auto spot = local(sign * (.675f - .05f * j), .048f + .049f * (j % 2), .751f + .106f * j);
+                ball(spot, { .028f, .023f, .039f }, 0xfff7bc, .73f, 8);
+            }
+            continue;
+        }
         ball(eye, { .286f, .32f * open, .262f }, 0xfcfff3, .35f, detail);
         Vec3 pupil = eye + f * .112f + x * (.017f * sign + .014f * std::sin(time_ * 1.5f));
         ball(pupil, { .245f, .302f * open, .219f }, 0x102038, .28f, detail);
@@ -844,6 +913,32 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
         ball(local(sign * .34f, .46f, -.46f), { .095f, .07f, .081f }, suit_.flank);
         ball(local(sign * .235f, .59f, -.373f), { .078f, .044f, .071f }, suit_.highlight);
     }
+    if (range) {
+        // Keep the head markings flush to the ellipsoid even in close-up.
+        auto patch = [&](float across, float height, float width, float size, int side, Color base) {
+            auto point = [&](float u, float v, float rim) {
+                float px = across + width * u, py = height + size * v;
+                float d = .82f * std::sqrt(std::max(0.f, 1 - sq(px / .81f) - sq(py / .708f)));
+                return local(px, py, side * (d + rim));
+            };
+            Vec3 crest = point(0, 0, .029f);
+            for (int k = 0; k < 10; ++k) {
+                auto edge = [&](int i) {
+                    float t = 2 * Pi * i / 10;
+                    return point(std::sin(t) * (.82f + .25f * std::cos(t)), std::cos(t), .01f);
+                };
+                r.tintedFace(edge(k), edge(k + 1), crest, base, base, mix(base, Ivory, .34f), .46f);
+            }
+        };
+        for (int sign : { -1, 1 }) {
+            patch(sign * .313f, .398f, .083f, .079f, -1, suit_.flank);
+            patch(sign * .445f, .301f, .059f, .053f, -1, suit_.highlight);
+            patch(sign * .15f, .492f, .054f, .058f, 1, suit_.highlight);
+        }
+        patch(0, .506f, .103f, .114f, -1, suit_.spots);
+        patch(0, .296f, .129f, .145f, -1, suit_.flank);
+        patch(0, .55f, .092f, .082f, 1, mix(suit_.highlight, 0xfff6ab, .65f));
+    }
     for (int i = -8; i < 8; ++i) {
         auto lip = [&](float k) {
             float u = .072f * k, v = -.234f + .0016f * k * k;
@@ -852,21 +947,84 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
         };
         r.pole(lip(i), lip(i + 1), .017f, .017f, 0x431a27, 6);
     }
-    float reach = preview_ ? .58f + .14f * std::sin(time_ * 4) : .24f + .31f * std::sin(time_ * 4);
-    if (reach > 0) {
-        Vec3 tail = local(0, -.24f, 1.12f),
-             tip = local(.02f, -.26f + .042f * std::cos(time_ * 5), 1.18f + reach);
-        r.pole(tail, tip, .05f, .039f, 0xfc3f65, 6, .37f);
-        for (int sign : { -1, 1 })
-            r.pole(tip, tip + f * .15f + x * (.091f * sign), .034f, .007f, 0xff3959, 5, .43f);
+    if (range) {
+        // Two quick flicks, then a pause. Sweep a flexible fork through a
+        // shallow arc instead of stretching the tips out of the smile.
+        float phase = std::fmod(time_ + .27f, 2.81f);
+        float reach = smooth(phase / .24f) * smooth((1.74f - phase) / .32f)
+            * (.69f - .24f * std::cos(8.6f * phase));
+        if (reach > .055f) {
+            auto point = [&](float t) {
+                float u = t * reach;
+                return local(.083f * std::sin(5.5f * time_) * u, -.232f - .153f * u
+                    + (.125f + .129f * std::sin(9.f * time_)) * u * u, 1.151f + .77f * u);
+            };
+            Vec3 fork = point(0);
+            for (int i = 1; i <= 7; ++i) {
+                Vec3 p = point(i / 7.f);
+                r.pole(fork, p, .063f - i * .003f, .06f - i * .003f, mix(0xc21445, 0xff6687, i / 7.f), 8, .47f);
+                fork = p;
+            }
+            for (int sign : { -1, 1 }) {
+                Vec3 joint = point(1.14f) + x * (.053f * sign * reach);
+                Vec3 tip = point(1.26f) + x * (.137f * sign * reach);
+                r.pole(fork, joint, .04f, .028f, 0xff567d, 7, .51f);
+                r.pole(joint, tip, .028f, .005f, 0xff8b98, 6, .54f);
+            }
+        }
+    } else {
+        float reach = preview_ ? .58f + .14f * std::sin(time_ * 4) : .24f + .31f * std::sin(time_ * 4);
+        if (reach > 0) {
+            Vec3 tail = local(0, -.24f, 1.12f),
+                 tip = local(.02f, -.26f + .042f * std::cos(time_ * 5), 1.18f + reach);
+            r.pole(tail, tip, .05f, .039f, 0xfc3f65, 6, .37f);
+            for (int sign : { -1, 1 })
+                r.pole(tip, tip + f * .15f + x * (.091f * sign), .034f, .007f, 0xff3959, 5, .43f);
+        }
     }
 
     Vec3 neck = body[1] + (head - body[1]) * .12f;
     Vec3 scarf = normalized(head - body[1]);
+    if (range && body.size() > 2) {
+        neck = body[1] + (body[2] - body[1]) * .56f;
+        scarf = normalized(head - body[2]);
+        r.pole(neck - scarf * .182f, neck - scarf * .114f, .497f, .512f, Gold, 20, .52f);
+    }
     r.pole(neck - scarf * .12f, neck + scarf * .22f, .49f, .535f, mix(suit_.scarf, Ink, .28f), 16, .22f);
     r.pole(neck, neck + scarf * .19f, .534f, .555f, suit_.scarf, 16, .2f);
     ball(neck - x * .45f + Up * .05f, { .22f, .2f, .21f }, suit_.scarf, .2f);
     for (int sign : { -1, 1 }) {
+        if (range) {
+            // Let the trailing ribbons roll in the wind. A folded centre seam
+            // and narrow woven edge stay visible from the chase camera.
+            auto ribbon = [&](float t) {
+                float wind = std::sin(time_ * 5.7f - t * 6.8f + .48f * sign);
+                return neck - x * (.425f + t * (preview_ ? .89f : .65f) + .093f * t * wind)
+                    - f * (t * (1.24f + .16f * sign))
+                    + Up * (.069f + t * (.195f * sign + .295f) + .136f * wind * t);
+            };
+            auto width = [&](float t) {
+                float roll = .66f + .42f * std::sin(time_ * 4 - t * 5);
+                return (Up * std::cos(roll) + x * std::sin(roll)) * (.16f - .04f * t);
+            };
+            Color red = suit_.scarf, bright = mix(red, 0xffdebc, .24f), dim = mix(red, Ink, .4f);
+            Vec3 m = ribbon(0), w = width(0), a = m - w, b = m + w;
+            for (int i = 1; i <= 12; ++i) {
+                float t = i / 12.f;
+                Vec3 w2 = width(t), q = ribbon(t);
+                Vec3 c = q - w2, d = q + w2;
+                q -= f * (i == 12 ? -.142f : .041f);
+                r.tintedFace(a, m, q, dim, red, red, .31f);
+                r.tintedFace(a, c, q, dim, dim, red, .31f);
+                r.tintedFace(b, m, q, red, bright, bright, .4f);
+                r.tintedFace(b, d, q, red, red, bright, .4f);
+                r.pole(b, d, .012f, .012f, Gold, 5, .63f);
+                a = c;
+                b = d;
+                m = q;
+            }
+            continue;
+        }
         auto flap = [&](float t) {
             return neck - x * (.44f + t * (preview_ ? .98f : .47f)) - f * (t * 1.12f)
                 + Up * (.04f + t * (.24f * sign + .26f) + .085f * std::sin(time_ * 5 - t * 6) * t);
@@ -882,6 +1040,32 @@ void Island::snake(const std::vector<Vec3>& body, float yaw, bool shield, bool h
     auto clasp = neck - x * .618f + Up * .067f;
     ball(clasp, { .122f, .129f, .122f }, Gold, .69f, 10);
     ball(clasp + normalized(r.eye - clasp) * .068f, { .081f, .086f, .081f }, 0x4cefc1, .74f, 10);
+    // The first outfit grows a little pair of windblown seed leaves. Build
+    // each from its midrib so the tips lag the head and the bases stay put.
+    if (range && suit_.trim == Trim::Plain && form_ == Form::Hatchling) {
+        Vec3 stem = local(.018f * std::sin(time_ * 3.5f), .842f, -.126f);
+        r.pole(local(0, .64f, -.06f), stem, .045f, .034f, 0x297e38, 8, .37f);
+        for (int sign : { -1, 1 }) {
+            Vec3 prevL = stem, prevR = stem, mid = stem;
+            for (int k = 1; k <= 7; ++k) {
+                float t = k / 7.f;
+                float arc = 4 * t * (1 - t), width = .15f * std::sqrt(arc);
+                float sway = .045f * std::sin(4 * time_ + sign - 1.6f * t);
+                Vec3 p = stem + x * ((.387f + .057f * sign) * t * sign)
+                    + Up * ((.156f + .096f * sign + sway) * t + .085f * arc) - f * (.19f * t);
+                Vec3 l = p - (Up * .86f - f * .72f) * width, h = p + (Up * .62f - f * .94f) * width;
+                Color light = mix(0x1fd37d, 0xd6ff61, t), dark = mix(0x096f4c, 0x56de59, t);
+                r.tintedFace(prevL, mid, l, dark, light, dark, .44f);
+                r.tintedFace(l, mid, p, dark, light, light, .47f);
+                r.tintedFace(prevR, mid, h, dark, light, dark, .44f);
+                r.tintedFace(h, mid, p, light, light, dark, .47f);
+                r.pole(mid, p, .017f * (1.2f - t), .016f * (1.2f - t), 0xebff95, 5, .6f);
+                prevL = l;
+                prevR = h;
+                mid = p;
+            }
+        }
+    }
     headpiece(r, head, yaw, suit_);
     drawForm(r, head, body, yaw, form_, ascended_, time_);
     if (shield) {

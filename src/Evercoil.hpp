@@ -16,6 +16,8 @@ inline constexpr std::array<const char*, RegionCount> RangeGifts { "Rescues heal
     "Pulse restores energy", "Faster sprint", "Attract distant stars", "Hunters drop double dust",
     "Faster flight", "Stars recharge your pulse", "Stars heal one heart" };
 
+inline constexpr float CruiseHeight = 22, SummitHeight = 116;
+
 struct RangeKeys {
     bool left = false, right = false, fast = false, brake = false;
     bool guide = false, soar = false, pulse = false, dash = false;
@@ -69,6 +71,8 @@ enum class RangeEvent {
     Dash,
     Gate,
     Befriend,
+    Wonder,
+    Updraft,
     FinishSong
 };
 struct RangeNotice {
@@ -84,7 +88,7 @@ struct Evercoil {
     float elapsed = 0;
     std::array<RangeSnake, 2> snakes;
     std::array<unsigned, RegionCount> rescued { };
-    unsigned visited = 1, beacons = 0, relics = 0;
+    unsigned visited = 1, beacons = 0, relics = 0, wonders = 0;
     std::array<int, RegionCount> best { };
     unsigned buildings = 0, chorus = 0;
     int dust = 0, defeated = 0;

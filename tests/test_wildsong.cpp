@@ -244,6 +244,107 @@ void haven()
         "observatory draws in a distant star and orchard adds energy");
 }
 
+void visitLookout(Evercoil& g, int player, int region, bool first)
+{
+    const auto& s = g.snakes[player];
+    auto start = s.p;
+    unsigned previous = g.wonders;
+    int dust = g.dust;
+    Vec3 destination = lookoutAt(region);
+    check(regionAt(destination) == region && regionAt(wonderAt(region)) == region,
+        "landmark and lookout belong to their region");
+    g.mark(player, destination);
+    check(s.p == start && s.target.kind == RangeGoal::Pin && s.target.region == region
+            && rangeDistance(s.target.p, destination) == 0 && !s.arrived && g.wonders == previous,
+        "marking a lookout neither moves the pilot nor awards the discovery");
+
+    std::array<RangeKeys, 2> keys { Brake, Brake };
+    keys[player] = Follow;
+    int awards = 0;
+    for (int tick = 0; tick < 1400 && !s.arrived; ++tick) {
+        // Approach tired so the energy refill can be observed independently.
+        float gap = rangeDistance(s.p, destination);
+        if (gap > 14 && gap < 17) g.snakes[player].energy = 20;
+        g.step(.1f, keys);
+        for (auto event : g.events) {
+            if (event.type != RangeEvent::Wonder) continue;
+            ++awards;
+            check(event.player == player && event.region == region && rangeDistance(s.p, destination) <= 14,
+                "credit the correct pilot upon reaching the lookout");
+            check(s.energy == 100 && g.dust == dust + 12, "award a full energy refill and twelve stardust");
+        }
+        check(g.wonders == (previous | (awards ? 1u << region : 0u)), "only flag discovered wonders");
+        if (first && !awards) check(rangeDistance(s.p, destination) > 14, "discover on entry to the lookout");
+    }
+    check(s.arrived && rangeDistance(s.p, destination) <= 3 && awards == int(first),
+        "reach a pinned lookout and award it once across players");
+    if (!first) check(s.energy < 100, "a repeat visit does not grant a second refill");
+    g.step(1, { Brake, Brake });
+    check(!happened(g, RangeEvent::Wonder) && g.dust == dust + (first ? 12 : 0),
+        "remaining beside a wonder never repeats its reward");
+}
+
+void wonders()
+{
+    // Travel through neighbouring regions, including the wrapped east edge.
+    // Remove random pickups and hunters to isolate the shared reward.
+    Evercoil g(2);
+    g.sparks.clear();
+    g.hunters.clear();
+    check(!g.wonders, "a new world has no discoveries");
+    visitLookout(g, 1, 0, true);
+    visitLookout(g, 0, 0, false);
+    for (int region : { 7, 3, 1, 9, 10, 5, 2, 6, 8, 4, 11 })
+        visitLookout(g, 0, region, true);
+    unsigned all = (1u << RegionCount) - 1;
+    check(g.visited == all && g.wonders == all && g.dust == 12 * RegionCount,
+        "both pilots share all twelve discoveries");
+
+    Journal tmp;
+    check(g.save(tmp.dir), "save a completed collection");
+    auto solo = Evercoil::load(tmp.dir);
+    check(solo && solo->wonders == all && solo->dust == g.dust && solo->save(tmp.dir),
+        "a solo session retains the shared collection");
+    auto duo = Evercoil::load(tmp.dir, 2);
+    check(duo && duo->wonders == all && duo->snakes[1].p == g.snakes[1].p,
+        "restore discoveries and the other pilot together");
+    duo->step(.1f, { Brake, Brake });
+    check(!happened(*duo, RangeEvent::Wonder), "loading beside a discovered wonder cannot earn it again");
+}
+
+void updraft()
+{
+    RangeKeys glide;
+    glide.soar = true;
+    Evercoil g;
+    g.hunters.clear();
+    g.step(1, { glide });
+    g.step(1, { glide });
+    check(g.snakes[0].lift == CruiseHeight, "ordinary flight uses the cruise ceiling");
+    g.mark(0, lookoutAt(0));
+    RangeKeys follow;
+    follow.guide = true;
+    for (int i = 0; !g.snakes[0].arrived && i < 60; ++i) g.step(1, { follow });
+    g.step(1, { follow });
+    check(g.wonders == 1 && g.snakes[0].arrived && std::abs(g.snakes[0].yaw) < .01f,
+        "guidance settles facing the wonder");
+    g.step(1, { glide });
+    check(happened(g, RangeEvent::Updraft) && g.snakes[0].lift > CruiseHeight, "launch at the pad");
+    g.step(1, { glide });
+    check(!happened(g, RangeEvent::Updraft) && g.snakes[0].lift == SummitHeight, "hold to soar");
+    Journal tmp;
+    check(g.save(tmp.dir), "save above the clouds");
+    auto loaded = Evercoil::load(tmp.dir);
+    check(loaded && loaded->snakes[0].lift == SummitHeight, "restore high flight");
+    loaded->step(.1f, { Brake });
+    check(loaded->snakes[0].lift > CruiseHeight && loaded->snakes[0].lift < SummitHeight,
+        "no sudden drop from high flight");
+    for (int i = 0; i < 5; ++i) loaded->step(1, { Brake });
+    check(loaded->snakes[0].lift == 0, "land after a launch");
+    loaded->snakes[0].lift = SummitHeight + 1;
+    check(!loaded->save(tmp.dir), "reject excessive altitude");
+}
+
 void resume()
 {
     Journal tmp;
@@ -305,7 +406,8 @@ void migration()
             && legacy->snakes[0].target.kind == RangeGoal::Town && legacy->sparks[0].respawn == 6.25f
             && legacy->hunters[2].respawn == 14,
         "read version one");
-    check(!legacy->buildings && !legacy->songs() && !legacy->chorus && legacy->snakes[0].spirit == -1,
+    check(!legacy->wonders && !legacy->buildings && !legacy->songs() && !legacy->chorus
+            && legacy->snakes[0].spirit == -1,
         "migration starts unbonded");
     check(legacy->build(1) && legacy->save(tmp.dir), "upgrade the old checkpoint");
     std::ifstream backup(tmp.dir / "evercoil-v1.txt");
@@ -316,8 +418,33 @@ void migration()
     int version;
     in >> magic >> version;
     auto loaded = Evercoil::load(tmp.dir);
-    check(magic == "EVERCOIL" && version == 2 && loaded && loaded->built(1) && loaded->dust == 32,
-        "version two preserves the new orchard");
+    check(magic == "EVERCOIL" && version == 3 && loaded && loaded->built(1) && loaded->dust == 32,
+        "version three preserves the new orchard");
+
+    // Version two adds the project, song and pilot records after the timers.
+    Journal v2;
+    const std::string wildsong = "EVERCOIL 2 " + oldWorld
+        + "2 1\n1975 0 0 0 0 0 0 0 0 0 0 0\n0 2.25 0\n";
+    v2.write(wildsong);
+    auto previous = Evercoil::load(v2.dir);
+    check(previous && !previous->wonders && previous->built(1) && previous->chorus == 1
+            && previous->best[0] == 1975 && previous->snakes[0].spirit == 0
+            && previous->snakes[0].recharge == 2.25f && previous->dust == 42,
+        "read Wildsong without interpreting older fields as discoveries");
+    check(!fs::exists(v2.dir / "evercoil-v2.txt"), "loading alone leaves version two untouched");
+    previous->wonders = 1;
+    check(previous->save(v2.dir), "upgrade version two on the next save");
+    std::ifstream archived(v2.dir / "evercoil-v2.txt");
+    std::string saved((std::istreambuf_iterator<char>(archived)), std::istreambuf_iterator<char>());
+    check(saved == wildsong, "preserve version two byte for byte");
+    auto upgraded = Evercoil::load(v2.dir);
+    check(upgraded && upgraded->wonders == 1 && upgraded->best == previous->best
+            && upgraded->snakes[0].spirit == 0 && upgraded->built(1),
+        "round-trip a partial collection with legacy progress");
+    upgraded->wonders = 2;
+    check(!upgraded->save(v2.dir), "refuse to save a discovery in an unvisited region");
+    auto intact = Evercoil::load(v2.dir);
+    check(intact && intact->wonders == 1, "invalid discoveries cannot overwrite the checkpoint");
 
     // Keep the migrated save as a control. Change one field at a time
     // so a failure belongs to the specific validation rule under test.
@@ -332,9 +459,17 @@ void migration()
     std::getline(profile, records);
     std::getline(profile, pilot);
     check(!projects.empty() && !records.empty() && !pilot.empty(), "full journal extension");
+    auto complete = prefix + projects + "\n" + records + "\n" + pilot + "\n";
+    tmp.write(complete + "1\n");
+    auto control = Evercoil::load(tmp.dir);
+    check(control && control->wonders == 1, "control with a valid visited wonder");
+    for (const auto* invalid : { "", "2", "4096", "-1", "unknown", "1 0", "1junk", "4294967296" }) {
+        tmp.write(complete + invalid + "\n");
+        check(!Evercoil::load(tmp.dir), "reject missing, malformed, out-of-range or unvisited discoveries");
+    }
     auto reject = [&](const std::string& projectData, const std::string& times, const std::string& player,
                       const char* message) {
-        tmp.write(prefix + projectData + "\n" + times + "\n" + player + "\n");
+        tmp.write(prefix + projectData + "\n" + times + "\n" + player + "\n0\n");
         check(!Evercoil::load(tmp.dir), message);
     };
     reject(projects, records, "", "truncated pilot data");
@@ -358,6 +493,8 @@ int main()
         duo();
         gifts();
         haven();
+        wonders();
+        updraft();
         resume();
         migration();
     } catch (const std::exception& e) {

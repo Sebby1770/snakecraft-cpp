@@ -2,6 +2,16 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [12.0.0] - 2026-12-24
+
+### Lumina
+
+- Explore twelve animated wonders, unlock postcards and earn rainbow flight trails. Ride a lookout updraft to 116 metres above the terrain.
+- Fly with articulated feathers, layered scales, a sprout crest, a forked tongue and a trailing scarf. The landscape has new forests, flower beds, shoreline foam, mountains and floating gardens.
+- Follow moving shadows and changing skies across Evercoil. The split-screen renderer skips pixels outside each view while retaining shadow coverage.
+- Browse the Wonder Album with O. Press H in solo play for four camera positions, lighting controls and film effects. Press U to hide the display during play.
+- Load worlds from versions 10 and 11. The first upgrade preserves the previous journal and stores discoveries for both pilots.
+
 ## [11.0.0] - 2026-12-23
 
 ### Wildsong
