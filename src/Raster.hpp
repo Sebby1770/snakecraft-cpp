@@ -24,7 +24,11 @@ public:
     void begin(Vec3 from, Vec3 look, float fov, float night, float sunfall);
     void beginCosmos(Vec3 from, Vec3 look, float fov, int world, float time);
     void beginSky(Vec3 from, Vec3 look, float fov, float night, float sunfall, float time);
-    void beginRange(Vec3 from, Vec3 look, float fov, float night, float sunfall, float time);
+    // Match split views to the centre crop used by finish(1) and finish(2).
+    void beginRange(Vec3 from, Vec3 look, float fov, float night, float sunfall, float time, bool split = false);
+    // Per-frame Evercoil photo looks. 0 natural, 1 golden, 2 moonlit, 3 monochrome.
+    void grade(int style) { grade_ = std::clamp(style, 0, 3); }
+    bool isRange() const { return range_; }
     void beginOcean(Vec3 from, Vec3 look, float fov, int zone, float time);
     void aurora(float seconds);
     void finish(int half = 0); // 1 and 2 crop the centre into left and right split views
@@ -56,10 +60,13 @@ private:
         bool star;
     };
     void setup(Vec3 from, Vec3 look, float fov);
+    void atmosphere(Vec3 from, Vec3 look, float fov, float night, float sunfall, float time, bool range, bool split);
+    int margin() const { return split_ ? Width / 4 - 32 : 0; }
     Vec3 camera(Vec3 p) const;
     Vec3 screen(Vec3 p) const;
     Vec3 lightSurface(Color base, Vec3 normal, Vec3 center, float emission, float depth, bool polished) const;
-    void shaded(Vec3 a, Vec3 b, Vec3 c, Vec3 ca, Vec3 cb, Vec3 cc);
+    void shaded(Vec3 a, Vec3 b, Vec3 c, Vec3 ca, Vec3 cb, Vec3 cc, Uint32 receiver);
+    Uint32 receiver(Vec3 normal, float emission, bool polished = false) const;
     void polygon(Vec3 a, Vec3 b, Vec3 c, Color color, int opacity = 255);
     void triangle(Vec3 a, Vec3 b, Vec3 c, Color color, int opacity);
     void resolve(bool split);
@@ -76,7 +83,21 @@ private:
     Texture frame_;
     float focus_ = 0;
     float scale_ = 1;
-    bool sky_ = false, cosmos_ = false, range_ = false;
+    bool sky_ = false, cosmos_ = false, range_ = false, split_ = false;
+    int grade_ = 0;
+    // Orthographic depth maps for the path and the surrounding landscape.
+    static constexpr int MapSize = 384;
+    struct SunMap {
+        float scale = 1, x = 0, z = 0;
+        std::vector<float> height;
+        void reset(Vec3 origin, float density);
+        void cast(Vec3 a, Vec3 b, Vec3 c);
+        float sample(Vec3 p) const;
+    };
+    SunMap close_, distant_;
+    Vec3 slope_;
+    float skyTime_ = 0;
+    void castShadow(Vec3 a, Vec3 b, Vec3 c);
     int starfieldWorld_ = -1;
     std::vector<Uint32> stars_;
     int ocean_ = -1;

@@ -2,20 +2,19 @@
 #include "RangeGuide.hpp"
 #include "RangeLand.hpp"
 #include <bit>
-#include <chrono>
 
 namespace snakecraft::wild {
 namespace {
-    using enum Align;
-    constexpr Color Rose = 0xff92c6;
-    constexpr SDL_Rect Skyline { 1045, 32, 344, 54 };
-    std::string num(int i)
-    {
-        return std::to_string(i);
-    }
-    constexpr const char* upgrades[] { "Heartwood", "Windrider", "Echo" };
-    constexpr const char* effects[] { "Grow two more hearts", "Fly and sprint faster with less energy",
-        "Pulse farther and recharge faster" };
+using enum Align;
+constexpr Color Rose = 0xff92c6;
+constexpr SDL_Rect Skyline { 1045, 32, 344, 54 };
+std::string num(int i)
+{
+    return std::to_string(i);
+}
+constexpr const char* upgrades[] { "Heartwood", "Windrider", "Echo" };
+constexpr const char* effects[] { "Grow two more hearts", "Fly and sprint faster with less energy",
+    "Pulse farther and recharge faster" };
 }
 
 void Expedition::rangeSave(bool manual)
@@ -38,6 +37,7 @@ void Expedition::rangeAction(Action action)
     case Action::RangeDuo:
     case Action::RangeBegin:
         g.setPlayers(action == Action::RangeDuo ? 2 : 1);
+        showRangeHud_ = true;
         for (int i = 0; i < g.players; ++i)
             rangeYaw_[i] = g.snakes[i].yaw;
         chartPlayer_ = 0;
@@ -84,7 +84,8 @@ void Expedition::rangeAction(Action action)
             notify("Photo mode is available in solo play");
             break;
         }
-        lens_ = { rangeYaw_[0], .45f, 10.f };
+        hour_ = film_ = 0;
+        frameShot(0);
         guides_ = true;
         menu(Page::RangePhoto);
         break;
@@ -132,6 +133,10 @@ bool Expedition::rangePointer(const SDL_Event& e)
     }
     if (e.type != SDL_MOUSEBUTTONDOWN) return false;
     SDL_Point p { e.button.x, e.button.y };
+    if (page_ == Page::RangePhoto || page_ == Page::RangeWonders) {
+        if (guides_ && e.button.button == SDL_BUTTON_LEFT) studioClick(p);
+        return true;
+    }
     if (page_ == Page::RangeMap) {
         chartPick(p, e.button.button == SDL_BUTTON_RIGHT);
         return true;
@@ -162,6 +167,18 @@ bool Expedition::rangePointer(const SDL_Event& e)
 void Expedition::rangeInput(SDL_Keycode k, bool down)
 {
     auto& g = range_;
+    if (page_ == Page::RangePhoto || page_ == Page::RangeWonders) {
+        if (down) studioKey(k);
+        return;
+    }
+    if (down && k == SDLK_o
+        && (page_ == Page::RangePlay || page_ == Page::RangeTitle || page_ == Page::RangeMap
+            || page_ == Page::RangePause))
+        return openWonders();
+    if (page_ == Page::RangePlay && down && k == SDLK_u) {
+        showRangeHud_ = !showRangeHud_;
+        return;
+    }
     if (page_ == Page::RangeConcert) {
         if (down) concertKey(k);
         return;
@@ -265,26 +282,6 @@ void Expedition::rangeInput(SDL_Keycode k, bool down)
         sound_->play(Cue::Select);
         return;
     }
-    if (page_ == Page::RangePhoto) {
-        if (k == SDLK_h || k == SDLK_ESCAPE) return menu(Page::RangePlay);
-        if (k == SDLK_TAB)
-            guides_ = !guides_;
-        else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
-            std::error_code ec;
-            std::filesystem::create_directories(pictures_, ec);
-            auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::system_clock::now().time_since_epoch())
-                             .count();
-            auto path = pictures_ / ("Evercoil-" + std::to_string(stamp) + ".png");
-            bool ok = !ec && c_.savePhoto(path, [&] {
-                island_.rangeScene(g, motion_ ? time_ : 0, wearing_, 0, rangeYaw_[0], 1, &lens_);
-            });
-            sound_->play(ok ? Cue::Photo : Cue::Error);
-            notify(ok ? "Photo saved" : "Could not save photo");
-        } else
-            adjustLens(k);
-        return;
-    }
     if (page_ == Page::RangeTitle) {
         if (k == SDLK_l) return rangeAction(Action::RangeLegacy);
         if (k == SDLK_2) return rangeAction(Action::RangeDuo);
@@ -311,7 +308,9 @@ void Expedition::rangeInput(SDL_Keycode k, bool down)
 void Expedition::rangeAdvance(float dt)
 {
     if (page_ == Page::RangeConcert) return concertStep(dt);
-    if (page_ == Page::RangeTitle || page_ == Page::RangeSongs || page_ == Page::RangeHaven) time_ += dt;
+    if (page_ == Page::RangeTitle || page_ == Page::RangeSongs || page_ == Page::RangeHaven
+        || page_ == Page::RangeWonders)
+        time_ += dt;
     if (page_ != Page::RangePlay) return;
     time_ += dt;
     auto& g = range_;
@@ -337,6 +336,14 @@ void Expedition::rangeAdvance(float dt)
         auto [type, player, region, nest] = notice;
         std::string who = g.players == 1 ? "" : player ? "P2   " : "P1   ";
         switch (type) {
+        case RangeEvent::Updraft: sound_->play(Cue::Launch); break;
+        case RangeEvent::Wonder:
+            notify(std::popcount(g.wonders) == RegionCount
+                    ? "All 12 wonders!    Rainbow trails unlocked"
+                    : who + WonderNames[region] + "    +12 dust     O   Open album");
+            sound_->play(Cue::Perfect);
+            save = true;
+            break;
         case RangeEvent::Dash: sound_->play(Cue::Dash); break;
         case RangeEvent::Gate:
             sound_->play(nest % 4 == 1 ? Cue::LowBell
@@ -408,7 +415,7 @@ void Expedition::rangeTitle()
         c_.sparkle(cx + sign * 149, y + 274, 8, Ivory);
         c_.sparkle(cx + sign * 219, y + 274, 4, Gold);
     }
-    c_.text("W I L D S O N G", cx, y + 273, 43, Gold, Center, 275, 3);
+    c_.text("L U M I N A", cx, y + 273, 49, Gold, Center, 275, 3);
     auto label = range_.won ? "Explore the restored world" : rangeSaved_ ? "Continue journey" : "Enter world";
     button(Action::RangeBegin, { 77, 375, 464, 72 }, label, Sprite::Head, "Solo");
     button(Action::RangeDuo, { 77, 461, 464, 63 }, "Play together", Sprite::Shield, "Split screen");
@@ -428,19 +435,32 @@ void Expedition::rangeTitle()
     c_.text("Arrows    Browse       Enter    Select       Q    Quit", cx, 766, 24, Ivory, Center, 461, 2);
 
     glass(Skyline, 218);
-    c_.text(CityNames[panorama_], Skyline.x + Skyline.w / 2, Skyline.y + 25, 30, Ivory, Center, 225);
+    c_.text(WonderNames[panorama_], Skyline.x + Skyline.w / 2, Skyline.y + 25, 30, Ivory, Center, 225);
     for (int side : { -1, 1 }) {
         int x = Skyline.x + Skyline.w / 2 + side * 141;
         for (int v = -8; v <= 8; ++v)
             c_.fill({ x + side * (4 - std::abs(v)), Skyline.y + 27 + v, 5, 1 }, Gold);
     }
-    button(Action::Songs, { 705, 681, 322, 66 }, "Sky trails", Sprite::Note, "J");
-    button(Action::HavenMenu, { 1041, 681, 316, 66 }, "Haven", Sprite::Wood, "C");
+    auto shortcut = [&](int x, Sprite icon, Action a, const char* name, const char* key) {
+        SDL_Rect box { x, 685, 252, 60 };
+        bool active = focus_ == int(buttons_.size());
+        buttons_.push_back({ box, a });
+        c_.facet({ x, 690, 252, 60 }, Ink, Ink, 13, 138);
+        c_.facet(box, active ? Ivory : 0x97c6e4, active ? 0xd37a39 : 0x346193, 13);
+        c_.facet(inset(box, 2), active ? 0xfff398 : 0x1c4065, active ? 0xffb335 : 0x081831, 11);
+        icons_.icon(icon, x + 33, 715, 31);
+        c_.text(name, x + 58, 713, 31, active ? Ink : Ivory, Left, 137);
+        c_.facet({ x + 197, 696, 37, 38 }, active ? 0xffc456 : 0x345880, active ? 0xff9c26 : 0x153452, 7);
+        c_.text(key, x + 215, 714, 26, active ? Ink : Aqua, Center);
+    };
+    shortcut(587, Sprite::Star, Action::Wonders, "Wonders", "O");
+    shortcut(856, Sprite::Note, Action::Songs, "Sky trails", "J");
+    shortcut(1125, Sprite::Wood, Action::HavenMenu, "Haven", "C");
     std::string progress = rangeSaved_ ? num(range_.cubs()) + " cubs       " + num(range_.songs())
             + " bonds       " + num(std::popcount(range_.buildings)) + " buildings"
-                                       : "Outfly the guardians. Give the lost cubs a home.";
-    glass({ 740, 756, 584, 39 }, 191);
-    c_.text(progress, 1032, 774, 26, Ivory, Center, 552, 1);
+                                       : "Find the twelve wonders. Bring the lost cubs home.";
+    glass({ 690, 756, 584, 39 }, 191);
+    c_.text(progress, 982, 774, 26, Ivory, Center, 552, 1);
 }
 
 void Expedition::rangeHud(int i)
@@ -489,9 +509,14 @@ void Expedition::rangeHud(int i)
         line(0, -12, -10, 1);
         line(0, -12, 10, 1);
     };
+    bool wonder
+        = s.target.kind == RangeGoal::Pin && rangeDistance(s.target.p, lookoutAt(s.target.region)) < 10;
     c_.circle(bx + 38, 57, 23, Ink);
-    arrow(bx + 38, 57, bearing, Gold);
-    c_.text(metres(gap), bx + bw - 20, 42, 27, Ivory, Right, 85);
+    if (wonder && s.arrived && !boss)
+        c_.sparkle(bx + 38, 57, 16, Aqua);
+    else
+        arrow(bx + 38, 57, bearing, Gold);
+    c_.text(wonder && s.arrived && !boss ? "Here" : metres(gap), bx + bw - 20, 42, 27, Ivory, Right, 85);
     if (boss) {
         c_.text("Thornwing    " + num(g.bossHp) + " / 6", bx + 75, 42, 30, Coral, Left, bw - 173);
         auto tip = g.bossTimer < 1.1f ? "Shockwave!    Fly or pulse"
@@ -505,8 +530,10 @@ void Expedition::rangeHud(int i)
             bw - 89);
     } else {
         c_.text(destination(s.target), bx + 75, 42, 31, Gold, Left, bw - 173);
-        c_.text(num(g.cubs()) + "/36 cubs     " + num(std::popcount(g.beacons)) + "/12 beacons", bx + 75, 73,
-            24, Ivory, Left, bw - 92);
+        std::string progress = wonder
+            ? num(std::popcount(g.wonders)) + "/12 wonders     O   Album"
+            : num(g.cubs()) + "/36 cubs     " + num(std::popcount(g.beacons)) + "/12 beacons";
+        c_.text(progress, bx + 75, 73, 24, Ivory, Left, bw - 92);
     }
     if (!split) {
         int x = ScreenW - 126, y = 122;
@@ -529,6 +556,7 @@ void Expedition::rangeHud(int i)
         };
         for (int j = 0; j < RegionCount; ++j) {
             dotOnMap(cityAt(j), Lime, 5);
+            dotOnMap(lookoutAt(j), g.wonders & (1u << j) ? Aqua : Gold, 4);
             dotOnMap(beaconAt(j), g.beacons & (1u << j) ? Lime : 0xca8fff, 4);
             for (int k = 0; k < 3; ++k)
                 if (!(g.rescued[j] & (1u << k))) dotOnMap(nestAt(j, k), Ivory, 4);
@@ -545,25 +573,33 @@ void Expedition::rangeHud(int i)
         glass({ x - 90, y + 98, 180, 36 }, 202);
         c_.text("G    World map", x, y + 115, 24, Ivory, Center, 150);
     }
-    int bottom = split ? 700 : 689;
-    std::string speed = s.lift > 1 ? "Flying" : landWater(s.p.x, s.p.z) ? "Swimming" : "Ground";
-    glass({ left + 18, bottom - 32, 160, 63 }, 205);
-    c_.text(speed, left + 98, bottom - 14, 24, tint, Center);
-    c_.text(num(int(std::round(s.speed))) + " m/s", left + 98, bottom + 11, 26, Ivory, Center);
-    glass({ left + w - 178, bottom - 32, 160, 63 }, 205);
-    c_.text(i ? ",   Pulse" : "X   Pulse", left + w - 98, bottom - 14, 24, tint, Center);
-    c_.text(s.cooldown ? num(int(std::ceil(s.cooldown))) + " s" : "Ready", left + w - 98, bottom + 11, 26,
-        s.cooldown ? Mist : Gold, Center);
-
-    glass({ left + 18, bottom - 90, 160, 49 }, 205);
-    c_.text(s.dash       ? "Dashing"
-            : s.recharge ? "Dash    " + num(int(std::ceil(s.recharge))) + " s"
-                         : "Shift    Dash",
-        left + 98, bottom - 66, 25,
-        s.dash           ? Gold
-            : s.recharge ? Mist
-                         : tint,
-        Center, 140);
+    // Collapse the control reference once the journey starts. Keep the
+    // middle of the image clear for the snake, landmarks and low flight.
+    int bottom = g.started ? 757 : 686;
+    int card = split ? 157 : 208;
+    glass({ left + 18, bottom - 34, card, 68 }, 218);
+    auto speed = s.lift > CruiseHeight ? "Altitude   " + num(int(s.lift)) + " m"
+        : s.lift > 1                   ? "Flying"
+        : landWater(s.p.x, s.p.z)      ? "Swimming"
+                                       : "Ground";
+    c_.text(speed, left + 18 + card / 2, bottom - 14, 24, tint, Center, card - 20);
+    c_.text(num(int(std::round(s.speed))) + " m/s", left + 18 + card / 2, bottom + 11, 27, Ivory, Center);
+    int powers = split ? 208 : 276;
+    int edge = left + w - 18 - powers;
+    glass({ edge, bottom - 34, powers, 68 }, 218);
+    for (int slot = 0; slot < 2; ++slot) {
+        int center = edge + (2 * slot + 1) * powers / 4;
+        float cooldown = slot ? s.cooldown : s.recharge;
+        float total = slot ? g.pulseTime() * (s.aspect(3) ? .5f : 1.f) : (g.built(2) ? 3.f : 4.f);
+        const char* label = slot ? (i ? ",   Pulse" : "X   Pulse") : "Shift   Dash";
+        c_.text(label, center, bottom - 15, 24, tint, Center, powers / 2 - 14);
+        auto state = !slot && s.dash ? "Dashing" : cooldown ? num(int(std::ceil(cooldown))) + " s" : "Ready";
+        c_.text(state, center, bottom + 8, 23, cooldown ? Mist : Gold, Center);
+        int width = powers / 2 - 30;
+        c_.fill({ center - width / 2, bottom + 24, width, 3 }, Ink);
+        c_.fill({ center - width / 2, bottom + 24, int(width * (1 - clamp01(cooldown / total))), 3 },
+            cooldown ? tint : Gold);
+    }
     std::string hint;
     if (s.down)
         hint = "Recovering    " + num(int(std::ceil(s.down))) + " s";
@@ -572,6 +608,10 @@ void Expedition::rangeHud(int i)
     else if (s.target.kind == RangeGoal::Song)
         hint = rangeKeys_[i].guide ? (s.target.index ? "Chase the gold time!" : "Flying to the first gate")
                                    : (i ? "Hold . for flight assist" : "Hold E for flight assist");
+    else if (rangeDistance(s.p, lookoutAt(g.region(i))) <= 17)
+        hint = i ? "Hold /   Ride the updraft" : "Hold Space   Ride the updraft";
+    else if (s.lift > CruiseHeight)
+        hint = i ? "Release / to descend" : "Release Space to descend";
     else if (rangeDistance(s.p, Haven) < 70)
         hint = "C    Build Haven";
     else if (town >= 0)
@@ -583,9 +623,20 @@ void Expedition::rangeHud(int i)
     else if (s.target.kind == RangeGoal::Pin && rangeDistance(s.target.p, relicAt(s.target.region)) < 10)
         hint = "Fly through the ring";
     if (!hint.empty()) {
-        int half = split ? 172 : 224;
-        glass({ mid - half, bottom - 25, 2 * half, 50 }, 213);
-        c_.text(hint, mid, bottom - 1, 27, Gold, Center, 2 * half - 21);
+        int half = split ? 130 : 224;
+        int center = split ? mid - 25 : mid;
+        glass({ center - half, bottom - 25, 2 * half, 50 }, 213);
+        c_.text(hint, center, bottom - 1, 27, Gold, Center, 2 * half - 21);
+    }
+    if (g.started) {
+        if (!split && hint.empty()) {
+            glass({ 494, 733, 452, 49 }, 187);
+            hotkey(515, 756, "O", "Wonders");
+            hotkey(672, 756, "H", "Photo");
+            hotkey(805, 756, "I", "Help");
+        }
+        c_.clip(nullptr);
+        return;
     }
     glass({ left + 18, 742, w - 36, 51 }, 205);
     if (split) {
@@ -599,8 +650,8 @@ void Expedition::rangeHud(int i)
         hotkey(366, 766, "Space", "Fly");
         hotkey(537, 766, "Tab", "Target");
         hotkey(702, 766, "T", "City");
-        hotkey(838, 766, "J", "Sky trails");
-        hotkey(1031, 766, "C", "Haven");
+        hotkey(838, 766, "O", "Wonders");
+        hotkey(1031, 766, "H", "Photo");
         hotkey(1182, 766, "I", "Help");
         hotkey(1290, 766, "Esc", "Pause");
     }
@@ -633,7 +684,9 @@ void Expedition::rangeDialog()
             c_.text(controls[j][2], 1106, y, 30, Rose, Center);
         }
         c_.text("G   Map     J   Sky trails     C   Haven     Shift   Dash     F5   Save     H   Photo", 720,
-            617, 29, Gold, Center);
+            600, 27, Gold, Center);
+        c_.text("O   Wonder album     U   Hide display     [  ]   Change title scene", 720, 635, 27, Aqua,
+            Center);
         button(Action::RangeBack, { 544, 663, 352, 59 }, "Back", Sprite::Head, "Esc");
     } else if (page_ == Page::RangePause) {
         glass({ 446, 107, 548, 596 }, 244);
@@ -686,35 +739,31 @@ void Expedition::rangeRender()
         rangeChart();
     else if (page_ == Page::RangeTitle)
         rangeTitle();
-    else if (page_ == Page::RangePhoto) {
-        island_.rangeScene(range_, t, wearing_, 0, rangeYaw_[0], 1, &lens_);
-        if (guides_) {
-            glass({ 136, 725, 1168, 60 }, 220);
-            c_.text("Drag   Orbit      Scroll   Zoom      Enter   Save photo      Tab   Hide controls      H "
-                    "  Return",
-                720, 754, 29, Ivory, Center, 1120);
-        }
-    } else {
+    else if (page_ == Page::RangePhoto || page_ == Page::RangeWonders)
+        studioRender();
+    else {
         if (page_ == Page::RangeGuide && guideFrom_ == Page::RangeTitle)
             island_.rangeCover(range_, t, wearing_, panorama_);
         else {
             for (int i = 0; i < range_.players; ++i) {
                 island_.rangeScene(range_, t, wearing_, i, rangeYaw_[i] + rangeLook_, zooms[zoom_]);
-                if (page_ == Page::RangePlay) rangeHud(i);
+                if (page_ == Page::RangePlay && showRangeHud_) rangeHud(i);
             }
             if (range_.players == 2) c_.fill({ 718, 0, 4, ScreenH }, Ink);
         }
         if (page_ != Page::RangePlay) rangeDialog();
     }
+    if (page_ == Page::RangePlay && !showRangeHud_ && !rangeCorrupt_ && !rangeError_) return;
     std::string banner = rangeCorrupt_ ? "Unreadable world save. Progress will stay in memory."
         : rangeError_                  ? "Could not save this journey."
         : clock_ < until_              ? notice_
                                        : "";
     if (!banner.empty()) {
-        int y = page_ == Page::RangePlay                               ? 609
-            : page_ == Page::RangeTitle                                ? 579
-            : (page_ == Page::RangeHaven || page_ == Page::RangeSongs) ? 539
-                                                                       : 57;
+        int y = page_ == Page::RangePlay                                 ? 141
+            : page_ == Page::RangeTitle                                  ? 579
+            : (page_ == Page::RangeWonders || page_ == Page::RangePhoto) ? 131
+            : (page_ == Page::RangeHaven || page_ == Page::RangeSongs)   ? 539
+                                                                         : 57;
         glass({ 410, y - 24, 620, 48 }, 237);
         c_.text(banner, 720, y, 28, rangeError_ || rangeCorrupt_ ? Coral : Gold, Center, 598);
     }

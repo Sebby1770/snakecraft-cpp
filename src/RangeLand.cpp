@@ -7,7 +7,7 @@ struct Palette {
     Dye meadow, pasture, shore, shallows, deep, road;
 };
 constexpr Palette terrain[] {
-    { 0x56b858, 0xa6da50, 0xffda8e, 0x40e8d9, 0x1385ca, 0xefb663 },
+    { 0x15966d, 0xadda48, 0xffda8e, 0x22dac8, 0x085db3, 0xcd7949 },
     { 0xd78b33, 0xffcb49, 0xffff9e, 0x5ac2be, 0x116792, 0xefa34b },
     { 0x83bce9, 0xddeffa, 0xd8ffff, 0x58eeff, 0x325bd9, 0xa381b9 },
     { 0x1963ac, 0x309db1, 0xdc9dc5, 0x54fff7, 0x3a45c3, 0x9589d2 },
@@ -70,9 +70,21 @@ Dye paint(int biome, float bed, float tone, float path)
     if (bed < 0) return stain(b.shallows, b.deep, smooth(-.25f, 5.f, -bed));
     Dye hue = stain(b.meadow, b.pasture, tone);
     hue = stain(b.shore, hue, smooth(.55f, 2.8f, bed));
-    hue = stain(hue, biome == 6 ? 0xb95837 : 0x574d83, smooth(41, 71, bed));
-    hue = stain(hue, biome == 4 || biome == 6 ? 0xffb149 : 0xd6eeff, smooth(74, 90, bed));
-    return stain(stain(b.road, 0xffefaf, tone * .32f), hue, smooth(2.8f, 4.1f, path));
+    // Variegated scree, then irregular snowfields following the folds
+    // of each peak. Keep the warm rock of the volcanic and desert ranges.
+    if (bed > 30) {
+        bool hot = biome == 4 || biome == 6;
+        auto rock = hot ? stain(0x612e57, 0xde6435, tone) : stain(0x252c58, 0x8776ae, tone);
+        float height = bed + (tone - .5f) * 28;
+        hue = stain(hue, rock, smooth(35, 55, height));
+        hue = stain(hue, hot ? 0xffb149 : 0xd6eeff, smooth(68, 77, height));
+    }
+    if (path >= 4.1f) return hue;
+    auto dust = stain(b.road, 0xffe6ac, .07f + tone * .36f);
+    float tracks = 1 - smooth(.06f, .66f, std::abs(path - 1.64f));
+    dust = stain(dust, 0xffe8b5, .22f * tracks);
+    dust = stain(dust, 0x8e413a, .41f * smooth(2.53f, 3.48f, path));
+    return stain(dust, hue, smooth(3.12f, 4.1f, path));
 }
 } // namespace
 
@@ -117,10 +129,15 @@ RangeSample sampleLand(float x, float z)
         nest = std::min(nest, rangeDistance(p, nestAt(biome, k)));
     float tree = rangeDistance(p, HeartTree) - 100;
     float haven = rangeDistance(p, Haven) - 78;
+    // Only suppress trees here. The landmark foundations follow the
+    // existing surface and never change a saved character's elevation.
+    auto view = p - wonderAt(biome);
+    bool landmark = std::abs(view.x) < 49 && view.z >= -46 && view.z <= 158
+        && std::abs(view.x) < std::clamp(58 - view.z * .3f, 22.f, 49.f);
     float open = std::min({ plaza, nest - 12, tree, haven });
     float flat = smooth(0, 106, std::min({ plaza, tree, haven })) * smooth(12, 130, nest);
     bed = blend(12, bed, flat);
-    float tone = .53f + .33f * hills + .21f * detail + .15f * speckle;
+    float tone = .52f + .37f * hills + .35f * detail + .22f * speckle;
     auto dye = paint(biome, bed, tone, path);
     // Neighbour palette blending removes square colour steps along borders.
     if (ax > 520 || az > 520) {
@@ -130,6 +147,6 @@ RangeSample sampleLand(float x, float z)
         auto color = [&](int m, int n) { return paint(RegionGrid[m + n * 4], bed, tone, path); };
         dye = stain(stain(dye, color(a, j), sx), stain(color(i, b), color(a, b), sx), sz);
     }
-    return { bed, dye, biome, path < 4.1f, open < 1 };
+    return { bed, dye, biome, path < 4.1f, open < 1 || landmark };
 }
 } // namespace snakecraft::wild

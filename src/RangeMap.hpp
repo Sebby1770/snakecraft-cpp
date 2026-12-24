@@ -51,6 +51,17 @@ inline constexpr Vec3 cityAt(int region)
         if (RegionGrid[i] == region) return { (i % 4 + .5f) * RegionSize, 0, (i / 4 + .5f) * RegionSize };
     return { };
 }
+inline constexpr std::array<const char*, RegionCount> WonderNames { "Skybell Falls", "Amber Spiral",
+    "Rime Cathedral", "Pearl Tide", "Cinder Crown", "Moonwell", "Sun Gate", "Lantern Fleet",
+    "Clock Gardens", "Cloud Diver", "Storm Harps", "Wings of Dawn" };
+inline constexpr Vec3 wonderAt(int region)
+{
+    return cityAt(region) + Vec3 { 405, 0, -91 };
+}
+inline constexpr Vec3 lookoutAt(int region)
+{
+    return wonderAt(region) + Vec3 { 0, 0, 130 };
+}
 inline constexpr Vec3 nestAt(int region, int index)
 {
     constexpr Vec3 offsets[] { { 0, 0, 110 }, { 324, 0, -258 }, { -395, 0, 201 } };

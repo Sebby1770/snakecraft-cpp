@@ -103,6 +103,8 @@ void Expedition::chartPick(SDL_Point p, bool pin)
         rangeTravel(chartRegion_, RangeGoal::Town);
     else if (SDL_PointInRect(&p, &ChartRelic))
         rangeTravel(chartRegion_, RangeGoal::Pin);
+    else if (SDL_PointInRect(&p, &ChartWonders))
+        openWonders();
     else if (SDL_PointInRect(&p, &ChartBack))
         menu(Page::RangePlay);
 }
@@ -149,6 +151,9 @@ void Expedition::rangeChart()
             c_.fill({ x + j * 6 - 2, y - 6, 5, 12 }, hue);
         c_.fill({ x - 8, y - 1, 17, 8 }, hue);
         c_.fill({ x - 2, y + 2, 5, 5 }, Ink);
+        auto [wx, wy] = chartPosition(lookoutAt(i));
+        c_.circle(wx, wy, 9, Ink);
+        c_.sparkle(wx, wy, 7, g.wonders & (1u << i) ? Aqua : Gold);
         auto [bx, by] = chartPosition(beaconAt(i));
         bool done = g.beacons & (1u << i);
         c_.facet({ bx - 10, by - 12, 21, 25 }, Ink, Ink, 10);
@@ -244,6 +249,7 @@ void Expedition::rangeChart()
         true);
     control(ChartTown, "T    City");
     control(ChartRelic, relic ? "Relic found" : "R    Sky relic");
-    control(ChartBack, "G    Back to world");
+    control(ChartWonders, "O    Wonders");
+    control(ChartBack, "G    Return");
 }
 } // namespace snakecraft::wild

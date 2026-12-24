@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(SnakecraftCpp
-    VERSION 11.0.0
-    DESCRIPTION "Wildsong, an open-world 3D snake adventure"
+    VERSION 12.0.0
+    DESCRIPTION "Lumina, an open-world 3D snake adventure"
     LANGUAGES CXX
 )
 
@@ -78,6 +78,8 @@ if(SNAKECRAFT_BUILD_DESKTOP)
             src/Concert.cpp
             src/RangeTowns.cpp
             src/RangeView.cpp
+            src/Lumina.cpp
+            src/LuminaUI.cpp
             src/RangeUI.cpp
             src/RangeChart.cpp
             src/PlanetMaker.cpp

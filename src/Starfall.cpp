@@ -225,8 +225,95 @@ void headpiece(Raster& r, Vec3 head, float yaw, const Outfit& suit)
     }
 }
 
+namespace {
+// Arch the primaries up and away from the body. The wrist leads the stroke,
+// then the hand and finally the trailing edge flex under the air load.
+void flightPlumes(Raster& r, Vec3 root, float yaw, float time, Color accent)
+{
+    Vec3 f = forward(yaw);
+    Color shadow = mix(accent, 0x16357c, .74f), lagoon = mix(accent, 0x0096db, .62f);
+    Color ice = mix(accent, 0xebffff, .74f);
+    for (int side : { -1, 1 }) {
+        Vec3 out = right(yaw) * float(side);
+        auto wing = [&](float span, float height, float sweep) {
+            float angle = .23f * std::sin(4.95f * time + .96f - .38f * span - .57f * sweep);
+            return root + out * (span * std::cos(angle)) + Up * (height + span * std::sin(angle)) - f * sweep;
+        };
+        auto edge = [&](float t) {
+            return wing(.22f + 2.58f * t, .17f + .93f * t + .24f * std::sin(4.6f * t),
+                .08f - .35f * std::sin(3.85f * t));
+        };
+        Vec3 a = edge(0), b = a - f * .49f;
+        for (int j = 1; j <= 12; ++j) {
+            float t = j / 12.f;
+            Vec3 c = edge(t), d = c - f * .49f;
+            r.face(a, b, c, shadow, .47f);
+            r.face(c, b, d, lagoon, .59f);
+            float radius = .135f - t * .089f;
+            r.pole(a, c, radius + .009f, radius, 0xffb439, 7, .57f);
+            r.pole(a + Up * radius, c + Up * (radius - .009f), .041f, .04f, 0xfff5af, 5, .82f);
+            a = c;
+            b = d;
+        }
+        Vec3 end { };
+        // A convex fold down each vane catches light on both sides. Short
+        // coverts overlap the roots of the longer flight feathers.
+        for (int layer : { 0, 1 }) {
+            for (int j = 0; j <= 10; ++j) {
+                float t = j * .1f;
+                Vec3 start = edge(t) + Up * (.123f * layer);
+                float sweep = 1.53f + .79f * std::sin(3.5f * t) - .62f * t;
+                Vec3 tip = wing(.57f + 2.97f * t, .04f + .64f * t + 1.19f * t * t * t, sweep);
+                if (j == 10) end = tip;
+                if (layer) tip = start * .52f + tip * .48f + Up * .11f;
+                Vec3 across = out * (.216f - .105f * t * t) + f * (.05f + .19f * t) + Up * (.1f * t);
+                Vec3 ridge = start, left = start, right = start;
+                Color rootTone = layer ? lagoon : shadow;
+                Color core = layer ? ice : accent;
+                Color high = rootTone, low = rootTone;
+                for (int k = 1; k <= 6; ++k) {
+                    float u = k / 6.f, bend = 4 * u * (1 - u);
+                    float width = k == 6 ? 0 : std::sqrt(bend) * (1.16f - .33f * u);
+                    Vec3 spine = start + (tip - start) * u + (Up * .19f - out * .064f) * bend;
+                    Vec3 l = spine - (across + Up * .095f) * width;
+                    Vec3 h = spine + (across - Up * .066f) * width;
+                    Color lit = u > .7f ? mix(core, 0xfffcd7, 3.3f * (u - .7f)) : mix(rootTone, core, u * 1.4f);
+                    Color shade = mix(rootTone, lit, u * .82f);
+                    Color glint = mix(lit, 0xffffff, .35f);
+                    if (k > 1) {
+                        r.tintedFace(ridge, left, l, high, low, shade, .56f);
+                        r.tintedFace(ridge, right, h, high, high, lit, .65f);
+                    }
+                    if (k < 6) {
+                        r.tintedFace(ridge, l, spine, high, shade, glint, .62f);
+                        r.tintedFace(ridge, h, spine, high, lit, glint, .72f);
+                    }
+                    ridge = spine;
+                    left = l;
+                    right = h;
+                    high = glint;
+                    low = shade;
+                }
+                if (!layer && j % 3 == 1) r.sparkle(tip, ice, .25f, 145, true);
+            }
+        }
+        auto wrist = edge(.38f) + Up * .126f;
+        r.orb(wrist, { .26f, .134f, .215f }, Gold, 12, 6, .66f, yaw);
+        r.orb(wrist + Up * .082f, { .19f, .13f, .154f }, accent, 12, 6, .82f, yaw);
+        r.sparkle(wrist + Up * .22f, 0xfffdea, .34f, 190, true);
+        r.sparkle(end, ice, .59f, 177, true);
+        for (int k = 0; k < 11; ++k) {
+            float t = std::fmod(time * 1.46f + k / 11.f, 1.f);
+            Vec3 trail = end - f * (t * 3.6f) - Up * (t * .6f) + out * (.15f * std::sin(21 * t));
+            r.sparkle(trail, k % 2 ? 0xffed9a : ice, .2f, int(210 * (1 - t)), k % 4 == 0);
+        }
+    }
+}
+}
+
 void wings(Raster& r, Vec3 root, float yaw, float time, Color accent)
 {
+    if (r.isRange()) return flightPlumes(r, root, yaw, time, accent);
     Vec3 f = forward(yaw);
     for (int side : { -1, 1 }) {
         Vec3 outward = right(yaw) * float(side);

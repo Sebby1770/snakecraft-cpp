@@ -64,6 +64,7 @@ enum class Page {
     RangeConcert,
     RangeSongs,
     RangeHaven,
+    RangeWonders,
     RangeWin
 };
 
@@ -97,6 +98,7 @@ private:
         RangeShop,
         RangeBuy,
         RangePhoto,
+        Wonders,
         RangeBack,
         RangeLegacy,
         Concert,
@@ -262,6 +264,16 @@ private:
     void rangeRender();
     void rangeHud(int player);
     void rangeTitle();
+    void openWonders();
+    void studioKey(SDL_Keycode key);
+    void studioClick(SDL_Point p);
+    void studioView();
+    void studioRender();
+    void studioCapture();
+    void frameShot(int preset);
+    Page albumFrom_ = Page::RangeTitle;
+    int albumRegion_ = 0, albumPlayer_ = 0, hour_ = 0, film_ = 0, framing_ = 0;
+    bool showRangeHud_ = true;
     void concertMenu();
     void concertStep(float dt);
     void concertKey(SDL_Keycode k);

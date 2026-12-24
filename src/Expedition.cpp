@@ -146,7 +146,8 @@ void Expedition::menu(Page next)
     sound_->setSky(inSky() || skyPhoto_ || inRange() ? 0 : -1);
     sound_->setCosmos(inStars() || starPhoto_ || next == Page::Home ? 0 : -1);
     sound_->setStory(next == Page::Story || next == Page::Chapters || next == Page::Intermission);
-    sound_->setPaused(page_ != Page::RangePlay && page_ != Page::RangeTitle && page_ != Page::Play && page_ != Page::Home && page_ != Page::Chapters
+    sound_->setPaused(page_ != Page::RangePlay && page_ != Page::RangeTitle && page_ != Page::RangeWonders
+        && page_ != Page::Play && page_ != Page::Home && page_ != Page::Chapters
         && page_ != Page::Story && page_ != Page::Diving && page_ != Page::Chart && page_ != Page::Prologue
         && page_ != Page::Debrief && (!inSky() || page_ == Page::SkyPause)
         && (!inStars() || page_ == Page::StarPause));
@@ -188,6 +189,7 @@ void Expedition::activate(Action action)
     case Action::CloseJournal:
     case Action::RaceTogether:
         return wildAction(action);
+    case Action::Wonders: return openWonders();
     case Action::RangeBegin:
     case Action::RangeDuo:
     case Action::RangeGuide:
@@ -482,7 +484,9 @@ void Expedition::key(SDL_Keycode k, bool down)
     }
     if (down) {
         if (k == SDLK_q) {
-            if (inRange() && page_ != Page::RangeTitle && page_ != Page::RangeGuide) rangeSave();
+            if (inRange() && page_ != Page::RangeTitle && page_ != Page::RangeGuide
+                && !(page_ == Page::RangeWonders && albumFrom_ == Page::RangeTitle))
+                rangeSave();
             if (inSky() || skyPhoto_) saveSky();
             if (inStars() || starPhoto_) saveStars();
             active_ = false;
@@ -672,7 +676,8 @@ int Expedition::hit(SDL_Point at) const
 void Expedition::event(const SDL_Event& e)
 {
     if (e.type == SDL_QUIT) {
-        if (inRange() && page_ != Page::RangeTitle && page_ != Page::RangeGuide) rangeSave();
+        if (inRange() && page_ != Page::RangeTitle && page_ != Page::RangeGuide
+            && !(page_ == Page::RangeWonders && albumFrom_ == Page::RangeTitle)) rangeSave();
         if (inSky() || skyPhoto_) saveSky();
         if (inStars() || starPhoto_) saveStars();
         active_ = false;
