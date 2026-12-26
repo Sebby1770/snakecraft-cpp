@@ -337,6 +337,124 @@ struct Journey {
         show(Page::RangeTitle, "save and leave");
     }
 
+    void dragonwake()
+    {
+        const auto& g = app.range();
+        const auto& pilot = g.snakes[0];
+        const auto& f = app.flight();
+        auto start = pilot.p;
+        tap(SDLK_k);
+        show(Page::RangeDragons, "open Dragonwake from the title");
+        auto first = sample(470);
+        tap(SDLK_RIGHT);
+        show(Page::RangeDragons, "preview a different dragon");
+        check(sample(470) != first, "switching dragons changes the preview");
+        tap(SDLK_LEFT);
+        tap(SDLK_2);
+        tap(SDLK_RETURN);
+        show(Page::RangeDragons, "launch the two-pilot rescue");
+        check(f.kind == 0 && f.players == 2 && !f.assist && !f.done(), "launch Cindra without assistance");
+        tap(SDLK_a);
+        tap(SDLK_RIGHT);
+        check(f.pilots[0].lane == 0 && f.pilots[1].lane == 4, "both pilots steer independently");
+        tap(SDLK_d);
+        tap(SDLK_LEFT);
+        app.advance(.1);
+        float before = f.time;
+        tap(SDLK_ESCAPE);
+        app.advance(.4);
+        show(Page::RangeDragons, "pause the rescue");
+        check(before > 0 && f.time == before, "pause freezes the encounter clock");
+        tap(SDLK_ESCAPE);
+        app.advance(.1);
+        check(f.time > before, "resume the encounter");
+        before = f.time;
+        SDL_Event focus { };
+        focus.type = SDL_WINDOWEVENT;
+        focus.window.event = SDL_WINDOWEVENT_FOCUS_LOST;
+        app.event(focus);
+        app.advance(.4);
+        check(f.time == before, "focus loss pauses Dragonwake");
+        tap(SDLK_ESCAPE);
+
+        // Follow the live stars using keyboard events only. Each pilot takes
+        // one star in the incoming wave, then fires as soon as a seal can break.
+        for (int n = 0; n < 4200 && !f.done(); ++n) {
+            for (int i = 0; i < 2; ++i) {
+                const auto& p = f.pilots[i];
+                int skip = i;
+                for (const auto& item : f.drops) {
+                    if (item.type != SkyObject::Star || skip-- > 0) continue;
+                    if (item.lane < p.lane) tap(i ? SDLK_LEFT : SDLK_a);
+                    if (item.lane > p.lane) tap(i ? SDLK_RIGHT : SDLK_d);
+                    break;
+                }
+                if (p.charge && !p.reload) tap(i ? SDLK_COMMA : SDLK_x);
+            }
+            app.advance(1. / 60);
+        }
+        show(Page::RangeDragons, "show the result of the rescue");
+        check(f.won() && f.pilots[0].strikes && f.pilots[1].strikes && f.medals() == 3,
+            "both pilots break seals in a perfect rescue");
+        auto record = Evercoil::load(dir);
+        check(record && record->dragonStars[0] == 3 && record->dust == 45 && g.dust == 45,
+            "the first three-medal rescue saves its shared reward");
+        check(!g.started && !g.elapsed && pilot.p == start, "the world stays still during Dragonwake");
+        tap(SDLK_e);
+        auto equipped = Evercoil::load(dir);
+        check(g.dragonForm[0] == 0 && equipped && equipped->dragonForm[0] == 0,
+            "equip the rescued dragon and save the form");
+        tap(SDLK_ESCAPE);
+        show(Page::RangeDragons, "return to the gallery");
+        tap(SDLK_ESCAPE);
+        show(Page::RangeTitle, "return to the title");
+
+        tap(SDLK_1);
+        key(SDLK_SPACE, true);
+        app.advance(.2);
+        show(Page::RangePlay, "fly in dragon form");
+        check(g.players == 1 && pilot.lift > 0 && g.dragonForm[0] == 0, "wear the dragon in solo play");
+        auto at = pilot.p;
+        float elapsed = g.elapsed, lift = pilot.lift;
+        tap(SDLK_k);
+        key(SDLK_SPACE, false);
+        show(Page::RangeDragons, "open Dragonwake mid-flight");
+        app.advance(.4);
+        tap(SDLK_ESCAPE);
+        check(app.page() == Page::RangePlay && g.elapsed == elapsed && pilot.p == at,
+            "closing the gallery resumes the same flight");
+        app.advance(.05);
+        check(pilot.lift < lift, "the gallery does not leave the flight key held");
+
+        tap(SDLK_k);
+        tap(SDLK_1);
+        tap(SDLK_h);
+        tap(SDLK_RETURN);
+        check(f.players == 1 && f.assist && !f.done(), "start a fresh assisted solo rescue");
+        show(Page::RangeDragons, "mouse flight ready");
+        click(612, 345);
+        check(f.pilots[0].lane == 0, "perspective click at the distant left lane");
+        click(1145, 668);
+        check(f.pilots[0].lane == 4, "perspective click at the nearest right ring");
+        click(720, 390, SDL_BUTTON_RIGHT);
+        check(f.pilots[0].shield > 0, "right click activates the shield");
+        click(1300, 60);
+        click(620, 530);
+        tap(SDLK_RIGHT);
+        click(1150, 605);
+        check(app.page() == Page::RangePlay && pilot.target.kind == RangeGoal::Town
+                && pilot.target.region == Dragons[1].region,
+            "plot a course to Nival's home");
+        key(SDLK_e, true);
+        for (int n = 0; n < 6000 && !g.atRoost(1); ++n)
+            app.advance(1. / 30);
+        key(SDLK_e, false);
+        check(g.atRoost(1), "reach the dragon's home under guided flight");
+        tap(SDLK_k);
+        tap(SDLK_RETURN);
+        check(f.kind == 1 && f.pilots[0].charge == 1, "local flight starts with a free star");
+    }
+
     void skyTrails()
     {
         const auto& g = app.range();
@@ -613,6 +731,11 @@ int main(int argc, char** argv)
             auto dir = fresh("wonder-duo");
             Expedition app(window.get(), canvas, dir, 1770);
             Journey { app, renderer.get(), dir }.wonderTogether();
+        }
+        {
+            auto dir = fresh("dragonwake");
+            Expedition app(window.get(), canvas, dir, 1770);
+            Journey { app, renderer.get(), dir }.dragonwake();
         }
         {
             auto dir = fresh("trails");

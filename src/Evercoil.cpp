@@ -119,6 +119,64 @@ int Evercoil::cubs() const
     return count;
 }
 
+bool Evercoil::atRoost(int kind) const
+{
+    if (kind < 0 || kind >= DragonCount) return false;
+    for (int i = 0; i < players; ++i)
+        if (town(i) == Dragons[kind].region) return true;
+    return false;
+}
+
+bool Evercoil::inPulse(int i, Vec3 target) const
+{
+    const auto& s = snakes[i];
+    auto gap = rangeDistance(s.p, target);
+    if (gap <= pulseRange()) return true;
+    // The breath sweeps a 42 degree cone ahead of the flying dragon.
+    return dragonFlying(i) && gap <= 65
+        && dot(forward(s.yaw), rangeDelta(s.p, target)) >= gap * std::cos(21 * Pi / 180);
+}
+
+float Evercoil::dashDelay(int i) const
+{
+    float delay = built(2) ? 3.f : 4.f;
+    int spirit = snakes[i].spirit;
+    if (spirit >= 0 && (chorus & (1u << spirit))) delay -= .5f;
+    if (dragonForm[i] == 0) delay -= 1;
+    return delay;
+}
+
+float Evercoil::pulseDelay(int i) const
+{
+    return pulseTime() * (snakes[i].aspect(3) ? .5f : 1.f) * (gifted(*this, region(i), 4) ? .8f : 1.f)
+        * (dragonForm[i] == 2 ? .5f : 1.f);
+}
+
+int Evercoil::freedDragons() const
+{
+    return int(std::count_if(dragonStars.begin(), dragonStars.end(), [](int n) { return n > 0; }));
+}
+
+int Evercoil::completeFlight(const DragonFlight& flight)
+{
+    if (!flight.won() || flight.kind < 0 || flight.kind >= DragonCount) return 0;
+    auto& record = dragonStars[flight.kind];
+    // Credit the first rescue and each new medal once, even across co-op.
+    int award = (record ? 0 : 30) + 5 * std::max(0, flight.medals() - record);
+    record = std::max(record, flight.medals());
+    int before = dust;
+    dust = std::min(MaxDust, dust + award);
+    return dust - before;
+}
+
+bool Evercoil::equipDragon(int player, int kind)
+{
+    if (player < 0 || player >= 2 || kind < -1 || kind >= DragonCount || (kind >= 0 && !dragonStars[kind]))
+        return false;
+    dragonForm[player] = kind;
+    return true;
+}
+
 int Evercoil::region(int i) const
 {
     return i >= 0 && i < players ? regionAt(snakes[i].p) : -1;
@@ -205,7 +263,10 @@ void Evercoil::setPlayers(int count)
     if (players == 1) return;
     if (!secondJoined_) {
         secondJoined_ = true;
-        place(1, snakes[0].p + forward(snakes[0].yaw + Pi / 2) * 3, snakes[0].yaw);
+        // Leave room for two wingspans on the first takeoff. Never move
+        // a returning player away from their saved position.
+        float spacing = (dragonForm[0] >= 0 || dragonForm[1] >= 0) ? 8.5f : 3.f;
+        place(1, snakes[0].p + forward(snakes[0].yaw + Pi / 2) * spacing, snakes[0].yaw);
         snakes[1].target = snakes[0].target;
         if (snakes[0].target.kind == RangeGoal::Song) startSong(1, snakes[0].target.region);
     }
@@ -304,17 +365,16 @@ void Evercoil::move(int i, float dt, RangeKeys k)
     int r = region(i);
     if (k.dash && !s.recharge && !k.brake) {
         s.dash = .75f;
-        s.recharge = built(2) ? 3.f : 4.f;
-        if (s.spirit >= 0 && (chorus & (1u << s.spirit))) s.recharge -= .5f;
+        s.recharge = dashDelay(i);
         if (s.aspect(0)) s.hp = std::min(s.hp + 1, maxHp());
         events.push_back({ RangeEvent::Dash, i, r });
     }
     if (k.pulse && !s.cooldown) {
-        s.cooldown = pulseTime() * (s.aspect(3) ? .5f : 1.f) * (gifted(*this, r, 4) ? .8f : 1.f);
+        s.cooldown = pulseDelay(i);
         s.pulse = gifted(*this, r, 2) ? 1.1f : .8f;
         if (gifted(*this, r, 5)) s.energy = std::min(100.f, s.energy + 12);
         events.push_back({ RangeEvent::Pulse, i, r });
-        if (bossActive() && rangeDistance(s.p, boss) <= pulseRange() && !bossHurt) {
+        if (bossActive() && inPulse(i, boss) && !bossHurt) {
             bossHurt = .45f;
             if (--bossHp == 0) {
                 won = true;
@@ -356,6 +416,7 @@ void Evercoil::move(int i, float dt, RangeKeys k)
     bool water = landWater(s.p.x, s.p.z);
     float change = fly ? (fast ? -6.f : -4.f) : fast ? -3.f : k.brake || holding ? 19.f : 10.f;
     if (fly && s.aspect(1)) change *= .5f;
+    if (fly && dragonForm[i] == 1) change *= .5f;
     if (change < 0) change *= 1.f - .08f * level[1];
     s.energy = std::clamp(s.energy + change * dt, 0.f, 100.f);
     if (s.energy == 0) s.tired = true;
@@ -444,7 +505,7 @@ void Evercoil::gather(int i)
         star.respawn = Respawn;
         s.energy = std::min(100.f, s.energy + (built(1) ? 24 : 12));
         if (gifted(*this, r, 10)) decay(s.cooldown, .7f);
-        if (gifted(*this, r, 11)) s.hp = std::min(maxHp(), s.hp + 1);
+        if (gifted(*this, r, 11) || dragonForm[i] == 3) s.hp = std::min(maxHp(), s.hp + 1);
         reward(RangeEvent::Collect, gifted(*this, r, 1) ? 2 : 1);
     };
     for (int j = 0; j < TrailStars; ++j)
@@ -493,7 +554,7 @@ void Evercoil::combat(float dt)
                 best = d;
                 target = i;
             }
-            if (!(s.aspect(2) && s.dash && d < 16) && (!s.pulse || d > pulseRange())) continue;
+            if (!(s.aspect(2) && s.dash && d < 16) && (!s.pulse || !inPulse(i, h.p))) continue;
             h.respawn = Respawn;
             dust = std::min(MaxDust, dust + (gifted(*this, region(i), 8) ? 4 : 2));
             defeated = std::min(MaxDefeats, defeated + 1);
@@ -571,6 +632,10 @@ void Evercoil::step(float seconds, std::array<RangeKeys, 2> keys)
 namespace {
 bool valid(const Evercoil& g)
 {
+    for (int n : g.dragonStars)
+        if (n < 0 || n > 3) return false;
+    for (int d : g.dragonForm)
+        if (d < -1 || d >= DragonCount || (d >= 0 && !g.dragonStars[d])) return false;
     if (!g.wonders && (g.snakes[0].lift > CruiseHeight || g.snakes[1].lift > CruiseHeight)) return false;
     if ((g.beacons | g.visited | g.relics) & ~All || (g.wonders & ~g.visited)
         || !g.visited || g.dust < 0 || g.dust > MaxDust
@@ -643,7 +708,7 @@ bool Evercoil::save(const std::filesystem::path& dir) const
     if (!out) return false;
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<float>::max_digits10);
-    out << "EVERCOIL 3 " << visited << ' ' << beacons << ' ' << relics << ' ' << dust << ' ' << defeated
+    out << "EVERCOIL 4 " << visited << ' ' << beacons << ' ' << relics << ' ' << dust << ' ' << defeated
         << ' ' << bossHp << ' ' << elapsed << '\n';
     for (auto bits : rescued)
         out << bits << ' ';
@@ -670,17 +735,19 @@ bool Evercoil::save(const std::filesystem::path& dir) const
             << '\n';
     }
     out << wonders << '\n';
+    for (int n : dragonStars)
+        out << n << ' ';
+    out << dragonForm[0] << ' ' << dragonForm[1] << '\n';
     out.close();
     std::error_code ec;
     if (written && out) {
-        // Retain the original journal when the player first upgrades from v10 or v11.
+        // Retain the original journal when the player first upgrades from v10 through v12.
         // Older builds cannot read the new fields. Never overwrite a backup.
         std::ifstream original(dir / File);
         std::string magic;
         int version;
-        if ((original >> magic >> version) && magic == "EVERCOIL" && (version == 1 || version == 2)) {
-            std::filesystem::copy_file(
-                dir / File, dir / (version == 1 ? "evercoil-v1.txt" : "evercoil-v2.txt"),
+        if ((original >> magic >> version) && magic == "EVERCOIL" && version >= 1 && version <= 3) {
+            std::filesystem::copy_file(dir / File, dir / ("evercoil-v" + std::to_string(version) + ".txt"),
                 std::filesystem::copy_options::skip_existing, ec);
             if (ec) {
                 std::filesystem::remove(tmp, ec);
@@ -701,7 +768,7 @@ std::optional<Evercoil> Evercoil::load(const std::filesystem::path& dir, int par
     in.imbue(std::locale::classic());
     std::string magic;
     int version;
-    if (!(in >> magic >> version) || magic != "EVERCOIL" || (version < 1 || version > 3)) return { };
+    if (!(in >> magic >> version) || magic != "EVERCOIL" || (version < 1 || version > 4)) return { };
     Evercoil g;
     if (!(in >> g.visited >> g.beacons >> g.relics >> g.dust >> g.defeated >> g.bossHp >> g.elapsed))
         return { };
@@ -738,7 +805,12 @@ std::optional<Evercoil> Evercoil::load(const std::filesystem::path& dir, int par
             if (!(in >> s.spirit >> s.recharge >> s.race)) return { };
             if ((s.target.kind != RangeGoal::Song || !s.target.index) && s.race != 0) return { };
         }
-        if (version == 3 && !(in >> g.wonders)) return { };
+        if (version >= 3 && !(in >> g.wonders)) return { };
+        if (version == 4) {
+            for (int& n : g.dragonStars)
+                if (!(in >> n)) return { };
+            if (!(in >> g.dragonForm[0] >> g.dragonForm[1])) return { };
+        }
         if (!valid(g)) return { };
     }
     in >> std::ws;

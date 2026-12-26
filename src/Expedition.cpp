@@ -75,6 +75,7 @@ void Expedition::initAudio()
 {
     sound_ = std::make_unique<Audio>();
     sound_->setWilderness(true);
+    sound_->setDragon(page_ == Page::RangeTitle ? titleDragon_ : -1, .05f);
     sound_->setCosmos(page_ == Page::Home ? 0 : -1);
     sound_->setSky(page_ == Page::RangeTitle ? 0 : -1);
     sound_->setMusic(music_);
@@ -140,6 +141,7 @@ void Expedition::menu(Page next)
         sound_->setNight(0);
     }
     page_ = next;
+    sound_->setDragon(page_ == Page::RangeTitle ? titleDragon_ : -1, .05f);
     sound_->setConcert(page_ == Page::RangeConcert);
     if (next != Page::Photo) divePhoto_ = skyPhoto_ = starPhoto_ = false;
     sound_->setOcean(underwater() || divePhoto_ ? dive_.zone : -1);
@@ -189,6 +191,7 @@ void Expedition::activate(Action action)
     case Action::CloseJournal:
     case Action::RaceTogether:
         return wildAction(action);
+    case Action::Dragons: return openDragons();
     case Action::Wonders: return openWonders();
     case Action::RangeBegin:
     case Action::RangeDuo:
@@ -485,6 +488,7 @@ void Expedition::key(SDL_Keycode k, bool down)
     if (down) {
         if (k == SDLK_q) {
             if (inRange() && page_ != Page::RangeTitle && page_ != Page::RangeGuide
+                && !(page_ == Page::RangeDragons && dragonFrom_ == Page::RangeTitle)
                 && !(page_ == Page::RangeWonders && albumFrom_ == Page::RangeTitle))
                 rangeSave();
             if (inSky() || skyPhoto_) saveSky();
@@ -677,6 +681,7 @@ void Expedition::event(const SDL_Event& e)
 {
     if (e.type == SDL_QUIT) {
         if (inRange() && page_ != Page::RangeTitle && page_ != Page::RangeGuide
+            && !(page_ == Page::RangeDragons && dragonFrom_ == Page::RangeTitle)
             && !(page_ == Page::RangeWonders && albumFrom_ == Page::RangeTitle)) rangeSave();
         if (inSky() || skyPhoto_) saveSky();
         if (inStars() || starPhoto_) saveStars();

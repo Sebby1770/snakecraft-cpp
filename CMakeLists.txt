@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(SnakecraftCpp
-    VERSION 12.0.0
-    DESCRIPTION "Lumina, an open-world 3D snake adventure"
+    VERSION 13.0.0
+    DESCRIPTION "Dragonwake, an open-world 3D snake adventure"
     LANGUAGES CXX
 )
 
@@ -20,6 +20,7 @@ add_library(snakecraft_core
     src/Starcoil.cpp
     src/Evercoil.cpp
     src/Wildsong.cpp
+    src/Dragonwake.cpp
     src/RangeLand.cpp
     src/PlanetCode.cpp
     src/Skyhold.cpp
@@ -80,6 +81,10 @@ if(SNAKECRAFT_BUILD_DESKTOP)
             src/RangeView.cpp
             src/Lumina.cpp
             src/LuminaUI.cpp
+            src/Wyrms.cpp
+            src/DragonSkies.cpp
+            src/DragonView.cpp
+            src/DragonUI.cpp
             src/RangeUI.cpp
             src/RangeChart.cpp
             src/PlanetMaker.cpp
@@ -187,6 +192,10 @@ if(BUILD_TESTING)
     add_executable(planet_code_tests tests/test_planet_code.cpp)
     target_link_libraries(planet_code_tests PRIVATE snakecraft_core)
     add_test(NAME planet_code COMMAND planet_code_tests)
+
+    add_executable(dragonwake_tests tests/test_dragonwake.cpp)
+    target_link_libraries(dragonwake_tests PRIVATE snakecraft_core)
+    add_test(NAME dragonwake COMMAND dragonwake_tests)
 
     add_executable(wildsong_tests tests/test_wildsong.cpp)
     target_link_libraries(wildsong_tests PRIVATE snakecraft_core)

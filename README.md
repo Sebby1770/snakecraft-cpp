@@ -1,10 +1,49 @@
-# Snakecraft · Lumina
+# Snakecraft · Dragonwake
 
-A river spills out of a bell shrine in the sky. On the far side of the mountains, a whale carries an orchard on its back. Follow the lights around Evercoil to find all twelve wonders.
+The hearths of Haven have gone cold. A fishing boat sits trapped in the ice. Four dragons circle their cities with the storm locked around their necks. Catch the falling stars, break the seals and bring the keepers home.
 
-![The Lumina title screen above Skybell Falls with a winged snake, Briar and Pip](docs/lumina-title.png)
+![Cindra and a winged hatchling flying above Cinderwall on the Dragonwake title screen](docs/dragonwake-title.png)
 
-Choose **Enter world** to meet the first lost cub, or **Play together** for local split-screen. Both snakes explore one continuous world. Use **[** and **]** or the arrows above the skyline to change the title scene.
+Press **K** to meet the keepers, or choose **Enter world** to begin the search for the lost cubs. **Play together** opens local split-screen in one continuous world. Cycle through four dragon portraits and twelve landscapes with **[** and **]** or the arrows in the sky.
+
+[Build on macOS](#play-on-macos) · [Build on Ubuntu](#play-on-ubuntu) · [Explore Evercoil](#explore-evercoil) · [Earlier adventures](#earlier-adventures)
+
+## Free the four keepers
+
+Open **K** from the title, world, pause screen or map. Pick a dragon with **Left / Right**. Choose **1** for solo or **2** for a shared-screen rescue. Press **Enter** to fly immediately. Your journey pauses in place until you return.
+
+For a head start, press **T** in the book to track the dragon’s home city. Hold **E** in the world to follow your route, or **period** for player two. Once either snake reaches the city, open **K** and start that rescue. Each pilot starts with a star.
+
+![Two pilots fly toward Voltara as lightning strikes over Thunderhead](docs/dragonwake-pair.png)
+
+| During a rescue | Player one | Player two |
+| --- | --- | --- |
+| Move one lane | A / D | Left / Right |
+| Fire and raise a shield | X | Comma |
+
+Catch up to three gold stars, then pulse to break one seal per star. Even an empty pulse can reflect a spike if you time it just before impact. Green crosses heal the team. You can also click a lane and right-click to pulse for player one.
+
+- **H** in the book toggles Gentle flight. Waves move more slowly, your team gets three extra hearts and collected stars fire automatically.
+- **Esc** pauses a rescue. Resume with **Enter**, retry with **R** or return to the book with **K**.
+- The first rescue earns 30 stardust. Each new medal adds 5 more. Earn one for a rescue, one for finishing with full hearts and one for finishing within 36 seconds. Gentle flight earns the rescue medal.
+- After all four rescues, press **V** in the book for the reunion.
+
+## Fly as a dragon
+
+After a win, press **E** to equip that form. In the book, **Tab** switches between pilots and **E** equips or removes the selected form. Return to the world and hold **Space** or **slash** to transform as you take off.
+
+![A rescued Cindra spreading her wings as she flies into Bloomhaven](docs/dragonwake-flight.png)
+
+| Keeper | Home | Power while equipped |
+| --- | --- | --- |
+| Cindra | Cinderwall | Dash recharges one second faster |
+| Nival | Frostgate | Flight uses half the energy |
+| Voltara | Thunderhead | Pulse recharges twice as fast |
+| Yara | Firstlight | Each collected star restores a heart |
+
+Aim at a hunter and pulse in flight. You keep the protective ring around your snake and send fire, frost, lightning or leaves up to 65 metres ahead. Turn as you fire to sweep across a group.
+
+![Cindra breathing twin streams of fire above the rooftops](docs/dragonwake-breath.png)
 
 ## Your first flight over Skybell Falls
 
@@ -555,7 +594,7 @@ Both editions support `--seed 1770` for repeatable runs on the same build.
 
 ## Saves and preferences
 
-**Evercoil** keeps one shared journey in `~/.snakecraft/evercoil.txt`. It saves every 20 seconds of active play, at major discoveries, after upgrades and when you pause. Positions and destinations are kept separately for each player. Lumina saves the shared lookout collection in version 3 of the journal. When first saving a world from Snakecraft 10 or 11, it preserves the original at `~/.snakecraft/evercoil-v1.txt` or `~/.snakecraft/evercoil-v2.txt` respectively. Existing backups stay untouched. Older builds cannot load a version 3 journal. If the file is unreadable, the game leaves it untouched and warns you that progress will stay in memory.
+**Evercoil** keeps one shared journey in `~/.snakecraft/evercoil.txt`. It saves every 20 seconds of active play, at major discoveries, after upgrades and when you pause. Positions and destinations are kept separately for each player. Dragonwake stores shared rescue medals, each pilot’s equipped dragon and previous discoveries in version 4 of the journal. The first save after upgrading from Snakecraft 10, 11 or 12 preserves the old journal as `evercoil-v1.txt`, `evercoil-v2.txt` or `evercoil-v3.txt` in the same folder. Existing backups stay untouched. Older builds cannot read a version 4 journal. If the file is unreadable, the game leaves it untouched and warns you that progress will stay in memory.
 
 **Starcoil** records rescues, guardian locks, stardust, Workshop upgrades, your companion, endings and the best Star Rally score in `~/.snakecraft/starcoil.txt`. Solo and co-op share campaign progress. Version 9 reads version 8 Starcoil saves. Saving upgrades the journal to the two-campaign format. Make a copy of the old file first if you also play on version 8. Earlier modes still use their original files.
 
@@ -579,6 +618,8 @@ Version 1 Classic saves load with defaults for fields the previous format omitte
 ctest --test-dir build --output-on-failure
 ```
 
+Dragonwake tests follow real keyboard and mouse input into a two-pilot rescue, check the return to flight, and exercise all four dragons, shield timing, guided travel, co-op rewards, save migration and breath attacks across the map boundary.
+
 Lumina tests cover all twelve routes, shared rewards, launch and landing, high-altitude saves, journal migration, the album and the photo studio. Wildsong tests cover all 108 gates, gold times, shared and independent flights, guardian powers, all six buildings, concerts and save migration. Evercoil tests complete the journey solo and in co-op, cross the world seams, collect sky relics, upgrade the snakes and fight Thornwing. Desktop tests drive the menus, map, city shop, photo mode and save recovery using temporary profiles.
 
 Starcoil tests cover the interactive title, both campaign endings in each sector, version 8 save migration, movement on both sizes of sphere, solo and two-player rescues, guardian locks, reviving a teammate, upgrades, Star Rally and saved progress.
@@ -587,13 +628,15 @@ Skyhold tests cover flight, all six buildings, treasure tracking, rescues in dif
 
 Tidebound tests cover all nine pearls, both endings, air and sonar, Riptide charges and scoring, photo export and preservation of Survival and Whalesong saves. The Whalesong tests follow both routes, check pause and replay, verify musical input and make sure the campaign preserves an existing Survival save. One test steers through all three settlements, completes the gate quest, evolves, upgrades Pulse, defeats the King Cobra and ascends using earned XP. Another hatches Nova and checks that she collects distant fruit. The simulation tests cover terrain, movement, jumping, hunger, crafting, wolf encounters, victory, endless play and save recovery. Desktop tests use SDL’s dummy video and audio drivers and temporary data to check menus, camera controls, gameplay, focus loss, outfit selection, reloading and the pixels of exported photos. Sky Rush tests drive all three courses, check medals, reload personal bests, toggle the ghost and unlock the Aurora outfit. Tests also cover dash collisions, fruit chains, save migration and damaged replay files. Classic has its own simulation and desktop tests.
 
-Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. Lumina scenes include `world-album`, `world-wonder-1` through `world-wonder-12`, `world-lookout`, `world-updraft` and `world-portrait`. Wildsong scenes include `world-songs`, `world-spirit`, `world-race`, `world-pair`, `world-bond`, `world-concert`, `world-haven` and `world-village`. Evercoil scenes include `title`, `evercoil`, `world-start`, `world-map`, `world-city`, `world-shop`, `world-guide`, `world-sunset`, `world-flight`, `world-photo` and `world-duo`. Farfield scenes include `farfield-cover`, `farfield-atlas`, `sunspoke`, `farfield`, `farfield-duo`, `farfield-crew` and `farfield-maker`. Other Starcoil scenes include `starcoil`, `planets`, `planet`, `star-intro`, `restored`, `duo`, `guardian`, `rally`, `crew`, `workshop` and `maker`. Skyhold scenes include `sky`, `flight`, `isles`, `town`, `dragon`, `sky-photo`, `patrol`, `post` and `mail`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
+Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. For Dragonwake try `world-dragons`, `world-dragon-ice`, `world-dragon-storm`, `world-dragon-jade`, `world-dragon-battle`, `world-dragon-pair`, `world-dragon-win`, `world-dragon-form`, `world-dragon-breath` or `world-dragon-finale`. Lumina scenes include `world-album`, `world-wonder-1` through `world-wonder-12`, `world-lookout`, `world-updraft` and `world-portrait`. Wildsong scenes include `world-songs`, `world-spirit`, `world-race`, `world-pair`, `world-bond`, `world-concert`, `world-haven` and `world-village`. Evercoil scenes include `title`, `evercoil`, `world-start`, `world-map`, `world-city`, `world-shop`, `world-guide`, `world-sunset`, `world-flight`, `world-photo` and `world-duo`. Farfield scenes include `farfield-cover`, `farfield-atlas`, `sunspoke`, `farfield`, `farfield-duo`, `farfield-crew` and `farfield-maker`. Other Starcoil scenes include `starcoil`, `planets`, `planet`, `star-intro`, `restored`, `duo`, `guardian`, `rally`, `crew`, `workshop` and `maker`. Skyhold scenes include `sky`, `flight`, `isles`, `town`, `dragon`, `sky-photo`, `patrol`, `post` and `mail`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
 
 ```sh
 SDL_VIDEODRIVER=dummy ./build/Snakecraft.app/Contents/MacOS/Snakecraft --scene title --screenshot build/title.png
 ```
 
 ## Artwork and licenses
+
+The [four dragons and their breath effects](src/Wyrms.cpp), [weather](src/DragonSkies.cpp) and [rescue courses](src/DragonView.cpp) are drawn by the game. The [audio mixer](src/Audio.cpp) synthesizes a theme for each keeper and adds layers as the seals break.
 
 The [twelve wonders](src/Lumina.cpp) use the same animated geometry in the album, on the title screen and during flight. The [studio](src/LuminaUI.cpp) renders the scene again without overlays for photo exports.
 
