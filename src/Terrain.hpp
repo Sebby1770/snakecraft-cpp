@@ -10,7 +10,7 @@ constexpr float Pi = 3.14159265f;
 
 struct Vec3 {
     float x = 0, y = 0, z = 0;
-    Vec3& operator+=(Vec3 v)
+    constexpr Vec3& operator+=(Vec3 v)
     {
         x += v.x;
         y += v.y;
@@ -32,7 +32,7 @@ struct Vec3 {
         return *this;
     }
     Vec3 operator-() const { return { -x, -y, -z }; }
-    friend Vec3 operator+(Vec3 a, Vec3 b) { return a += b; }
+    friend constexpr Vec3 operator+(Vec3 a, Vec3 b) { return a += b; }
     friend Vec3 operator-(Vec3 a, Vec3 b) { return a -= b; }
     friend Vec3 operator*(Vec3 a, float f) { return a *= f; }
     friend Vec3 operator*(float f, Vec3 a) { return a *= f; }

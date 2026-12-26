@@ -90,7 +90,56 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
     if (!evercoil) key(SDLK_l);
     if (evercoil) {
         app.render();
-        if (opts.scene == "world-album" || opts.scene.starts_with("world-wonder-")) {
+        if (opts.scene.starts_with("world-dragon")) {
+            key(SDLK_k);
+            int kind = opts.scene == "world-dragon-ice" ? 1
+                : opts.scene == "world-dragon-storm" || opts.scene == "world-dragon-pair" ? 2
+                : opts.scene == "world-dragon-jade" ? 3 : 0;
+            for (int i = 0; i < kind; ++i) key(SDLK_RIGHT);
+            run(34);
+            if (opts.scene == "world-dragon-battle" || opts.scene == "world-dragon-pair") {
+                bool pair = opts.scene == "world-dragon-pair";
+                if (pair) key(SDLK_2);
+                key(SDLK_RETURN);
+                run(pair ? 54 : 59);
+            } else if (opts.scene == "world-dragon-win" || opts.scene == "world-dragon-form"
+                || opts.scene == "world-dragon-finale" || opts.scene == "world-dragon-breath") {
+                bool finale = opts.scene == "world-dragon-finale";
+                for (int k = 0; k < (finale ? wild::DragonCount : 1); ++k) {
+                    if (k) key(SDLK_RIGHT);
+                    key(SDLK_RETURN);
+                    const auto& f = app.flight();
+                    for (int n = 0; n < 1900 && !f.done(); ++n) {
+                        const auto& pilot = f.pilots[0];
+                        for (const auto& drop : f.drops) {
+                            if (drop.type != wild::SkyObject::Star) continue;
+                            if (drop.lane < pilot.lane) key(SDLK_a);
+                            if (drop.lane > pilot.lane) key(SDLK_d);
+                            break;
+                        }
+                        if (pilot.charge && !pilot.reload) key(SDLK_x);
+                        run(1);
+                    }
+                    if (!f.won()) throw std::runtime_error("Dragon rescue replay failed");
+                }
+                if (finale) {
+                    key(SDLK_v);
+                    run(38);
+                } else if (opts.scene == "world-dragon-form" || opts.scene == "world-dragon-breath") {
+                    key(SDLK_e);
+                    key(SDLK_ESCAPE);
+                    key(SDLK_ESCAPE);
+                    key(SDLK_1);
+                    key(SDLK_SPACE);
+                    run(67);
+                    if (opts.scene == "world-dragon-breath") {
+                        key(SDLK_u);
+                        key(SDLK_x);
+                        run(9);
+                    }
+                } else run(15);
+            }
+        } else if (opts.scene == "world-album" || opts.scene.starts_with("world-wonder-")) {
             key(SDLK_o);
             if (opts.scene != "world-album") {
                 for (int j = 1; j <= wild::RegionCount; ++j) {

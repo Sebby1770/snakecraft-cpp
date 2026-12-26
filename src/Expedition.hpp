@@ -65,6 +65,7 @@ enum class Page {
     RangeSongs,
     RangeHaven,
     RangeWonders,
+    RangeDragons,
     RangeWin
 };
 
@@ -79,6 +80,7 @@ public:
     Page page() const { return page_; }
     const Whalesong& story() const { return tale_; }
     const Dive& dive() const { return dive_; }
+    const DragonFlight& flight() const { return flight_; }
     const Evercoil& range() const { return range_; }
     const Starcoil& star() const { return stars_; }
     const Skyhold& skyhold() const { return post_ ? post_->flight : sky_; }
@@ -99,6 +101,7 @@ private:
         RangeBuy,
         RangePhoto,
         Wonders,
+        Dragons,
         RangeBack,
         RangeLegacy,
         Concert,
@@ -264,6 +267,21 @@ private:
     void rangeRender();
     void rangeHud(int player);
     void rangeTitle();
+    void browsePanorama(int direction);
+    int titleDragon_ = 0;
+    enum class DragonStage { Gallery, Battle, Pause, Result, Reunion };
+    DragonStage dragonStage_ = DragonStage::Gallery;
+    Page dragonFrom_ = Page::RangeTitle;
+    DragonFlight flight_;
+    int dragonKind_ = 0, dragonParty_ = 1, dragonPilot_ = 0, dragonAward_ = 0;
+    bool dragonAssist_ = false;
+    float dragonClock_ = 0, dragonRescuedAt_ = 0;
+    void openDragons();
+    void dragonKey(SDL_Keycode key);
+    void dragonClick(SDL_Point point);
+    void dragonRender();
+    void dragonAdvance(float seconds);
+    void dragonSound();
     void openWonders();
     void studioKey(SDL_Keycode key);
     void studioClick(SDL_Point p);

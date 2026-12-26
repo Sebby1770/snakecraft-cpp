@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Wildsong.hpp"
+#include "Dragonwake.hpp"
 
 #include <array>
 #include <bit>
@@ -91,6 +92,16 @@ struct Evercoil {
     unsigned visited = 1, beacons = 0, relics = 0, wonders = 0;
     std::array<int, RegionCount> best { };
     unsigned buildings = 0, chorus = 0;
+    std::array<int, DragonCount> dragonStars { };
+    std::array<int, 2> dragonForm { -1, -1 };
+    int freedDragons() const;
+    bool atRoost(int kind) const;
+    bool dragonFlying(int player) const { return dragonForm[player]>=0 && snakes[player].lift>2; }
+    bool inPulse(int player, Vec3 target) const;
+    float dashDelay(int player) const;
+    float pulseDelay(int player) const;
+    int completeFlight(const DragonFlight& flight);
+    bool equipDragon(int player, int kind);
     int dust = 0, defeated = 0;
     std::array<int, 3> level { };
     std::vector<RangeHunter> hunters;

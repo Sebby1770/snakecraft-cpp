@@ -2,6 +2,16 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [13.0.0] - 2026-12-26
+
+### Dragonwake
+
+- Free four dragons in solo or shared-screen rescues. Collect stars, reflect spikes, try Gentle flight or chase three medals. Free all four to see the reunion.
+- Track each dragon’s city for a bonus star. Equip a form per pilot, take off in Evercoil and aim breath attacks at distant hunters.
+- Explore under four weather patterns. Each rescue has its own music that builds as the seals break.
+- Browse sixteen title scenes. Use K for dragons, O for wonders, J for sky trails and C for Haven.
+- Load worlds from versions 10 through 12. The first save keeps a backup before storing medals and forms in the version 4 journal.
+
 ## [12.0.0] - 2026-12-24
 
 ### Lumina

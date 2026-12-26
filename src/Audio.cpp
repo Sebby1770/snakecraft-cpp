@@ -98,7 +98,7 @@ constexpr Bar kWilderness[] {
     { C,      { 72, -1, -1, -1,  0,  0,  0,  0 } }
 };
 
-enum class Wave { Flute, Bell, Bass, Noise, Air, Whistle, Howl, Rustle, Glass, Horn, Pad };
+enum class Wave { Flute, Bell, Bass, Noise, Air, Whistle, Howl, Rustle, Glass, Horn, Pad, Bow };
 
 float whiteNoise(std::uint32_t& state)
 {
@@ -138,6 +138,17 @@ struct Voice {
 
         float tone = 0.0f;
         switch (wave) {
+        case Wave::Bow: {
+            // Rosin on the attack, then a pair of slowly beating strings.
+            float swell = std::min(1.f, age / 1824.f) * std::min(1.f, (1 - progress) * 5);
+            float drift = age * (kTau * .72f / kRate);
+            float bend = .15f * std::sin(age * (5.2f * kTau / kRate));
+            float bow = phase + bend;
+            tone = .61f * std::sin(bow) + .14f * std::sin(bow + drift)
+                + .14f * std::sin(2 * bow - drift) + .073f * std::sin(3 * bow)
+                + .036f * (1 - progress) * std::sin(5 * bow);
+            return tone * gain * swell;
+        }
         case Wave::Pad: {
             // Slow attack and a slight opposing phase drift between partials.
             float bloom = std::sin(progress * kTau * .5f);
@@ -407,6 +418,147 @@ struct SkyScore {
     }
 };
 
+// Fire's horn call, a glass rondo for ice, the storm's uneven 3+3+2
+// accents, and a pentatonic answer from the jade dragon.
+constexpr Chord A7 { 33, { 55, 61, 64, 69 } };
+constexpr Chord B7 { 35, { 57, 59, 63, 66 } };
+constexpr Bar kDragonMusic[4][8] {
+    {
+        { Dm,     { 62, 69, 74, -1, -1, 77, 76, -1 } },
+        { Bb,     { 74, -1, 70, 65, -1, 69, 70, 72 } },
+        { F,      { 69, -1, -1, 72, 77, -1, 81, 79 } },
+        { C,      { 76, -1, 72, -1, 67, -1,  0, 69 } },
+        { Dm,     { 74, -1, 77, 81, -1, 79, 77, 76 } },
+        { Bb,     { 77, -1, -1, 74, 70, -1, 65, -1 } },
+        { G,      { 67, 71, 74, -1, 76, -1, 74, 71 } },
+        { A7,     { 73, -1, -1, 69, -1, 67, 64, 61 } }
+    }, {
+        { F,      {  0, 76, 79, 81, -1, 83, 81, -1 } },
+        { G,      { 79, -1, -1,  0, 74, 76, 71, -1 } },
+        { Em,     {  0, 71, 74, 76, -1, 79, 76, -1 } },
+        { Am,     { 72, -1, -1,  0, 69, -1, 76, 79 } },
+        { F,      { 81, -1, 83, 84, -1, -1, 83, 81 } },
+        { COverE, { 79, -1, -1, 76, 72, -1, 67, -1 } },
+        { Dm,     { 65, 69, 72, 74, -1, 77, 81, 77 } },
+        { G,      { 79, -1, 74, -1, 71, -1,  0,  0 } }
+    }, {
+        { Em,     { 76, -1, 71, 67, -1, 66, 64, -1 } },
+        { F,      { 65, -1, 69, 72, -1, 77, 76, 72 } },
+        { Dm,     { 74, -1, 69, 65, -1, 64, 62, -1 } },
+        { B7,     { 63, -1, 66, 71, -1, 69, 66, 63 } },
+        { Em,     { 64, 71, 76, 79, -1, 78, 76, 74 } },
+        { C,      { 72, -1, -1, 67, -1, 64, 67, -1 } },
+        { F,      { 69, -1, 72, 77, -1, -1, 79, 77 } },
+        { B7,     { 75, -1, 71, 66, -1, 63,  0, 71 } }
+    }, {
+        { C,      { 67, 72, 76, -1, 79, -1, -1,  0 } },
+        { Am,     { 81, -1, 79, 76, 72, -1, -1, 69 } },
+        { F,      { 65, 72, 77, -1, 81, -1, 84, 81 } },
+        { G,      { 79, -1, 74, -1, -1,  0, 76, 79 } },
+        { Am,     { 81, -1, 84, 81, 79, -1, 76, -1 } },
+        { F,      { 77, -1, 76, 72, 69, -1, 65, 69 } },
+        { G,      { 67, -1, 74, 79, -1, 76, 74, -1 } },
+        { C,      { 72, -1, -1, -1,  0,  0, 64, 67 } }
+    }
+};
+
+struct DragonScore {
+    Voices<48> orchestra;
+    int kind = -1, step = 0, frames = 0;
+    float blend = 0, intensity = 0;
+
+    // Fixed delay lines with cross feedback give the soloist space. The
+    // return is part of the music bus, so muting it also silences the echo.
+    std::array<float, 12347> west {};
+    std::array<float, 17443> east {};
+    std::size_t i = 0, j = 0, history = 0;
+
+    void sequence()
+    {
+        const int beat = step % 8;
+        const auto& bar = kDragonMusic[kind][step / 8 % 8];
+        const auto& harp = bar.chord.harp;
+        const int bass = bar.chord.bass;
+        const bool reprise = step >= 64;
+        const float drive = std::clamp((intensity - .13f) * 1.45f, 0.f, 1.f);
+        constexpr int tempo[] { 285, 319, 253, 302 };
+        int ms = tempo[kind] - int(75 * intensity);
+        if (!beat) {
+            orchestra.note(Wave::Bass, bass, 8 * ms, .108f);
+            orchestra.note(Wave::Bow, harp[0] - 12, 8 * ms, .051f, 0, -.33f);
+            orchestra.note(Wave::Pad, harp[1], 11 * ms, .073f, 0, .37f);
+            orchestra.note(Wave::Air, harp[2], 9 * ms, .036f, 48, -.45f);
+        }
+
+        // Reverse the ostinato and let a high voice answer on the second pass.
+        constexpr int pattern[] { 0, 2, 1, 3, 2, 1, 3, 1 };
+        int note = harp[pattern[reprise ? 7 - beat : beat]];
+        const float pan = beat % 2 ? .44f : -.44f;
+        orchestra.note(kind == 1 ? Wave::Glass : Wave::Bell, note, 4 * ms, .047f, 8, pan);
+        if (reprise && (beat == 1 || beat == 5))
+            orchestra.note(Wave::Air, note + 12, 3 * ms, .026f, ms / 2, -pan);
+        int lead = bar.melody[beat];
+        if (lead > 0) {
+            int slots = 1;
+            while (beat + slots < 8 && bar.melody[beat + slots] == -1) ++slots;
+            constexpr Wave solo[] { Wave::Horn, Wave::Glass, Wave::Bow, Wave::Air };
+            int duration = ms * slots;
+            orchestra.note(solo[kind], kind == 0 ? lead - 12 : lead, duration + (kind == 1 ? 431 : 47),
+                .088f, 0, -.11f);
+            orchestra.note(kind == 0 ? Wave::Bow : Wave::Horn, kind == 0 ? lead : lead - 12,
+                duration + 87, .045f, 19, .20f);
+            if (slots > 1) orchestra.note(Wave::Bell, lead, duration + 173, .028f, ms, .48f);
+        }
+
+        if (drive > 0) {
+            bool strike = beat == 0 || beat == (kind == 2 ? 3 : 4) || beat == 6;
+            if (strike) {
+                orchestra.note(Wave::Bass, 49, 245, .156f * drive, 0, 0, 26);
+                orchestra.note(Wave::Rustle, 87, 152, .084f * drive, 0, pan, 52);
+            }
+            orchestra.note(Wave::Horn, bass + (beat % 2 ? 12 : 0), ms - 12, .097f * drive, 0, -.16f);
+            if (intensity > .58f) {
+                orchestra.note(Wave::Bell, harp[beat % 4], ms + 70, .037f * drive, ms / 2, -pan);
+                if (beat == 2 || beat == 7)
+                    orchestra.note(Wave::Bass, 55, 156, .107f * drive, ms / 2, .21f, 31);
+            }
+        }
+        frames = ms * kFramesPerMs;
+        step = (step + 1) % 128;
+    }
+
+    void mix(float& left, float& right, int target, float energy, float gain)
+    {
+        // Fade to the underlying score before swapping a dragon's entire voice
+        // bank. This also makes fast browsing and returning to flight click-free.
+        if (!blend && kind != target) {
+            kind = target;
+            step = frames = 0;
+            history = 0;
+            orchestra = {};
+            intensity = energy;
+        }
+        if (kind < 0) return;
+        blend = kind == target ? std::min(1.f, blend + .000091f) : std::max(0.f, blend - .000149f);
+        intensity += std::clamp(energy - intensity, -.00008f, .00008f);
+        if (!frames) sequence();
+        --frames;
+        float a = 0, b = 0;
+        orchestra.mix(a, b, 1);
+        // Wait until old echoes have been replaced instead of clearing
+        // the full delay lines on the audio thread during a theme change.
+        float l = history >= west.size() ? west[i] : 0;
+        float r = history >= east.size() ? east[j] : 0;
+        if (history < east.size()) ++history;
+        west[i] = .27f * b + .34f * r;
+        east[j] = .27f * a + .34f * l;
+        i = (i + 1) % west.size();
+        j = (j + 1) % east.size();
+        left += (a + l) * gain * blend;
+        right += (b + r) * gain * blend;
+    }
+};
+
 // A 6/8 waltz. The answering phrase and the ostinato trade sides in the
 // reprise. Each encounter adds a layer without interrupting the melody.
 struct ConstellationScore {
@@ -646,6 +798,9 @@ struct Audio::Mixer {
     ConstellationScore cosmos;
     std::atomic<int> cosmosMode { -1 };
     float cosmosMix = 0;
+    DragonScore dragon;
+    std::atomic<int> dragonKind { -1 };
+    std::atomic<float> dragonEnergy { 0 };
     SkyScore sky;
     std::atomic<int> skyMode { -1 };
     float skyMix = 0;
@@ -712,7 +867,39 @@ struct Audio::Mixer {
         auto chime = [&](int pitch, int delay = 0, int ms = 320) {
             sfx.note(Wave::Bell, pitch, ms, 0.19f, delay);
         };
+        // Match the call and victory fanfare to each theme's tonic.
+        constexpr int transpose[] { 0, 3, 2, -2 };
+        int shift = transpose[std::max(0, dragonKind.load())];
         switch (cue) {
+        case Cue::DragonCall:
+            // A deep double reed growl with a high, answering cry.
+            sfx.note(Wave::Bass, 46, 1140, .14f, 0, 0, 27);
+            sfx.note(Wave::Howl, 55 + shift, 1230, .139f, 0, -.22f, 40 + shift);
+            sfx.note(Wave::Howl, 62 + shift, 1340, .106f, 65, .22f, 47 + shift);
+            sfx.note(Wave::Rustle, 82, 1020, .23f, 55, .08f, 43);
+            sfx.note(Wave::Howl, 74 + shift, 780, .058f, 427, -.29f, 55 + shift);
+            break;
+        case Cue::DragonHit:
+            sfx.note(Wave::Bass, 62, 230, .197f, 0, 0, 24);
+            sfx.note(Wave::Rustle, 102, 139, .195f, 0, .23f, 47);
+            sfx.note(Wave::Glass, 81, 398, .118f, 13, -.24f);
+            sfx.note(Wave::Glass, 88, 345, .09f, 57, .23f);
+            break;
+        case Cue::DragonDodge:
+            sfx.note(Wave::Rustle, 53, 263, .256f, 0, -.58f, 101);
+            sfx.note(Wave::Rustle, 101, 318, .232f, 109, .58f, 53);
+            sfx.note(Wave::Whistle, 64, 189, .072f, 21, -.24f, 81);
+            sfx.note(Wave::Glass, 86, 302, .073f, 152, .35f);
+            break;
+        case Cue::DragonFree: {
+            constexpr int flight[] { 62, 69, 74, 78, 81, 86 };
+            for (int n = 0; n < 6; ++n)
+                sfx.note(Wave::Glass, flight[n] + shift, 984, .109f, n * 114, n % 2 ? .37f : -.37f);
+            sfx.note(Wave::Horn, 50 + shift, 1203, .11f, 24, -.15f);
+            sfx.note(Wave::Bow, 57 + shift, 1385, .088f, 183, .19f);
+            sfx.note(Wave::Air, 74 + shift, 1129, .065f, 430, .15f);
+            break;
+        }
         case Cue::Loop:
             sfx.note(Wave::Glass, 75, 364, .125f, 0, -.42f);
             sfx.note(Wave::Glass, 79, 395, .104f, 57, -.18f);
@@ -996,6 +1183,8 @@ struct Audio::Mixer {
         const int cosmosMode = mixer.cosmosMode;
         const float cosmosTarget = cosmosMode >= 0 ? 1.f : 0.f;
         const int skyMode = mixer.skyMode;
+        const int dragonKind = mixer.dragonKind;
+        const float dragonEnergy = mixer.dragonEnergy;
         const float skyTarget = skyMode >= 0 ? 1.f : 0.f;
         const int zone = mixer.zone;
         const float oceanTarget = zone >= 0 ? 1.f : 0.f;
@@ -1016,17 +1205,19 @@ struct Audio::Mixer {
             mixer.skyMix += std::clamp(skyTarget - mixer.skyMix, -.00005f, .00005f);
             if (mixer.skyMix > 0 || mixer.oceanMix > 0 || mixer.wildernessMix > 0)
                 mixer.ambienceGain += std::clamp(ambienceTarget - mixer.ambienceGain, -0.0004f, 0.0004f);
+            mixer.dragon.mix(left, right, dragonKind, dragonEnergy, mixer.musicGain);
+            const float worldGain = mixer.musicGain * (1 - mixer.dragon.blend);
             if (mixer.cosmosMix > 0)
-                mixer.cosmos.mix(left, right, cosmosMode, mixer.musicGain * mixer.cosmosMix);
+                mixer.cosmos.mix(left, right, cosmosMode, worldGain * mixer.cosmosMix);
             const float sky = mixer.skyMix * (1 - mixer.cosmosMix);
             if (sky > 0) {
-                mixer.sky.mix(left, right, skyMode, mixer.musicGain * sky,
+                mixer.sky.mix(left, right, skyMode, worldGain * sky,
                     mixer.effectsGain * mixer.ambienceGain * sky);
             }
             const float below = (1 - mixer.skyMix) * (1 - mixer.cosmosMix);
             const float ocean = mixer.oceanMix * below;
             if (ocean > 0) {
-                mixer.ocean.mix(left, right, zone, mixer.musicGain * ocean,
+                mixer.ocean.mix(left, right, zone, worldGain * ocean,
                     mixer.effectsGain * mixer.ambienceGain * ocean);
             }
             float land = (1 - mixer.oceanMix) * below;
@@ -1035,7 +1226,7 @@ struct Audio::Mixer {
                     mixer.sequence();
                 }
                 --mixer.framesLeft;
-                mixer.track.mix(left, right, land * mixer.musicGain * (1 - mixer.wildernessMix));
+                mixer.track.mix(left, right, land * worldGain * (1 - mixer.wildernessMix));
             }
             if (land > 0 && mixer.wildernessMix > 0) {
                 mixer.darkness += std::clamp(nightTarget - mixer.darkness, -0.00002f, 0.00002f);
@@ -1048,11 +1239,22 @@ struct Audio::Mixer {
                         mixer.outdoors.sequence(mixer.darkness);
                 }
                 --mixer.outdoors.slotFrames;
-                mixer.outdoors.music.mix(left, right, land * mixer.musicGain * mixer.wildernessMix);
+                mixer.outdoors.music.mix(left, right, land * worldGain * mixer.wildernessMix);
                 mixer.outdoors.ambience(left, right, mixer.darkness,
                     land * mixer.ambienceGain * mixer.effectsGain * mixer.wildernessMix);
             }
             mixer.sfx.mix(left, right, mixer.effectsGain);
+            if (mixer.dragon.blend > 0) {
+                // Both pilots can strike on the same beat. Round only loud
+                // peaks, with identical gain in each channel to retain panning.
+                float peak = std::max(std::abs(left), std::abs(right));
+                if (peak > .78f) {
+                    float excess = peak - .78f;
+                    float trim = (.78f + .21f * excess / (.21f + excess)) / peak;
+                    left *= trim;
+                    right *= trim;
+                }
+            }
             *out++ = std::clamp(left, -1.0f, 1.0f);
             *out++ = std::clamp(right, -1.0f, 1.0f);
         }
@@ -1095,6 +1297,11 @@ void Audio::setStory(bool enabled){mixer_->story=enabled;}
 void Audio::setRacing(bool enabled) { mixer_->racing = enabled; }
 void Audio::setCosmos(int mode) { mixer_->cosmosMode = std::clamp(mode, -1, 2); }
 void Audio::setSky(int mode) { mixer_->skyMode = std::clamp(mode, -1, 2); }
+void Audio::setDragon(int kind, float intensity)
+{
+    mixer_->dragonEnergy = std::isfinite(intensity) ? std::clamp(intensity, 0.f, 1.f) : 0.f;
+    mixer_->dragonKind = kind >= 0 && kind < 4 ? kind : -1;
+}
 void Audio::setOcean(int zone) { mixer_->zone = std::clamp(zone, -1, 2); }
 void Audio::setNight(float darkness)
 {

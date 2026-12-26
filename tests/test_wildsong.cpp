@@ -418,8 +418,8 @@ void migration()
     int version;
     in >> magic >> version;
     auto loaded = Evercoil::load(tmp.dir);
-    check(magic == "EVERCOIL" && version == 3 && loaded && loaded->built(1) && loaded->dust == 32,
-        "version three preserves the new orchard");
+    check(magic == "EVERCOIL" && version == 4 && loaded && loaded->built(1) && loaded->dust == 32,
+        "version four preserves the new orchard");
 
     // Version two adds the project, song and pilot records after the timers.
     Journal v2;
@@ -460,13 +460,23 @@ void migration()
     std::getline(profile, pilot);
     check(!projects.empty() && !records.empty() && !pilot.empty(), "full journal extension");
     auto complete = prefix + projects + "\n" + records + "\n" + pilot + "\n";
+    // Reconstruct Lumina's exact v3 format with a valid discovery.
+    complete.replace(0, 10, "EVERCOIL 3");
     tmp.write(complete + "1\n");
     auto control = Evercoil::load(tmp.dir);
     check(control && control->wonders == 1, "control with a valid visited wonder");
+    check(!control->freedDragons() && control->dragonForm[0] == -1 && control->save(tmp.dir),
+        "upgrade Lumina without pre-awarding dragon forms");
+    std::ifstream v3(tmp.dir / "evercoil-v3.txt");
+    std::string original((std::istreambuf_iterator<char>(v3)), std::istreambuf_iterator<char>());
+    check(original == complete + "1\n", "preserve the exact Lumina file");
+    auto current = Evercoil::load(tmp.dir);
+    check(current && current->wonders == 1, "restore Lumina progress after migration");
     for (const auto* invalid : { "", "2", "4096", "-1", "unknown", "1 0", "1junk", "4294967296" }) {
         tmp.write(complete + invalid + "\n");
         check(!Evercoil::load(tmp.dir), "reject missing, malformed, out-of-range or unvisited discoveries");
     }
+    prefix.replace(0, 10, "EVERCOIL 3");
     auto reject = [&](const std::string& projectData, const std::string& times, const std::string& player,
                       const char* message) {
         tmp.write(prefix + projectData + "\n" + times + "\n" + player + "\n0\n");

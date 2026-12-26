@@ -96,6 +96,16 @@ void Expedition::rangeAction(Action action)
 
 bool Expedition::rangePointer(const SDL_Event& e)
 {
+    if (page_ == Page::RangeDragons) {
+        if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST
+            && dragonStage_ == DragonStage::Battle)
+            dragonKey(SDLK_ESCAPE);
+        if (e.type == SDL_MOUSEBUTTONDOWN) {
+            if (e.button.button == SDL_BUTTON_LEFT) dragonClick({ e.button.x, e.button.y });
+            if (e.button.button == SDL_BUTTON_RIGHT && dragonStage_ == DragonStage::Battle) dragonKey(SDLK_x);
+            return true;
+        }
+    }
     if (page_ == Page::RangeConcert) {
         if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && show_.live)
             show_.paused = true;
@@ -157,8 +167,7 @@ bool Expedition::rangePointer(const SDL_Event& e)
         return true;
     }
     if (page_ == Page::RangeTitle && SDL_PointInRect(&p, &Skyline)) {
-        panorama_ = (panorama_ + (p.x < Skyline.x + 65 ? RegionCount - 1 : 1)) % RegionCount;
-        sound_->play(Cue::Select);
+        browsePanorama(p.x < Skyline.x + 65 ? -1 : 1);
         return true;
     }
     return false;
@@ -166,6 +175,14 @@ bool Expedition::rangePointer(const SDL_Event& e)
 
 void Expedition::rangeInput(SDL_Keycode k, bool down)
 {
+    if (page_ == Page::RangeDragons) {
+        if (down) dragonKey(k);
+        return;
+    }
+    if (down && k == SDLK_k
+        && (page_ == Page::RangeTitle || page_ == Page::RangePlay || page_ == Page::RangePause
+            || page_ == Page::RangeMap))
+        return openDragons();
     auto& g = range_;
     if (page_ == Page::RangePhoto || page_ == Page::RangeWonders) {
         if (down) studioKey(k);
@@ -287,8 +304,7 @@ void Expedition::rangeInput(SDL_Keycode k, bool down)
         if (k == SDLK_2) return rangeAction(Action::RangeDuo);
         if (k == SDLK_1) return rangeAction(Action::RangeBegin);
         if (k == SDLK_LEFTBRACKET || k == SDLK_RIGHTBRACKET) {
-            panorama_ = (panorama_ + (k == SDLK_RIGHTBRACKET ? 1 : RegionCount - 1)) % RegionCount;
-            sound_->play(Cue::Select);
+            browsePanorama(k == SDLK_RIGHTBRACKET ? 1 : -1);
             return;
         }
     } else if (k == SDLK_ESCAPE || (k == SDLK_p && page_ != Page::RangeSongs && page_ != Page::RangeHaven)
@@ -307,6 +323,7 @@ void Expedition::rangeInput(SDL_Keycode k, bool down)
 
 void Expedition::rangeAdvance(float dt)
 {
+    if (page_ == Page::RangeDragons) return dragonAdvance(dt);
     if (page_ == Page::RangeConcert) return concertStep(dt);
     if (page_ == Page::RangeTitle || page_ == Page::RangeSongs || page_ == Page::RangeHaven
         || page_ == Page::RangeWonders)
@@ -381,7 +398,7 @@ void Expedition::rangeAdvance(float dt)
             notify("Sky relic recovered!    " + num(std::popcount(g.relics)) + " / 12");
             break;
         case RangeEvent::Arrive: notify(who + "Destination reached"); break;
-        case RangeEvent::Pulse: sound_->play(Cue::Pulse); break;
+        case RangeEvent::Pulse: sound_->play(g.dragonFlying(player) ? Cue::DragonCall : Cue::Pulse); break;
         case RangeEvent::Hit: sound_->play(Cue::Hurt); break;
         case RangeEvent::Defeat: sound_->play(Cue::Perfect); break;
         case RangeEvent::Warning: sound_->play(Cue::Danger); break;
@@ -398,10 +415,24 @@ void Expedition::rangeAdvance(float dt)
     if (save) rangeSave();
 }
 
+void Expedition::browsePanorama(int direction)
+{
+    constexpr int count = DragonCount + RegionCount;
+    int scene = titleDragon_ >= 0 ? titleDragon_ : panorama_ + DragonCount;
+    scene = (scene + count + direction) % count;
+    titleDragon_ = scene < DragonCount ? scene : -1;
+    panorama_ = titleDragon_ < 0 ? scene - DragonCount : 0;
+    sound_->setDragon(titleDragon_, .05f);
+    sound_->play(Cue::Select);
+}
+
 void Expedition::rangeTitle()
 {
     float t = motion_ ? time_ : 0;
-    island_.rangeCover(range_, t, wearing_, panorama_);
+    if (titleDragon_ >= 0)
+        island_.dragonGallery(range_, t, titleDragon_, false, true, wearing_);
+    else
+        island_.rangeCover(range_, t, wearing_, panorama_);
     backdrop();
     int cx = 309, y = 44 + int(3 * std::sin(1.7f * t));
     c_.glow(cx, 154, 330, 0x299fcb, 72);
@@ -415,7 +446,7 @@ void Expedition::rangeTitle()
         c_.sparkle(cx + sign * 149, y + 274, 8, Ivory);
         c_.sparkle(cx + sign * 219, y + 274, 4, Gold);
     }
-    c_.text("L U M I N A", cx, y + 273, 49, Gold, Center, 275, 3);
+    c_.text("D R A G O N W A K E", cx, y + 273, 41, Gold, Center, 279, 3);
     auto label = range_.won ? "Explore the restored world" : rangeSaved_ ? "Continue journey" : "Enter world";
     button(Action::RangeBegin, { 77, 375, 464, 72 }, label, Sprite::Head, "Solo");
     button(Action::RangeDuo, { 77, 461, 464, 63 }, "Play together", Sprite::Shield, "Split screen");
@@ -435,30 +466,54 @@ void Expedition::rangeTitle()
     c_.text("Arrows    Browse       Enter    Select       Q    Quit", cx, 766, 24, Ivory, Center, 461, 2);
 
     glass(Skyline, 218);
-    c_.text(WonderNames[panorama_], Skyline.x + Skyline.w / 2, Skyline.y + 25, 30, Ivory, Center, 225);
+    c_.text(titleDragon_ >= 0 ? Dragons[titleDragon_].name : WonderNames[panorama_],
+        Skyline.x + Skyline.w / 2, Skyline.y + 25, 30, Ivory, Center, 225);
     for (int side : { -1, 1 }) {
         int x = Skyline.x + Skyline.w / 2 + side * 141;
         for (int v = -8; v <= 8; ++v)
             c_.fill({ x + side * (4 - std::abs(v)), Skyline.y + 27 + v, 5, 1 }, Gold);
     }
-    auto shortcut = [&](int x, Sprite icon, Action a, const char* name, const char* key) {
-        SDL_Rect box { x, 685, 252, 60 };
+    auto shortcut = [&](int x, int w, Sprite icon, Action a, const char* name, const char* key) {
+        SDL_Rect box { x, 682, w, 65 };
         bool active = focus_ == int(buttons_.size());
         buttons_.push_back({ box, a });
-        c_.facet({ x, 690, 252, 60 }, Ink, Ink, 13, 138);
-        c_.facet(box, active ? Ivory : 0x97c6e4, active ? 0xd37a39 : 0x346193, 13);
-        c_.facet(inset(box, 2), active ? 0xfff398 : 0x1c4065, active ? 0xffb335 : 0x081831, 11);
-        icons_.icon(icon, x + 33, 715, 31);
-        c_.text(name, x + 58, 713, 31, active ? Ink : Ivory, Left, 137);
-        c_.facet({ x + 197, 696, 37, 38 }, active ? 0xffc456 : 0x345880, active ? 0xff9c26 : 0x153452, 7);
-        c_.text(key, x + 215, 714, 26, active ? Ink : Aqua, Center);
+        bool dragon = a == Action::Dragons;
+        c_.facet({ x, 687, w, 65 }, Ink, Ink, 13, 138);
+        c_.facet(box,
+            active       ? Ivory
+                : dragon ? Gold
+                         : 0x97c6e4,
+            active       ? 0xd37a39
+                : dragon ? 0xe25731
+                         : 0x346193,
+            13);
+        c_.facet(inset(box, 2),
+            active       ? 0xfff398
+                : dragon ? 0xac3845
+                         : 0x1c4065,
+            active       ? 0xffb335
+                : dragon ? 0x541c3d
+                         : 0x081831,
+            11);
+        icons_.icon(icon, x + 27, 715, 29);
+        c_.text(name, x + 48, 713, 30, active ? Ink : Ivory, Left, w - 103);
+        c_.facet({ x + w - 44, 697, 31, 35 },
+            active       ? 0xffc456
+                : dragon ? 0xcc6251
+                         : 0x345880,
+            active       ? 0xff9c26
+                : dragon ? 0x742041
+                         : 0x153452,
+            7);
+        c_.text(key, x + w - 29, 714, 26, active ? Ink : dragon ? Gold : Aqua, Center);
     };
-    shortcut(587, Sprite::Star, Action::Wonders, "Wonders", "O");
-    shortcut(856, Sprite::Note, Action::Songs, "Sky trails", "J");
-    shortcut(1125, Sprite::Wood, Action::HavenMenu, "Haven", "C");
+    shortcut(569, 212, Sprite::Trophy, Action::Dragons, "Dragons", "K");
+    shortcut(793, 203, Sprite::Star, Action::Wonders, "Wonders", "O");
+    shortcut(1008, 209, Sprite::Note, Action::Songs, "Sky trails", "J");
+    shortcut(1229, 174, Sprite::Wood, Action::HavenMenu, "Haven", "C");
     std::string progress = rangeSaved_ ? num(range_.cubs()) + " cubs       " + num(range_.songs())
-            + " bonds       " + num(std::popcount(range_.buildings)) + " buildings"
-                                       : "Find the twelve wonders. Bring the lost cubs home.";
+            + " bonds       " + num(range_.freedDragons()) + " dragons"
+                                       : "Four dragons are bound to the storm. Break their seals.";
     glass({ 690, 756, 584, 39 }, 191);
     c_.text(progress, 982, 774, 26, Ivory, Center, 552, 1);
 }
@@ -520,7 +575,7 @@ void Expedition::rangeHud(int i)
     if (boss) {
         c_.text("Thornwing    " + num(g.bossHp) + " / 6", bx + 75, 42, 30, Coral, Left, bw - 173);
         auto tip = g.bossTimer < 1.1f ? "Shockwave!    Fly or pulse"
-            : gap <= g.pulseRange()   ? "Pulse now to break a chain"
+            : g.inPulse(i, g.boss)    ? "Pulse now to break a chain"
                                       : "Close in on Thornwing";
         c_.text(tip, bx + 75, 73, 25, Ivory, Left, bw - 92);
     } else if (s.target.kind == RangeGoal::Song) {
@@ -579,6 +634,7 @@ void Expedition::rangeHud(int i)
     int card = split ? 157 : 208;
     glass({ left + 18, bottom - 34, card, 68 }, 218);
     auto speed = s.lift > CruiseHeight ? "Altitude   " + num(int(s.lift)) + " m"
+        : g.dragonFlying(i)            ? Dragons[g.dragonForm[i]].name
         : s.lift > 1                   ? "Flying"
         : landWater(s.p.x, s.p.z)      ? "Swimming"
                                        : "Ground";
@@ -590,8 +646,9 @@ void Expedition::rangeHud(int i)
     for (int slot = 0; slot < 2; ++slot) {
         int center = edge + (2 * slot + 1) * powers / 4;
         float cooldown = slot ? s.cooldown : s.recharge;
-        float total = slot ? g.pulseTime() * (s.aspect(3) ? .5f : 1.f) : (g.built(2) ? 3.f : 4.f);
+        float total = slot ? g.pulseDelay(i) : g.dashDelay(i);
         const char* label = slot ? (i ? ",   Pulse" : "X   Pulse") : "Shift   Dash";
+        if (slot && g.dragonFlying(i)) label = i ? ",   Breath" : "X   Breath";
         c_.text(label, center, bottom - 15, 24, tint, Center, powers / 2 - 14);
         auto state = !slot && s.dash ? "Dashing" : cooldown ? num(int(std::ceil(cooldown))) + " s" : "Ready";
         c_.text(state, center, bottom + 8, 23, cooldown ? Mist : Gold, Center);
@@ -614,9 +671,12 @@ void Expedition::rangeHud(int i)
         hint = i ? "Release / to descend" : "Release Space to descend";
     else if (rangeDistance(s.p, Haven) < 70)
         hint = "C    Build Haven";
-    else if (town >= 0)
+    else if (town >= 0) {
         hint = i ? "R    Visit workshop" : "T    Visit workshop";
-    else if (!g.started || (!rangeKeys_[i].guide && g.cubs() < 2))
+        for (const auto& dragon : Dragons)
+            if (town == dragon.region)
+                hint = std::string(i ? "R    Shop    K    " : "T    Shop    K    ") + dragon.name;
+    } else if (!g.started || (!rangeKeys_[i].guide && g.cubs() < 2))
         hint = i ? "Hold . to follow the trail" : "Hold E to follow the trail";
     else if (rangeKeys_[i].guide)
         hint = "Following    " + destination(s.target);
@@ -632,7 +692,7 @@ void Expedition::rangeHud(int i)
         if (!split && hint.empty()) {
             glass({ 494, 733, 452, 49 }, 187);
             hotkey(515, 756, "O", "Wonders");
-            hotkey(672, 756, "H", "Photo");
+            hotkey(672, 756, "K", "Dragons");
             hotkey(805, 756, "I", "Help");
         }
         c_.clip(nullptr);
@@ -685,7 +745,7 @@ void Expedition::rangeDialog()
         }
         c_.text("G   Map     J   Sky trails     C   Haven     Shift   Dash     F5   Save     H   Photo", 720,
             600, 27, Gold, Center);
-        c_.text("O   Wonder album     U   Hide display     [  ]   Change title scene", 720, 635, 27, Aqua,
+        c_.text("K   Dragons     O   Wonders     U   Hide display     [  ]   Title scene", 720, 635, 27, Aqua,
             Center);
         button(Action::RangeBack, { 544, 663, 352, 59 }, "Back", Sprite::Head, "Esc");
     } else if (page_ == Page::RangePause) {
@@ -729,7 +789,9 @@ void Expedition::rangeRender()
     buttons_.clear();
     auto t = motion_ ? time_ : 0;
     constexpr float zooms[] = { .77f, 1.f, 1.41f };
-    if (page_ == Page::RangeConcert)
+    if (page_ == Page::RangeDragons)
+        dragonRender();
+    else if (page_ == Page::RangeConcert)
         concertMenu();
     else if (page_ == Page::RangeSongs)
         songMenu();
@@ -756,10 +818,11 @@ void Expedition::rangeRender()
     if (page_ == Page::RangePlay && !showRangeHud_ && !rangeCorrupt_ && !rangeError_) return;
     std::string banner = rangeCorrupt_ ? "Unreadable world save. Progress will stay in memory."
         : rangeError_                  ? "Could not save this journey."
-        : clock_ < until_              ? notice_
-                                       : "";
+        : clock_ < until_ && page_ != Page::RangeDragons ? notice_
+                                                         : "";
     if (!banner.empty()) {
-        int y = page_ == Page::RangePlay                                 ? 141
+        int y = page_ == Page::RangeDragons                              ? 137
+            : page_ == Page::RangePlay                                   ? 141
             : page_ == Page::RangeTitle                                  ? 579
             : (page_ == Page::RangeWonders || page_ == Page::RangePhoto) ? 131
             : (page_ == Page::RangeHaven || page_ == Page::RangeSongs)   ? 539
