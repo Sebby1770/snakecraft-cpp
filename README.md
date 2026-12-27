@@ -1,4 +1,63 @@
-# Snakecraft · Dragonwake
+# Snakecraft · Wildheart
+
+One egg is stirring beside the waterfall in Jade Hollow. By sundown, you’ll need a fire, a full belly and a place to curl up. Beyond the trees, three guardians hold the seals that keep Crowncoil asleep.
+
+![A green hatchling looks back at the crowned cobra on the Wildheart title screen](docs/wildheart-title.png)
+
+Choose **Survival** for solo play or **Survive together** to share a keyboard and a world. The frontier stretches **96 × 72 km**. You can cross all 6,912 districts without a loading screen and come back around the far side. Rivers, hills, forests and wildlife are generated around each player. All twelve habitats are within a few kilometres of the first camp. Towns and guardian shrines recur across the wilderness.
+
+[Build on macOS](#play-on-macos) · [Build on Ubuntu](#play-on-ubuntu) · [Controls](#wildheart-controls) · [Evercoil and Dragonwake](#dragonwake) · [Earlier adventures](#earlier-adventures)
+
+## Survive the first night
+
+1. **Hold E to follow the gold trail** or steer with **W A S D**. Slither over berries, logs and stones to pick them up. The trail stops when you have four wood and two stone on suitable ground.
+2. **Press B, Enter, then Esc** to light your first fire. It keeps you warm, heals you and wards off ordinary predators. Stoke it with wood before it burns out. A day lasts six real minutes while you play.
+3. **Keep one berry for Sprig.** Press **N**, select Sprig and press **Enter** to mark the nest. Follow the trail with **E**, then use **N** and **Enter** again beside the egg. Sprig slows hunger. Find all twelve hatchlings and choose a companion for each player.
+4. **Watch your water.** Rain helps, swimming refills your thirst meter and every district has a spring north of its centre. Press **Tab** to track water, food, other supplies or your nearest den.
+5. **Make a home.** At a lit fire, cook a berry with an egg or meat for two stews. Upgrade your camp to a lodge to sleep from dusk until dawn for one stew per player. Build a garden to harvest berries, herbs and wood each morning. You can establish up to 64 camps.
+
+![A trail of gold lights leads to the first berries in Jade Hollow](docs/wildheart-start.png)
+
+## Walk the amber road
+
+Press **G** to open the atlas. Pan with the arrows, locate yourself with **Space**, jump to the nearest town with **T** or find the next guardian with **J**. Press **Enter** to set a waypoint. Hold **E** in the world to follow it. Cycle back to the story trail with **Tab**.
+
+The first visit to each of 768 trading posts earns two amber. Press **B** there to buy supplies. From a trading post, select another visited town on the atlas and press **V** to travel.
+
+Your snake grows with each level, up to level 20. Open **B → Evolve** to sharpen your fangs, harden your scales or weave a better flask. At level 2, spend one amber and one ingredient to unlock a form. Switch freely between unlocked forms.
+
+| Form | Ingredient | Ability |
+| --- | --- | --- |
+| Ember asp | Stone | Hit 35% harder and shrug off cold |
+| Ice python | Herb | Gain 35 extra health and slow enemies on hit |
+| Storm viper | Egg | Sprint faster and spit three venom bolts at once |
+
+Watch for red lines before a charge. Dodge to the side or hold **Space** to coil, absorb most of the impact and strike back. Defeat **Thornjaw**, **Ashclaw** and **Silkmoon** to break the seals. Hunt down **Crowncoil** to earn your crown. You can keep exploring after the fight.
+
+![A campfire glows beside the spring at night](docs/wildheart-night.png)
+
+## Wildheart controls
+
+| Action | Player one | Player two |
+| --- | --- | --- |
+| Forward, steer, brake | W, A / D, S | Up, Left / Right, Down |
+| Sprint | Left Shift | Right Shift |
+| Follow a trail | Hold E | Hold Enter |
+| Change trail | Tab | Backslash |
+| Bite / spit venom | X / C or left / right click | Comma / Period |
+| Coil and counter | Hold Space | Hold Slash |
+| Eat / drink dew | R / T | Left / right bracket |
+
+Both players share supplies, camps, equipment and discoveries. Stay within seven metres of a fallen partner to revive them. Otherwise they return to the nearest camp or the starting grove, losing a quarter of each stack of supplies.
+
+![Two hatchlings share the trail in local split screen](docs/wildheart-duo.png)
+
+Use **B** for the journal, **N** for nests, **I** for the field guide and **G** for the atlas. Time stops in these menus. Press **1** or **2** to switch players. Use **H** for a healing poultice, **V** to change camera distance, **U** to hide the display and **F5** to save. Press **Esc** to pause, then **L** to save and return to the title.
+
+## Dragonwake
+
+Choose **Evercoil adventures** or press **E** on the Wildheart title screen to open the earlier world and its original save.
+
 
 The hearths of Haven have gone cold. A fishing boat sits trapped in the ice. Four dragons circle their cities with the storm locked around their necks. Catch the falling stars, break the seals and bring the keepers home.
 
@@ -163,7 +222,7 @@ Use **I** for the field guide, **V** for camera distance, **F5** to save and **E
 
 ## Earlier adventures
 
-Select **Earlier adventures** or press **L** on the title screen to open the previous game library. Press **Esc** there to return to Evercoil. The older campaigns retain their own saves and maps.
+Select **Earlier adventures** or press **L** on the title screen to open the previous game library. Press **Esc** there to return to the title screen. The older campaigns retain their own saves and maps.
 
 ![Snakecraft Farfield with Wick on the title screen and seven illustrated game cards](docs/survival-title.png)
 
@@ -594,6 +653,8 @@ Both editions support `--seed 1770` for repeatable runs on the same build.
 
 ## Saves and preferences
 
+**Wildheart** stores one shared solo and co-op world in `~/.snakecraft/wildheart.txt`. It saves about every 18 seconds of active play and on major progress, pause and exit. The game leaves an unreadable journal in place and warns when progress can only be kept in memory. Wildheart, Evercoil and the original 3D Survival each use their own file.
+
 **Evercoil** keeps one shared journey in `~/.snakecraft/evercoil.txt`. It saves every 20 seconds of active play, at major discoveries, after upgrades and when you pause. Positions and destinations are kept separately for each player. Dragonwake stores shared rescue medals, each pilot’s equipped dragon and previous discoveries in version 4 of the journal. The first save after upgrading from Snakecraft 10, 11 or 12 preserves the old journal as `evercoil-v1.txt`, `evercoil-v2.txt` or `evercoil-v3.txt` in the same folder. Existing backups stay untouched. Older builds cannot read a version 4 journal. If the file is unreadable, the game leaves it untouched and warns you that progress will stay in memory.
 
 **Starcoil** records rescues, guardian locks, stardust, Workshop upgrades, your companion, endings and the best Star Rally score in `~/.snakecraft/starcoil.txt`. Solo and co-op share campaign progress. Version 9 reads version 8 Starcoil saves. Saving upgrades the journal to the two-campaign format. Make a copy of the old file first if you also play on version 8. Earlier modes still use their original files.
@@ -618,6 +679,8 @@ Version 1 Classic saves load with defaults for fields the previous format omitte
 ctest --test-dir build --output-on-failure
 ```
 
+Wildheart tests cover the world seams, the opening trail, all four guardian fights, food and warmth, camp upgrades, the twelve companion offerings, trading, travel, saving and local co-op. The interface test plays through hatching Sprig, reopens that save in split screen and checks that the Evercoil journal stays intact.
+
 Dragonwake tests follow real keyboard and mouse input into a two-pilot rescue, check the return to flight, and exercise all four dragons, shield timing, guided travel, co-op rewards, save migration and breath attacks across the map boundary.
 
 Lumina tests cover all twelve routes, shared rewards, launch and landing, high-altitude saves, journal migration, the album and the photo studio. Wildsong tests cover all 108 gates, gold times, shared and independent flights, guardian powers, all six buildings, concerts and save migration. Evercoil tests complete the journey solo and in co-op, cross the world seams, collect sky relics, upgrade the snakes and fight Thornwing. Desktop tests drive the menus, map, city shop, photo mode and save recovery using temporary profiles.
@@ -628,13 +691,15 @@ Skyhold tests cover flight, all six buildings, treasure tracking, rescues in dif
 
 Tidebound tests cover all nine pearls, both endings, air and sonar, Riptide charges and scoring, photo export and preservation of Survival and Whalesong saves. The Whalesong tests follow both routes, check pause and replay, verify musical input and make sure the campaign preserves an existing Survival save. One test steers through all three settlements, completes the gate quest, evolves, upgrades Pulse, defeats the King Cobra and ascends using earned XP. Another hatches Nova and checks that she collects distant fruit. The simulation tests cover terrain, movement, jumping, hunger, crafting, wolf encounters, victory, endless play and save recovery. Desktop tests use SDL’s dummy video and audio drivers and temporary data to check menus, camera controls, gameplay, focus loss, outfit selection, reloading and the pixels of exported photos. Sky Rush tests drive all three courses, check medals, reload personal bests, toggle the ghost and unlock the Aurora outfit. Tests also cover dash collisions, fruit chains, save migration and damaged replay files. Classic has its own simulation and desktop tests.
 
-Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. For Dragonwake try `world-dragons`, `world-dragon-ice`, `world-dragon-storm`, `world-dragon-jade`, `world-dragon-battle`, `world-dragon-pair`, `world-dragon-win`, `world-dragon-form`, `world-dragon-breath` or `world-dragon-finale`. Lumina scenes include `world-album`, `world-wonder-1` through `world-wonder-12`, `world-lookout`, `world-updraft` and `world-portrait`. Wildsong scenes include `world-songs`, `world-spirit`, `world-race`, `world-pair`, `world-bond`, `world-concert`, `world-haven` and `world-village`. Evercoil scenes include `title`, `evercoil`, `world-start`, `world-map`, `world-city`, `world-shop`, `world-guide`, `world-sunset`, `world-flight`, `world-photo` and `world-duo`. Farfield scenes include `farfield-cover`, `farfield-atlas`, `sunspoke`, `farfield`, `farfield-duo`, `farfield-crew` and `farfield-maker`. Other Starcoil scenes include `starcoil`, `planets`, `planet`, `star-intro`, `restored`, `duo`, `guardian`, `rally`, `crew`, `workshop` and `maker`. Skyhold scenes include `sky`, `flight`, `isles`, `town`, `dragon`, `sky-photo`, `patrol`, `post` and `mail`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
+Capture the title screen on macOS with the command below. On Linux, use `./build/Snakecraft`. For Wildheart try `wild-start`, `wild-book`, `wild-map`, `wild-camp`, `wild-night`, `wild-nest`, `wild-ally`, `wild-town`, `wild-duo` or `wild-pause`. For Dragonwake try `dragonwake`, `world-dragons`, `world-dragon-ice`, `world-dragon-storm`, `world-dragon-jade`, `world-dragon-battle`, `world-dragon-pair`, `world-dragon-win`, `world-dragon-form`, `world-dragon-breath` or `world-dragon-finale`. Lumina scenes include `world-album`, `world-wonder-1` through `world-wonder-12`, `world-lookout`, `world-updraft` and `world-portrait`. Wildsong scenes include `world-songs`, `world-spirit`, `world-race`, `world-pair`, `world-bond`, `world-concert`, `world-haven` and `world-village`. Evercoil scenes include `title`, `evercoil`, `world-start`, `world-map`, `world-city`, `world-shop`, `world-guide`, `world-sunset`, `world-flight`, `world-photo` and `world-duo`. Farfield scenes include `farfield-cover`, `farfield-atlas`, `sunspoke`, `farfield`, `farfield-duo`, `farfield-crew` and `farfield-maker`. Other Starcoil scenes include `starcoil`, `planets`, `planet`, `star-intro`, `restored`, `duo`, `guardian`, `rally`, `crew`, `workshop` and `maker`. Skyhold scenes include `sky`, `flight`, `isles`, `town`, `dragon`, `sky-photo`, `patrol`, `post` and `mail`. Other scenes include `chart`, `tavi`, `reef`, `dive`, `wreck`, `city`, `shark`, `riptide`, `book`, `story`, `journey`, `courses`, `rush`, `petal`, `aurora`, `outfit`, `rain`, `dash`, `game`, `ready`, `capital`, `atlas`, `market`, `evolution`, `glide`, `wardrobe`, `photo`, `dusk`, `night`, `pause`, `guide`, `settings`, `classic` and `scores`.
 
 ```sh
 SDL_VIDEODRIVER=dummy ./build/Snakecraft.app/Contents/MacOS/Snakecraft --scene title --screenshot build/title.png
 ```
 
 ## Artwork and licenses
+
+Wildheart draws its [terrain](src/FrontierLand.cpp), [trees, rivers and sky](src/FrontierScape.cpp), [wildlife](src/Bestiary.cpp), [camps and companions](src/WildCamp.cpp) in the game. Its music changes with the habitat, time of day and nearby threats.
 
 The [four dragons and their breath effects](src/Wyrms.cpp), [weather](src/DragonSkies.cpp) and [rescue courses](src/DragonView.cpp) are drawn by the game. The [audio mixer](src/Audio.cpp) synthesizes a theme for each keeper and adds layers as the seals break.
 

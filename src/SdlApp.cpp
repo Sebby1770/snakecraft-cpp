@@ -46,7 +46,7 @@ fs::path assets()
 
 struct Options {
     fs::path screenshot;
-    std::string scene = "evercoil";
+    std::string scene = "title";
     std::optional<unsigned> seed;
 };
 
@@ -86,11 +86,64 @@ void capture(SDL_Renderer* renderer, wild::Expedition& app, const Options& opts)
             app.advance(1. / 30.);
     };
     app.advance(1.);
-    bool evercoil = opts.scene == "title" || opts.scene == "evercoil" || opts.scene.starts_with("world-");
+    bool evercoil = opts.scene == "dragonwake" || opts.scene.starts_with("wild") || opts.scene == "title"
+        || opts.scene == "evercoil" || opts.scene.starts_with("world-");
     if (!evercoil) key(SDLK_l);
     if (evercoil) {
         app.render();
-        if (opts.scene.starts_with("world-dragon")) {
+        if (opts.scene.starts_with("world-") || opts.scene == "evercoil") {
+            key(SDLK_e);
+            app.render();
+        }
+        if (opts.scene.starts_with("wild")) {
+            bool duo = opts.scene == "wild-duo";
+            key(duo ? SDLK_y : SDLK_z);
+            if (opts.scene != "wild-start") {
+                key(SDLK_e);
+                if (duo) key(SDLK_RETURN);
+                run(opts.scene == "wild-duo" ? 19 : 112);
+                key(SDLK_e, SDL_KEYUP);
+                if (duo) key(SDLK_RETURN, SDL_KEYUP);
+                if (opts.scene == "wild-book")
+                    key(SDLK_b);
+                else if (opts.scene == "wild-map")
+                    key(SDLK_g);
+                else if (opts.scene == "wild-pause")
+                    key(SDLK_ESCAPE);
+                else if (!duo) {
+                    key(SDLK_b);
+                    key(SDLK_RETURN);
+                    key(SDLK_ESCAPE);
+                    if (opts.scene == "wild-camp")
+                        run(22);
+                    else if (opts.scene == "wild-night") {
+                        run(6400);
+                        key(SDLK_u);
+                    } else if (opts.scene == "wild-nest" || opts.scene == "wild-ally") {
+                        key(SDLK_n);
+                        if (opts.scene == "wild-ally") {
+                            key(SDLK_RETURN);
+                            key(SDLK_e);
+                            run(90);
+                            key(SDLK_e, SDL_KEYUP);
+                            key(SDLK_n);
+                            key(SDLK_RETURN);
+                            run(17);
+                        }
+                    } else {
+                        key(SDLK_e);
+                        key(SDLK_x);
+                        key(SDLK_c);
+                        for (int n = 0; n < 2600 && !app.heart().opened; ++n)
+                            run(1);
+                        key(SDLK_e, SDL_KEYUP);
+                        run(30);
+                    }
+                }
+            }
+        } else if (opts.scene == "dragonwake") {
+            key(SDLK_e);
+        } else if (opts.scene.starts_with("world-dragon")) {
             key(SDLK_k);
             int kind = opts.scene == "world-dragon-ice" ? 1
                 : opts.scene == "world-dragon-storm" || opts.scene == "world-dragon-pair" ? 2

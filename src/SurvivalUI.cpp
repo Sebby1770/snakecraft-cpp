@@ -341,6 +341,7 @@ void Expedition::render()
         }
         return;
     }
+    if (inHeart()) return heartRender();
     if (inRange()) return rangeRender();
     if (inStars()) return starScene();
     if (inSky()) return skyScene();

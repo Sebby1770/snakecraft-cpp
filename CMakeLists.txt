@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(SnakecraftCpp
-    VERSION 13.0.0
-    DESCRIPTION "Dragonwake, an open-world 3D snake adventure"
+    VERSION 14.0.0
+    DESCRIPTION "Wildheart, an open-world 3D snake survival game"
     LANGUAGES CXX
 )
 
@@ -18,6 +18,12 @@ add_library(snakecraft_core
     src/Tidebound.cpp
     src/Riptide.cpp
     src/Starcoil.cpp
+    src/FrontierLand.cpp
+    src/Frontier.cpp
+    src/Hunt.cpp
+    src/Wildheart.cpp
+    src/Wildcraft.cpp
+    src/WildJournal.cpp
     src/Evercoil.cpp
     src/Wildsong.cpp
     src/Dragonwake.cpp
@@ -78,6 +84,12 @@ if(SNAKECRAFT_BUILD_DESKTOP)
             src/WildMenu.cpp
             src/Concert.cpp
             src/RangeTowns.cpp
+            src/FrontierScape.cpp
+            src/Bestiary.cpp
+            src/WildCamp.cpp
+            src/HeartView.cpp
+            src/HeartUI.cpp
+            src/HeartBook.cpp
             src/RangeView.cpp
             src/Lumina.cpp
             src/LuminaUI.cpp
@@ -193,6 +205,10 @@ if(BUILD_TESTING)
     target_link_libraries(planet_code_tests PRIVATE snakecraft_core)
     add_test(NAME planet_code COMMAND planet_code_tests)
 
+    add_executable(wildheart_tests tests/test_wildheart.cpp)
+    target_link_libraries(wildheart_tests PRIVATE snakecraft_core)
+    add_test(NAME wildheart COMMAND wildheart_tests)
+
     add_executable(dragonwake_tests tests/test_dragonwake.cpp)
     target_link_libraries(dragonwake_tests PRIVATE snakecraft_core)
     add_test(NAME dragonwake COMMAND dragonwake_tests)
@@ -238,6 +254,9 @@ if(BUILD_TESTING)
     add_test(NAME kingdom_progress COMMAND kingdom_tests)
 
     if(TARGET snakecraft_app)
+        add_executable(wildheart_ui_tests tests/test_wildheart_ui.cpp)
+        target_link_libraries(wildheart_ui_tests PRIVATE snakecraft_desktop)
+        add_test(NAME wildheart_ui COMMAND wildheart_ui_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
         add_executable(evercoil_ui_tests tests/test_evercoil_ui.cpp)
         target_link_libraries(evercoil_ui_tests PRIVATE snakecraft_desktop)
         add_test(NAME evercoil_ui COMMAND evercoil_ui_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
@@ -267,7 +286,7 @@ if(BUILD_TESTING)
         target_link_libraries(adventure_tests PRIVATE snakecraft_desktop)
         add_test(NAME desktop_adventure COMMAND adventure_tests "${CMAKE_CURRENT_SOURCE_DIR}/assets")
         add_test(NAME desktop_capture COMMAND snakecraft_app --screenshot "${CMAKE_CURRENT_BINARY_DIR}/frame.png")
-        set_tests_properties(evercoil_ui star_ui sky_ui tide_ui story_ui rush_ui realm_ui survival_3d desktop_adventure desktop_capture PROPERTIES
+        set_tests_properties(wildheart_ui evercoil_ui star_ui sky_ui tide_ui story_ui rush_ui realm_ui survival_3d desktop_adventure desktop_capture PROPERTIES
             ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy")
     endif()
 endif()
