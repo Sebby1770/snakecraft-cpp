@@ -2,6 +2,16 @@
 
 All notable changes to Snakecraft C++ are documented in this file.
 
+## [14.0.0] - 2026-12-27
+
+### Wildheart
+
+- Start in a 96 × 72 km survival world with 12 habitats, 768 trading posts, a route guide and an atlas. Play solo or share the frontier in local split screen.
+- Hunt, forage and manage hunger, thirst and warmth. Light fires, cook stew, build lodges and harvest gardens at dawn.
+- Hatch 12 companions, grow through 20 levels, upgrade equipment and learn three elemental forms. Dodge charges or coil to counter them. Break three seals and challenge Crowncoil.
+- Explore new terrain, rivers and forests with animated wildlife and a soundtrack that responds to time of day, habitat and danger.
+- Save survival progress separately in wildheart.txt. Press E for Evercoil and Dragonwake or L for earlier games.
+
 ## [13.0.0] - 2026-12-26
 
 ### Dragonwake

@@ -166,7 +166,7 @@ bool Expedition::rangePointer(const SDL_Event& e)
         wildParty(1 - songPlayer_);
         return true;
     }
-    if (page_ == Page::RangeTitle && SDL_PointInRect(&p, &Skyline)) {
+    if (!heartCover_ && page_ == Page::RangeTitle && SDL_PointInRect(&p, &Skyline)) {
         browsePanorama(p.x < Skyline.x + 65 ? -1 : 1);
         return true;
     }
@@ -175,6 +175,9 @@ bool Expedition::rangePointer(const SDL_Event& e)
 
 void Expedition::rangeInput(SDL_Keycode k, bool down)
 {
+    if (page_ == Page::RangeTitle && down
+        && (k == SDLK_c || k == SDLK_k || k == SDLK_j || k == SDLK_o || k == SDLK_1 || k == SDLK_2))
+        heartCover_ = false;
     if (page_ == Page::RangeDragons) {
         if (down) dragonKey(k);
         return;
@@ -300,10 +303,18 @@ void Expedition::rangeInput(SDL_Keycode k, bool down)
         return;
     }
     if (page_ == Page::RangeTitle) {
+        if (k == SDLK_z) return heartStart(1);
+        if (k == SDLK_y) return heartStart(2);
+        if (k == SDLK_e || (!heartCover_ && k == SDLK_ESCAPE)) return activate(Action::HeartJourney);
         if (k == SDLK_l) return rangeAction(Action::RangeLegacy);
         if (k == SDLK_2) return rangeAction(Action::RangeDuo);
         if (k == SDLK_1) return rangeAction(Action::RangeBegin);
         if (k == SDLK_LEFTBRACKET || k == SDLK_RIGHTBRACKET) {
+            if (heartCover_) {
+                activate(Action::HeartJourney);
+                if (k == SDLK_LEFTBRACKET) browsePanorama(-1);
+                return;
+            }
             browsePanorama(k == SDLK_RIGHTBRACKET ? 1 : -1);
             return;
         }
@@ -428,6 +439,7 @@ void Expedition::browsePanorama(int direction)
 
 void Expedition::rangeTitle()
 {
+    if (heartCover_) return heartTitle();
     float t = motion_ ? time_ : 0;
     if (titleDragon_ >= 0)
         island_.dragonGallery(range_, t, titleDragon_, false, true, wearing_);
@@ -473,6 +485,7 @@ void Expedition::rangeTitle()
         for (int v = -8; v <= 8; ++v)
             c_.fill({ x + side * (4 - std::abs(v)), Skyline.y + 27 + v, 5, 1 }, Gold);
     }
+    button(Action::HeartJourney, { 1051, 100, 329, 51 }, "Survival", Sprite::Head, "E");
     auto shortcut = [&](int x, int w, Sprite icon, Action a, const char* name, const char* key) {
         SDL_Rect box { x, 682, w, 65 };
         bool active = focus_ == int(buttons_.size());
@@ -815,6 +828,7 @@ void Expedition::rangeRender()
         }
         if (page_ != Page::RangePlay) rangeDialog();
     }
+    if (page_ == Page::RangeTitle && heartCover_) return;
     if (page_ == Page::RangePlay && !showRangeHud_ && !rangeCorrupt_ && !rangeError_) return;
     std::string banner = rangeCorrupt_ ? "Unreadable world save. Progress will stay in memory."
         : rangeError_                  ? "Could not save this journey."

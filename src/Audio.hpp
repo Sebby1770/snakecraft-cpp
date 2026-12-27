@@ -30,6 +30,7 @@ public:
     void setSky(int mode); // -1 off, 0 flight, 1 combat, 2 dragon
     // -1 returns to the world score. Higher intensity adds tempo, drums and counterpoint.
     void setDragon(int kind, float intensity);
+    void setWildheart(int biome, float tension); // -1 off, biomes 0..11, tension 0 calm to 1 boss
     void setOcean(int zone); // -1 returns to the land score
     void setNight(float darkness); // 0 = daylight, 1 = night
     void play(Cue cue);

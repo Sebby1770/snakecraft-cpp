@@ -68,6 +68,11 @@ Expedition::Expedition(SDL_Window* window, Canvas& canvas, const std::filesystem
     } else {
         rangeCorrupt_ = std::filesystem::is_regular_file(data_ / "evercoil.txt", ec);
     }
+    if (auto wilderness = Wildheart::load(data_)) {
+        heart_ = std::move(*wilderness);
+        heartSaved_ = true;
+    } else
+        heartCorrupt_ = std::filesystem::exists(data_ / HeartFile, ec);
     initAudio();
 }
 
@@ -75,9 +80,12 @@ void Expedition::initAudio()
 {
     sound_ = std::make_unique<Audio>();
     sound_->setWilderness(true);
-    sound_->setDragon(page_ == Page::RangeTitle ? titleDragon_ : -1, .05f);
+    sound_->setWildheart(
+        inHeart() ? frontierBiome(heart_.snakes[0].p) : (page_ == Page::RangeTitle && heartCover_ ? 0 : -1),
+        .12f);
+    sound_->setDragon(page_ == Page::RangeTitle && !heartCover_ ? titleDragon_ : -1, .05f);
     sound_->setCosmos(page_ == Page::Home ? 0 : -1);
-    sound_->setSky(page_ == Page::RangeTitle ? 0 : -1);
+    sound_->setSky(page_ == Page::RangeTitle && !heartCover_ ? 0 : -1);
     sound_->setMusic(music_);
     sound_->setEffects(effects_);
 }
@@ -113,6 +121,8 @@ void Expedition::menu(Page next)
     pilot_ = { };
     coilKeys_ = { };
     rangeKeys_ = { };
+    heartKeys_ = { };
+    mouseBite_ = mouseVenom_ = mouseCoil_ = mouseRight_ = false;
     rangeLook_ = 0;
     if (next == Page::Photo) {
         divePhoto_ = page_ == Page::Diving;
@@ -141,17 +151,21 @@ void Expedition::menu(Page next)
         sound_->setNight(0);
     }
     page_ = next;
-    sound_->setDragon(page_ == Page::RangeTitle ? titleDragon_ : -1, .05f);
+    sound_->setWildheart(
+        inHeart() ? frontierBiome(heart_.snakes[0].p) : (page_ == Page::RangeTitle && heartCover_ ? 0 : -1),
+        .12f);
+    sound_->setDragon(page_ == Page::RangeTitle && !heartCover_ ? titleDragon_ : -1, .05f);
     sound_->setConcert(page_ == Page::RangeConcert);
     if (next != Page::Photo) divePhoto_ = skyPhoto_ = starPhoto_ = false;
     sound_->setOcean(underwater() || divePhoto_ ? dive_.zone : -1);
-    sound_->setSky(inSky() || skyPhoto_ || inRange() ? 0 : -1);
+    sound_->setSky(
+        inSky() || skyPhoto_ || (inRange() && !(heartCover_ && page_ == Page::RangeTitle)) ? 0 : -1);
     sound_->setCosmos(inStars() || starPhoto_ || next == Page::Home ? 0 : -1);
     sound_->setStory(next == Page::Story || next == Page::Chapters || next == Page::Intermission);
-    sound_->setPaused(page_ != Page::RangePlay && page_ != Page::RangeTitle && page_ != Page::RangeWonders
-        && page_ != Page::Play && page_ != Page::Home && page_ != Page::Chapters
-        && page_ != Page::Story && page_ != Page::Diving && page_ != Page::Chart && page_ != Page::Prologue
-        && page_ != Page::Debrief && (!inSky() || page_ == Page::SkyPause)
+    sound_->setPaused(page_ != Page::HeartPlay && page_ != Page::RangePlay && page_ != Page::RangeTitle
+        && page_ != Page::RangeWonders && page_ != Page::Play && page_ != Page::Home
+        && page_ != Page::Chapters && page_ != Page::Story && page_ != Page::Diving && page_ != Page::Chart
+        && page_ != Page::Prologue && page_ != Page::Debrief && (!inSky() || page_ == Page::SkyPause)
         && (!inStars() || page_ == Page::StarPause));
 }
 
@@ -181,6 +195,13 @@ void Expedition::begin(Survival run)
 void Expedition::activate(Action action)
 {
     switch (action) {
+    case Action::HeartSolo: return heartStart(1);
+    case Action::HeartDuo: return heartStart(2);
+    case Action::HeartJourney:
+        heartCover_ = !heartCover_;
+        menu(Page::RangeTitle);
+        sound_->play(Cue::Select);
+        return;
     case Action::Concert:
     case Action::Songs:
     case Action::HavenMenu:
@@ -474,6 +495,7 @@ void Expedition::activate(Action action)
 
 void Expedition::key(SDL_Keycode k, bool down)
 {
+    if (inHeart() && k != SDLK_q && k != SDLK_F11 && k != SDLK_f && k != SDLK_m) return heartInput(k, down);
     if (inRange() && k != SDLK_q && k != SDLK_F11 && k != SDLK_f && k != SDLK_m)
         return rangeInput(k, down);
     if (down && page_ == Page::Home && (k == SDLK_ESCAPE || k == SDLK_l)) return menu(Page::RangeTitle);
@@ -487,6 +509,7 @@ void Expedition::key(SDL_Keycode k, bool down)
     }
     if (down) {
         if (k == SDLK_q) {
+            if (inHeart()) heartSave();
             if (inRange() && page_ != Page::RangeTitle && page_ != Page::RangeGuide
                 && !(page_ == Page::RangeDragons && dragonFrom_ == Page::RangeTitle)
                 && !(page_ == Page::RangeWonders && albumFrom_ == Page::RangeTitle))
@@ -680,6 +703,7 @@ int Expedition::hit(SDL_Point at) const
 void Expedition::event(const SDL_Event& e)
 {
     if (e.type == SDL_QUIT) {
+        if (inHeart()) heartSave();
         if (inRange() && page_ != Page::RangeTitle && page_ != Page::RangeGuide
             && !(page_ == Page::RangeDragons && dragonFrom_ == Page::RangeTitle)
             && !(page_ == Page::RangeWonders && albumFrom_ == Page::RangeTitle)) rangeSave();
@@ -697,6 +721,7 @@ void Expedition::event(const SDL_Event& e)
             classic_->event(e);
         return;
     }
+    if (inHeart() && heartPointer(e)) return;
     if (inRange() && rangePointer(e)) return;
     if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && page_ == Page::StarPlay) {
         saveStars();
@@ -866,6 +891,7 @@ void Expedition::advance(double seconds)
     if (classic_) return classic_->advance(seconds);
     auto dt = float(seconds);
     clock_ += dt;
+    if (inHeart()) return heartStep(dt);
     if (inRange()) return rangeAdvance(dt);
     if (inStars()) {
         if (page_ != Page::StarPause) time_ += dt;

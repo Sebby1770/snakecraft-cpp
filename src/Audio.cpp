@@ -98,7 +98,7 @@ constexpr Bar kWilderness[] {
     { C,      { 72, -1, -1, -1,  0,  0,  0,  0 } }
 };
 
-enum class Wave { Flute, Bell, Bass, Noise, Air, Whistle, Howl, Rustle, Glass, Horn, Pad, Bow };
+enum class Wave { Flute, Bell, Bass, Noise, Air, Whistle, Howl, Rustle, Glass, Horn, Pad, Bow, Lute, Pipe, HandDrum };
 
 float whiteNoise(std::uint32_t& state)
 {
@@ -138,6 +138,34 @@ struct Voice {
 
         float tone = 0.0f;
         switch (wave) {
+        case Wave::Lute: {
+            // The fingernail and upper partials die out before the soundboard.
+            const float edge = 1.f / (1.f + .00036f * age);
+            const float drift = age * (kTau * .55f / kRate);
+            tone = .60f * std::sin(phase) + .19f * std::sin(2 * phase + drift)
+                + edge * (.22f * std::sin(3 * phase) + .11f * std::sin(5 * phase + drift)
+                    + .06f * std::sin(7 * phase) + .04f * edge * whiteNoise(noise));
+            break;
+        }
+        case Wave::Pipe: {
+            // A soft scoop at the start of a breath, with vibrato on held notes.
+            const float air = std::min(1.f, age / 2340.f) * std::min(1.f, (1 - progress) * 4);
+            const float vibrato = std::min(1.f, age / 16500.f) * std::sin(age * (5.1f * kTau / kRate));
+            const float reed = phase + .31f * vibrato + .62f * (1 - air);
+            tone = .76f * std::sin(reed) + .14f * std::sin(2 * reed)
+                + .08f * air * std::sin(3 * reed) + .012f * whiteNoise(noise);
+            return tone * gain * air;
+        }
+        case Wave::HandDrum: {
+            // A struck skin relaxes rapidly. Its inharmonic modes need
+            // unwrapped phase, otherwise every turn introduces a click.
+            const float t = age * step;
+            const float ring = t + 2.4f * t / (t + 4);
+            const float tap = 1.f / (1.f + .0018f * age);
+            tone = .72f * std::sin(ring) + .16f * std::sin(1.59f * ring)
+                + tap * (.36f * std::sin(2.14f * ring) + .26f * whiteNoise(noise));
+            break;
+        }
         case Wave::Bow: {
             // Rosin on the attack, then a pair of slowly beating strings.
             float swell = std::min(1.f, age / 1824.f) * std::min(1.f, (1 - progress) * 5);
@@ -559,6 +587,143 @@ struct DragonScore {
     }
 };
 
+// The reed calls across four groups of three. Keep one clock as the player
+// crosses borders so that the local instruments can answer mid-phrase.
+struct WildheartScore {
+    struct Measure {
+        Chord chord;
+        std::array<int, 12> tune;
+    };
+    static constexpr Chord d { 38, { 57, 62, 66, 76 } }, a { 33, { 52, 57, 61, 69 } },
+        bm { 35, { 54, 59, 62, 69 } }, fs { 42, { 57, 61, 66, 73 } };
+    static constexpr Measure song[] {
+        { d,  { 69, -1, 74, 76, -1, 78, 76, -1, 74, -1, -1,  0 } },
+        { bm, { 71, -1, -1,  0, 69, 66, 62, -1, -1,  0,  0,  0 } },
+        { G,  { 67, -1, 71, 74, -1, 76, 74, -1, 71, 69, -1, 67 } },
+        { a,  { 69, -1, -1, -1, -1,  0,  0,  0,  0, 64, 66, 69 } },
+        { d,  { 74, -1, -1, 78, -1, 81, 78, -1, 76, 74, -1, 69 } },
+        { fs, { 73, -1, -1, 69, -1, 66, 64, -1, -1,  0,  0,  0 } },
+        { G,  { 62, 67, 69, 71, -1, -1, 74, -1, -1, 71, -1, 67 } },
+        { d,  { 66, -1, 64, 62, -1, -1, -1, -1,  0,  0,  0,  0 } },
+
+        { bm, {  0,  0, 66, 71, -1, 73, 74, -1, -1, -1, 73, 71 } },
+        { fs, { 69, -1, -1, -1, -1,  0, 66, -1, 69, 73, -1,  0 } },
+        { G,  { 74, -1, -1, 71, 69, 67, 62, -1, -1,  0,  0,  0 } },
+        { Em, {  0,  0, 64, 67, -1, 71, 76, -1, -1, -1, -1,  0 } },
+        { bm, { 74, -1, 76, 78, -1, 81, 83, -1, -1, 81, -1, 78 } },
+        { G,  { 79, -1, 78, 76, -1, 74, 71, -1, -1,  0,  0,  0 } },
+        { Em, { 67, -1, 71, 76, -1, -1, 74, -1, 71, 69, -1, 67 } },
+        { a,  { 64, -1, -1, 61, -1, 64, 69, -1, -1, -1, -1,  0 } },
+
+        { G,  {  0,  0,  0,  0,  0,  0, 74, -1, 71, 69, -1, 67 } },
+        { d,  { 66, -1, -1, -1, -1,  0,  0,  0,  0,  0,  0,  0 } },
+        { Em, {  0,  0,  0,  0,  0,  0, 71, -1, 67, 64, -1, 62 } },
+        { bm, { 66, -1, -1, -1, 69, 71, 74, -1, -1,  0,  0,  0 } },
+        { G,  { 71, -1, 74, 76, -1, 79, 78, -1, -1, 76, -1, 74 } },
+        { d,  { 69, -1, -1, 66, -1, 69, 74, -1, -1,  0,  0,  0 } },
+        { a,  { 73, -1, 74, 76, -1, 81, 76, -1, 73, 69, -1, 64 } },
+        { d,  { 66, -1, 69, 74, -1, -1, -1, -1,  0,  0,  0,  0 } }
+    };
+
+    // Biomes in FrontierNames order. A different instrument and register
+    // pick up the last few notes of the pipe melody in each landscape.
+    struct Answer {
+        Wave voice;
+        int octave, tempo;
+    };
+    static constexpr Answer answers[] {
+        { Wave::Lute, 0, 272 }, { Wave::Horn, -12, 251 }, { Wave::Glass, 0, 288 },
+        { Wave::Bow, -12, 242 }, { Wave::Pipe, -12, 285 }, { Wave::Bell, 12, 265 },
+        { Wave::Whistle, 0, 252 }, { Wave::Lute, -12, 259 }, { Wave::Air, 0, 278 },
+        { Wave::Bow, 0, 291 }, { Wave::Glass, 12, 270 }, { Wave::Horn, 0, 248 }
+    };
+
+    Voices<48> band;
+    int step = 0, frames = 0, biome = 0;
+    float blend = 0, tension = 0;
+    bool minor = false;
+
+    void sequence(float night)
+    {
+        constexpr int phrase = 12 * std::size(song);
+        const int beat = step % 12;
+        const bool reprise = step >= phrase;
+        const auto& bar = song[step % phrase / 12];
+        const auto& answer = answers[biome];
+        const int ms = answer.tempo - int(91 * tension + 7 * night);
+        const float chase = std::clamp(2 * tension - .85f, 0.f, 1.f);
+        // Lower the third, sixth and seventh together on the downbeat,
+        // retaining the leading tone on the dominant for the return to D.
+        if (!beat) minor = night > .53f || tension > .62f;
+        auto pitch = [&](int note) {
+            int pc = note % 12;
+            return note - (minor && (pc == 6 || pc == 11 || (pc == 1 && bar.chord.bass != a.bass)));
+        };
+        const int bass = pitch(bar.chord.bass);
+        const auto& strings = bar.chord.harp;
+        const float pan = reprise ? -.39f : .39f;
+        if (!beat) {
+            band.note(Wave::Lute, bass, 10 * ms, .139f);
+            band.note(Wave::Pad, pitch(strings[0]), 13 * ms, .059f, 0, -pan);
+            band.note(Wave::Pad, pitch(strings[2]), 14 * ms, .055f, 33, pan);
+            if (minor) band.note(Wave::Bow, bass, 12 * ms, .06f, 22, -.08f);
+        }
+        constexpr int picking[] { -1, 0, -1, 2, 1, -1, 0, -1, 3, 1, -1, 2 };
+        const int string = picking[reprise ? 11 - beat : beat];
+        if (string >= 0)
+            band.note(Wave::Lute, pitch(strings[string]), 6 * ms, .073f, beat % 3 ? 11 : 0, beat % 2 ? pan : -pan);
+        if (beat == 6) band.note(Wave::Lute, bass + 12, 6 * ms, .089f, 15, -.1f);
+
+        if (bar.tune[beat] > 0) {
+            int slots = 1;
+            while (beat + slots < 12 && bar.tune[beat + slots] < 0) ++slots;
+            const int lead = pitch(bar.tune[beat]), duration = ms * slots + 65;
+            const bool low = minor || (reprise && step / 12 % 4 < 2);
+            band.note(Wave::Pipe, low ? lead - 12 : lead, duration, low ? .079f : .062f, 16, -.13f);
+            if (slots > 1 || beat >= 8)
+                band.note(answer.voice, lead + answer.octave, duration + ms, .031f, ms + 32, pan);
+            if (chase > 0) band.note(Wave::Horn, lead, duration, .073f * chase, 8, .13f);
+        }
+
+        const float pulse = .18f + .6f * tension + .22f * night;
+        if (!beat || beat == 6 || (beat == 5 && minor)) {
+            band.note(Wave::HandDrum, beat == 5 ? 45 : 38, 394, .17f * pulse);
+            band.note(Wave::Rustle, 83, 117, .08f * pulse, 0, pan, 51);
+        }
+        if (beat == 3 || beat == 10) {
+            band.note(Wave::HandDrum, 56, 166, .096f * pulse, 11, -pan);
+            band.note(Wave::HandDrum, 61, 104, .048f * pulse, ms / 2, pan);
+        }
+        if (chase > 0) {
+            band.note(Wave::Bow, bass + (beat % 3 ? 12 : 0), ms - 7, .105f * chase, 0, -.21f);
+            if (beat % 3 == 2 || beat == 9) {
+                band.note(Wave::HandDrum, beat < 9 ? 44 : 49, 226, .135f * chase, 0, .17f);
+                band.note(Wave::Rustle, 88, 107, .13f * chase, ms / 2, -pan, 65);
+            }
+        }
+        frames = ms * kFramesPerMs;
+        step = (step + 1) % (2 * phrase);
+    }
+
+    void mix(float& left, float& right, int region, float danger, float night, float volume)
+    {
+        if (!blend) {
+            if (region < 0) return;
+            step = frames = 0;
+            tension = danger;
+            band = {};
+        }
+        blend = region >= 0 ? std::min(1.f, blend + .000062f) : std::max(0.f, blend - .000062f);
+        if (!frames) {
+            if (region >= 0) biome = region;
+            tension += std::clamp(danger - tension, -.09f, .25f);
+            sequence(night);
+        }
+        --frames;
+        band.mix(left, right, volume * blend);
+    }
+};
+
 // A 6/8 waltz. The answering phrase and the ostinato trade sides in the
 // reprise. Each encounter adds a layer without interrupting the melody.
 struct ConstellationScore {
@@ -798,6 +963,9 @@ struct Audio::Mixer {
     ConstellationScore cosmos;
     std::atomic<int> cosmosMode { -1 };
     float cosmosMix = 0;
+    WildheartScore wildheart;
+    std::atomic<int> heartBiome { -1 };
+    std::atomic<float> heartTension { 0 };
     DragonScore dragon;
     std::atomic<int> dragonKind { -1 };
     std::atomic<float> dragonEnergy { 0 };
@@ -1183,6 +1351,8 @@ struct Audio::Mixer {
         const int cosmosMode = mixer.cosmosMode;
         const float cosmosTarget = cosmosMode >= 0 ? 1.f : 0.f;
         const int skyMode = mixer.skyMode;
+        const int heartBiome = mixer.heartBiome;
+        const float heartTension = mixer.heartTension;
         const int dragonKind = mixer.dragonKind;
         const float dragonEnergy = mixer.dragonEnergy;
         const float skyTarget = skyMode >= 0 ? 1.f : 0.f;
@@ -1206,7 +1376,9 @@ struct Audio::Mixer {
             if (mixer.skyMix > 0 || mixer.oceanMix > 0 || mixer.wildernessMix > 0)
                 mixer.ambienceGain += std::clamp(ambienceTarget - mixer.ambienceGain, -0.0004f, 0.0004f);
             mixer.dragon.mix(left, right, dragonKind, dragonEnergy, mixer.musicGain);
-            const float worldGain = mixer.musicGain * (1 - mixer.dragon.blend);
+            const float landScore = mixer.musicGain * (1 - mixer.dragon.blend);
+            mixer.wildheart.mix(left, right, heartBiome, heartTension, nightTarget, landScore);
+            const float worldGain = landScore * (1 - mixer.wildheart.blend);
             if (mixer.cosmosMix > 0)
                 mixer.cosmos.mix(left, right, cosmosMode, worldGain * mixer.cosmosMix);
             const float sky = mixer.skyMix * (1 - mixer.cosmosMix);
@@ -1244,7 +1416,7 @@ struct Audio::Mixer {
                     land * mixer.ambienceGain * mixer.effectsGain * mixer.wildernessMix);
             }
             mixer.sfx.mix(left, right, mixer.effectsGain);
-            if (mixer.dragon.blend > 0) {
+            if (mixer.dragon.blend > 0 || mixer.wildheart.blend > 0) {
                 // Both pilots can strike on the same beat. Round only loud
                 // peaks, with identical gain in each channel to retain panning.
                 float peak = std::max(std::abs(left), std::abs(right));
@@ -1301,6 +1473,11 @@ void Audio::setDragon(int kind, float intensity)
 {
     mixer_->dragonEnergy = std::isfinite(intensity) ? std::clamp(intensity, 0.f, 1.f) : 0.f;
     mixer_->dragonKind = kind >= 0 && kind < 4 ? kind : -1;
+}
+void Audio::setWildheart(int biome, float tension)
+{
+    mixer_->heartTension = std::isfinite(tension) ? std::clamp(tension, 0.f, 1.f) : 0.f;
+    mixer_->heartBiome = biome >= 0 && biome < 12 ? biome : -1;
 }
 void Audio::setOcean(int zone) { mixer_->zone = std::clamp(zone, -1, 2); }
 void Audio::setNight(float darkness)

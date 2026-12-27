@@ -10,6 +10,7 @@ struct Whalesong;
 struct Dive;
 struct Evercoil;
 struct DragonFlight;
+struct Wildheart;
 struct Starcoil;
 struct PlanetCode;
 enum class StarView { Cover, Atlas, Play, Crew, Intro, Win, Lanterns, Suns };
@@ -28,6 +29,8 @@ public:
         const PhotoLens* lens = nullptr);
     void panorama(const Evercoil& world, float t, int region, int hour, int film);
     void dragonGallery(const Evercoil& world, float t, int kind, bool reunion, bool cover, std::size_t outfit);
+    void heartCover(float t, std::size_t outfit);
+    void heartScene(const Wildheart& g, int i, float t, float zoom, std::size_t outfit, bool motion);
     int dragonLane(SDL_Point point) const;
     void dragonBattle(const Evercoil& world, const DragonFlight& fight, float t, std::size_t outfit, bool motion);
     void rangeCover(const Evercoil& world, float t, std::size_t outfit, int region);

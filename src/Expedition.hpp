@@ -2,6 +2,7 @@
 
 #include "Adventure.hpp"
 #include "Evercoil.hpp"
+#include "Wildheart.hpp"
 #include "Island.hpp"
 #include "Whalesong.hpp"
 #include "Tidebound.hpp"
@@ -54,6 +55,11 @@ enum class Page {
     Courses,
     Finish,
     Classic,
+    HeartPlay,
+    HeartBook,
+    HeartMap,
+    HeartPause,
+    HeartCrown,
     RangeTitle,
     RangePlay,
     RangePause,
@@ -81,6 +87,7 @@ public:
     const Whalesong& story() const { return tale_; }
     const Dive& dive() const { return dive_; }
     const DragonFlight& flight() const { return flight_; }
+    const Wildheart& heart() const { return heart_; }
     const Evercoil& range() const { return range_; }
     const Starcoil& star() const { return stars_; }
     const Skyhold& skyhold() const { return post_ ? post_->flight : sky_; }
@@ -91,6 +98,9 @@ public:
 
 private:
     enum class Action {
+        HeartSolo,
+        HeartDuo,
+        HeartJourney,
         RangeBegin,
         RangeDuo,
         RangeGuide,
@@ -259,6 +269,29 @@ private:
     void button(Action action, SDL_Rect rect, const std::string& label, Sprite icon = Sprite::Count,
         const std::string& value = "");
     void home();
+    Wildheart heart_;
+    bool heartCover_ = true, heartSaved_ = false, heartCorrupt_ = false, heartError_ = false;
+    int bookRow_ = 0, bookTab_ = 0, heartPilot_ = 0, mapDistrict_ = 0;
+    float heartSaveClock_ = 0, heartTime_ = 0;
+    std::array<WildKeys, 2> heartKeys_ { };
+    bool mouseBite_ = false, mouseVenom_ = false, mouseRight_ = false, mouseCoil_ = false;
+    bool inHeart() const { return page_ >= Page::HeartPlay && page_ <= Page::HeartCrown; }
+    void heartStart(int players);
+    void heartHome();
+    void heartSave(bool manual = false);
+    void heartInput(SDL_Keycode k, bool down);
+    bool heartPointer(const SDL_Event& e);
+    void heartStep(float dt);
+    void heartEvents();
+    void heartRender();
+    void heartHud(int pilot);
+    void heartBook();
+    void heartMap();
+    void heartOverlay();
+    void heartTitle();
+    int brood_ = 0;
+    void heartNest();
+    void heartCraft();
     bool inRange() const { return page_ >= Page::RangeTitle && page_ <= Page::RangeWin; }
     void rangeAction(Action action);
     void rangeInput(SDL_Keycode k, bool down);
